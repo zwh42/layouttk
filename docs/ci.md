@@ -8,6 +8,16 @@
 | macOS 15 arm64 | CPython 3.13 | 2.4.6 | PyPI |
 | Windows Server 2025 x64 | CPython 3.13 | 2.4.6 | PyTorch CPU wheel 索引 |
 
+## 首次通过记录
+
+2026 年 11 月 28 日，提交 [`ecc0b59`](https://github.com/zwh42/layouttk/commit/ecc0b59b9d70be2f85e02bcc8dafb836917102e6) 在三台托管运行器上完成了 wheel 构建、安装及互操作测试。三项作业均通过，运行产物中的三个 wheel 与一个 sdist 也通过了汇总检查。[本次完整运行与产物](https://github.com/zwh42/layouttk/actions/runs/46154546262)
+
+| 托管运行器 | 安装、GDSII/OASIS 互读、NumPy/PyTorch 测试 |
+| --- | --- |
+| Linux x86_64 | [通过，查看 Linux 日志](https://github.com/zwh42/layouttk/actions/runs/46154546262/job/141008190427) |
+| macOS arm64 | [通过，查看 macOS 日志](https://github.com/zwh42/layouttk/actions/runs/46154546262/job/141008190486) |
+| Windows x64 | [通过，查看 Windows 日志](https://github.com/zwh42/layouttk/actions/runs/46154546262/job/141008190484) |
+
 ## 测试如何判定通过
 
 每个平台从当前提交构建一个 `cp311-abi3` wheel，直接从本地文件安装。检查脚本核对 pip 记录的归档摘要和实际加载的扩展模块，然后从临时目录用隔离模式运行仓库的完整 Python 测试。四项必需依赖是 gdstk 1.0.2、KLayout 0.30.14、NumPy 和 PyTorch。缺少任一依赖或跳过任一必需测试，作业都会失败。[工作流](../.github/workflows/ci.yml) · [检查脚本](../scripts/check_wheel.py)
