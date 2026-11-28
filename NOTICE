@@ -1,0 +1,32 @@
+layouttk
+Copyright (c) 2026 layouttk contributors
+
+layouttk is distributed under the Boost Software License 1.0 (SPDX: BSL-1.0).
+
+Acknowledgments
+Lucas H. Gabrielli and the contributors to gdspy and gdstk pioneered the
+open-source workflows for constructing, reading and manipulating mask layouts
+that inspired layouttk. We thank them and the users who documented real-world
+interoperability cases.
+
+gdspy: https://github.com/heitzmann/gdspy
+gdstk: https://github.com/heitzmann/gdstk
+Both upstream projects are distributed under the Boost Software License 1.0.
+Their project names and credits identify their work and its influence.
+The vector glyphs in python/layouttk/_font.py derive from gdspy.Text, and
+src/paths/hobby.rs adapts the spline equations used in gdspy/hobby.py.
+Copyright (c) 2009 Lucas Heitzmann Gabrielli. Distributed under the Boost
+Software License 1.0, reproduced in LICENSE. Their files identify the sources.
+Licenses for Rust dependencies are in THIRD-PARTY-LICENSES.txt.
+
+We thank Matthias Koefferlein and the KLayout contributors for the public
+klayout.db database model, hierarchy queries, Region conventions and independent
+layout reader used to validate our implementation. KLayout is used as a test
+reference. The implementation of the Region interface here uses our Rust kernel.
+KLayout: https://www.klayout.de/
+Database API: https://www.klayout.de/doc/programming/database_api.html
+
+Binary distributions also link the Rust standard library. The release
+toolchain's copyright and license notices are reproduced in
+licenses/RUST-STDLIB-1.100.1.html. Copyrights belong to the Rust Project
+Developers and the named contributors. Source: https://github.com/rust-lang/rust

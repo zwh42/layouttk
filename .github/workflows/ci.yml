@@ -1,0 +1,181 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: 1.100.1
+  MATURIN_VERSION: 1.16.0
+
+jobs:
+  advisories:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check Cargo.lock against the current RustSec advisory database
+        env:
+          VERSION: 0.23.0
+          SHA256: b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59
+        run: |
+          package="cargo-audit-x86_64-unknown-linux-gnu-v$VERSION"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv$VERSION/$package.tgz" -o "$package.tgz"
+          echo "$SHA256  $package.tgz" | sha256sum --check
+          tar xzf "$package.tgz" "$package/cargo-audit"
+          "$RUNNER_TEMP/$package/cargo-audit" audit --file "$GITHUB_WORKSPACE/Cargo.lock"
+
+  msrv:
+    name: Rust 1.95 (minimum supported)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - run: rustup toolchain install 1.95.0 --profile minimal
+      - run: cargo +1.95.0 check --locked --no-default-features
+      - run: cargo +1.95.0 test --locked --all-features
+
+  rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - run: cargo +"$RUST_TOOLCHAIN" fmt --all -- --check
+      - run: cargo +"$RUST_TOOLCHAIN" clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo +"$RUST_TOOLCHAIN" test --locked --all-features
+      - run: cargo +"$RUST_TOOLCHAIN" check --locked --no-default-features
+      - run: cargo +"$RUST_TOOLCHAIN" fetch --locked
+      - run: RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" python scripts/license_notices.py --check
+      - name: Verify publication and stage the archive
+        run: |
+          cargo +"$RUST_TOOLCHAIN" publish --locked --dry-run
+          cargo +"$RUST_TOOLCHAIN" package --locked --no-verify
+          archive=(target/package/*.crate)
+          prefix=$(basename "${archive[0]}" .crate)
+          tar tzf "${archive[0]}" "$prefix/LICENSE" "$prefix/NOTICE" "$prefix/THIRD-PARTY-LICENSES.txt" "$prefix/licenses/RUST-STDLIB-$RUST_TOOLCHAIN.html"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-crate
+          path: target/package/*.crate
+          if-no-files-found: error
+          overwrite: true
+      - name: Build and install the Python source distribution
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_TOOLCHAIN }}
+        run: |
+          python -m pip install "maturin==$MATURIN_VERSION"
+          maturin sdist --out dist
+          python -m pip install --no-deps --no-build-isolation dist/*.tar.gz
+          python -I -c "import layouttk._native"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: py-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  wheels:
+    name: Wheel on ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            manylinux: '2_28'
+            python: '3.11'
+            numpy: '1.26.4'
+            interpreter: python3.11
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            python: '3.13'
+            numpy: '2.4.6'
+            interpreter: python
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            python: '3.13'
+            numpy: '2.4.6'
+            interpreter: python
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
+        with:
+          maturin-version: v${{ env.MATURIN_VERSION }}
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+          command: build
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --locked --out dist -i ${{ matrix.interpreter }}
+      - name: Install the locally built wheel and independent readers
+        shell: bash
+        run: |
+          python -m pip install --no-index --no-deps --force-reinstall dist/*.whl
+          python -m pip install --only-binary=:all: pytest "numpy==${{ matrix.numpy }}" gdstk==1.0.2 klayout==0.30.14
+      - name: Install PyTorch
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            python -m pip install --only-binary=:all: torch==2.15.0
+          else
+            python -m pip install --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          fi
+      - name: Install the legacy gdspy reference on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python -m pip install setuptools wheel
+          python -m pip install --no-build-isolation gdspy==1.6.13
+      - name: Verify wheel, GDSII and OASIS round trips, NumPy and PyTorch
+        shell: bash
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == Linux ]]; then args+=(--require-gdspy); fi
+          python -I scripts/check_wheel.py dist/*.whl "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: py-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+          overwrite: true
+
+  distributions:
+    runs-on: ubuntu-24.04
+    needs: [advisories, msrv, rust, wheels]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: py-*
+          path: dist
+          merge-multiple: true
+      - run: python -m pip install twine packaging
+      - run: python -m twine check --strict dist/*
+      - run: python scripts/release.py distributions dist
