@@ -11,7 +11,7 @@ layouttk takes its version from Cargo.toml. A version tag runs the full test mat
 
 ## Registry authentication
 
-Both registries use GitHub OIDC for subsequent versions. The publisher registration uses repository `zwh42/layouttk`, workflow `release.yml`, and the appropriate GitHub environment (`pypi` or `crates-io`). The environments allow release tags. Only the publish jobs request write access to an ID token. A new PyPI name can be registered through a pending publisher. A crate needs an initial upload before its owner can register its trusted publisher. [PyPI publisher setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [crates.io trusted publishing](https://crates.io/docs/trusted-publishing)
+Both registries use GitHub OIDC for subsequent versions. The publisher registration uses repository `zwh42/layouttk`, workflow `release.yml`, and the appropriate GitHub environment (`pypi` or `crates-io`). The environments allow release tags. Only the publish jobs request write access to an ID token. A new PyPI name can be registered through a pending publisher. A crate needs an initial upload before its owner can register its trusted publisher. [PyPI publisher setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [crates.io trusted publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/)
 
 ## Recover a partial publication
 

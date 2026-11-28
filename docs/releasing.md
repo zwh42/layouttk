@@ -42,7 +42,7 @@ cargo +1.100.1 publish --locked
 cargo +1.100.1 logout
 ```
 
-首次上传成功后，撤销这枚 token，进入该 crate 的 Trusted Publishing 设置，登记上表中的仓库、工作流和环境。可进一步启用仅允许 Trusted Publishing。之后所有版本都由发布任务换取短时凭据。[crates.io Trusted Publishing](https://crates.io/docs/trusted-publishing) · [短时凭据 Action](https://github.com/rust-lang/crates-io-auth-action)
+首次上传成功后，撤销这枚 token，进入该 crate 的 Trusted Publishing 设置，登记上表中的仓库、工作流和环境。可进一步启用仅允许 Trusted Publishing。之后所有版本都由发布任务换取短时凭据。[crates.io Trusted Publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/) · [短时凭据 Action](https://github.com/rust-lang/crates-io-auth-action)
 
 ## 推送标签与恢复中断
 
