@@ -1,5 +1,6 @@
 //! Read, edit, and write hierarchical GDSII and OASIS layouts on their original integer grid.
 //! Coordinates and widths are in database units. A database unit's physical size is in meters.
+//! The [user guides](guides/) cover Python, file conversion, tool interoperability and benchmarks.
 //!
 //! Draw a marked polygon, repeat it at explicit offsets, and write OASIS in memory.
 //!
@@ -27,6 +28,8 @@ pub mod conversion;
 mod gds;
 pub mod gds_tools;
 pub mod geometry;
+#[cfg(doc)]
+pub mod guides;
 pub mod hierarchy;
 mod model;
 pub mod paths;

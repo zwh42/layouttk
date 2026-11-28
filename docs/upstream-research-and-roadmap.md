@@ -6,7 +6,7 @@
 
 ## 实施进度（2026-11-28）
 
-GDSII 和 OASIS 已可在 Rust、Python、CLI 三个入口读写，支持用户属性、规则与不规则重复、命名图层、严格转换预检及显式网格换算。几何模块提供布尔、偏置、切片、点包含和轮廓拆分。路径构造、层级操作、离线查看、文件工具按 gdspy 1.6.13 的公开功能族逐项记录对照。CPU 数组接口支持 NumPy、PyTorch 和 DLPack。PyTorch 可以显式复制至加速设备，在本机 Apple MPS 已验证双向传输与整数坐标计算。准确范围、具体测试和实际规模见[项目说明](../README.md)、[gdspy 功能核对表](gdspy-coverage.md)、[可运行的 Python 工作流](python-workflows.md)及[筛层基准](benchmarks.md)。
+GDSII 和 OASIS 已可在 Rust、Python、CLI 三个入口读写，支持用户属性、规则与不规则重复、命名图层、严格转换预检及显式网格换算。几何模块提供布尔、偏置、切片、点包含和轮廓拆分。路径构造、层级操作、离线查看、文件工具按 gdspy 1.6.13 的公开功能族逐项记录对照。CPU 数组接口支持 NumPy、PyTorch 和 DLPack。PyTorch 可以显式复制至加速设备，在本机 Apple MPS 已验证双向传输与整数坐标计算。准确范围、具体测试和实际规模见[项目说明](../README.md)、[gdspy 功能核对表](gdspy-coverage.md)、[可运行的 Python 工作流](en/python-workflows.md)及[筛层基准](benchmarks.md)。
 
 KLayout 的 `klayout.db` 是本轮新增的接口参考和独立互读工具。层号/用途号使用可命名的值对象，递归查询显式选择根单元和深度，区域的并、交、差及异或使用运算符。测试分别核对 DBU、实例位置、各层填充区域和属性类型。[KLayout 数据库接口](https://www.klayout.de/doc/programming/database_api.html) · [Region](https://www.klayout.de/doc/code/class_Region.html) · [递归图形遍历](https://www.klayout.de/doc/code/class_RecursiveShapeIterator.html)
 

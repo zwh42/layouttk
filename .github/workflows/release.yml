@@ -26,7 +26,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   preflight-pypi:
-    needs: ci
+    needs: [ci, crates]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -38,6 +38,8 @@ jobs:
           path: dist
           merge-multiple: true
       - run: python3 scripts/release.py check-pypi dist
+      - name: Verify public versioned guides before uploading the Python distributions
+        run: python3 scripts/check_docs.py --online --wait 1500
 
   pypi:
     needs: preflight-pypi

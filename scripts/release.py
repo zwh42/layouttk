@@ -8,6 +8,7 @@ import sys
 import tarfile
 import time
 import tomllib
+from email import message_from_bytes
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -36,11 +37,14 @@ def check_distributions(directory, cargo):
     ]
     platforms = []
     sdists = 0
+    readme = Path(cargo["readme"]).read_text(encoding="utf-8").strip()
     for path in directory.iterdir():
         if path.name.endswith(".tar.gz"):
             name, version = parse_sdist_filename(path.name)
             with tarfile.open(path, "r:gz") as sdist:
-                check_notices(path, sdist.getnames(), path.name.removesuffix(".tar.gz"))
+                prefix = path.name.removesuffix(".tar.gz")
+                check_notices(path, sdist.getnames(), prefix)
+                metadata = sdist.extractfile(f"{prefix}/PKG-INFO").read()
             sdists += 1
         elif path.suffix == ".whl":
             name, version, _, tags = parse_wheel_filename(path.name)
@@ -48,6 +52,7 @@ def check_distributions(directory, cargo):
                 # Wheel metadata uses the distribution and version components from the filename.
                 stem = "-".join(path.name.split("-")[:2])
                 check_notices(path, wheel.namelist(), f"{stem}.dist-info/licenses")
+                metadata = wheel.read(f"{stem}.dist-info/METADATA")
             if not all(t.interpreter == "cp311" and t.abi == "abi3" for t in tags):
                 sys.exit(f"Expected a CPython 3.11+ abi3 wheel: {path.name}")
             matches = [p for p in expected_tags if any(re.fullmatch(p, t.platform) for t in tags)]
@@ -58,6 +63,9 @@ def check_distributions(directory, cargo):
             sys.exit(f"Unexpected file in distribution directory: {path.name}")
         if name != cargo["name"] or version != Version(cargo["version"]):
             sys.exit(f"Distribution name/version disagrees with Cargo.toml: {path.name}")
+        description = message_from_bytes(metadata).get_payload(decode=True).decode("utf-8")
+        if description.replace("\r\n", "\n").strip() != readme:
+            sys.exit(f"Packaged description differs from the public README: {path.name}")
     if sdists != 1 or sorted(platforms) != sorted(expected_tags):
         sys.exit(f"Expected one sdist and three distinct platform wheels; found {sorted(directory.iterdir())}")
 

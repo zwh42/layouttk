@@ -61,7 +61,7 @@ print(len(classes), len(functions), sum(map(len, classes.values())))
 
 `PolygonSet.offset(distance, join_first=False, precision=...)` 保持每个输入多边形独立，支持例如 ⅛ DBU 的临时运算网格。`join_first=True` 会分层合并后再偏置。这两种选择对相邻图形内缩的结果不同。`Region.sized` 用于已合并的填充区域，孔的内外轮廓一起传入。
 
-已有测试对照草图连续变换后的量化结果、独立偏置与先合并后偏置的差异，以及布尔孔洞、退化输入、切片、1 DBU 三角形和高坐标场景。字体、环形、分轴缩放与任意轴镜像另有专例。[草图工作流](polygon-drafts.md) · [草图测例](../tests/test_polygons.py) · [几何测例](../tests/test_geometry.py) · [公开 API 测例](../tests/test_public_api.py) · [文字和显示测例](../tests/test_viewer_text.py)
+已有测试对照草图连续变换后的量化结果、独立偏置与先合并后偏置的差异，以及布尔孔洞、退化输入、切片、1 DBU 三角形和高坐标场景。字体、环形、分轴缩放与任意轴镜像另有专例。[草图工作流](en/polygon-drafts.md) · [草图测例](../tests/test_polygons.py) · [几何测例](../tests/test_geometry.py) · [公开 API 测例](../tests/test_public_api.py) · [文字和显示测例](../tests/test_viewer_text.py)
 
 ## 曲线与路径
 

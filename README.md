@@ -1,117 +1,71 @@
-# layouttk
+<h1 align="center">layouttk</h1>
+<p align="center"><strong>GDSII 与 OASIS 版图处理工具</strong><br>Hierarchical layout processing for Rust and Python</p>
+<p align="center">
+  <a href="https://pypi.org/project/layouttk/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/layouttk?logo=pypi&amp;logoColor=white"></a>
+  <a href="https://crates.io/crates/layouttk"><img alt="crates.io version" src="https://img.shields.io/crates/v/layouttk?logo=rust"></a>
+  <a href="https://github.com/zwh42/layouttk/actions/workflows/ci.yml"><img alt="GitHub Actions CI matrix" src="https://img.shields.io/badge/GitHub_Actions-CI_matrix-24292f?logo=githubactions&amp;logoColor=white"></a>
+  <a href="https://docs.rs/layouttk/latest/layouttk/guides/"><img alt="Documentation on docs.rs" src="https://docs.rs/layouttk/badge.svg"></a>
+  <a href="LICENSE"><img alt="Boost Software License 1.0" src="https://img.shields.io/crates/l/layouttk"></a>
+</p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://docs.rs/layouttk/latest/layouttk/guides/">在线文档 / User guides</a></p>
 
-layouttk is a Rust library, Python extension and command-line tool for reading, writing and extracting hierarchical mask layouts. Coordinates stay on the input database grid. You can select layers during decoding and keep a cell with all its transitive dependencies. The Rust core also provides integer polygon operations, curved path construction and hierarchy editing. Python provides a cell-oriented interface, an offline viewer and packed arrays for NumPy and PyTorch.
+layouttk 在整数数据库网格（DBU）上读写 GDSII 和 OASIS。提取一个宏单元时，可以保留它引用的子单元，只读取需要的图层。工具由同一个 Rust 内核提供，可从 Python、Rust 或命令行调用。
 
-## Build from source
+Use layouttk to extract a cell and its dependencies, preserve layout properties and arrays, or compare geometry layer by layer. The Python interface also exchanges packed polygon coordinates with NumPy and PyTorch.
 
-Use Rust 1.95 or newer. The Python package targets GIL-enabled CPython 3.11+ and uses maturin through PEP 517. From the repository root:
+## 安装 · Installation
 
-```sh
-cargo install --locked --path .
-python -m pip install .
-```
+| 使用方式 / Interface | 安装命令 / Command |
+| --- | --- |
+| Python 3.11+ | `python -m pip install layouttk` |
+| NumPy | `python -m pip install "layouttk[numpy]"` |
+| NumPy + PyTorch | `python -m pip install "layouttk[torch]"` |
+| Rust library | `cargo add layouttk` |
+| Command-line tool | `cargo install layouttk --locked` |
 
-## Extract a layer
+Python 提供 Linux x86_64、macOS arm64 和 Windows x64 的 wheel。Rust 源码构建需要 Rust 1.95 或更高版本。
+
+## 快速上手 · Quick start
+
+第一次使用可从[中文入门](docs/quick-start.zh-CN.md)开始，一步步生成版图并在 KLayout 中核对尺寸。[English tutorial](docs/en/getting-started.md)
+
+查看一个 OASIS 文件，从 `CHIP` 提取 `67/20` 层及所需层级，再检查目标格式能否保留数据。
 
 ```sh
 layouttk inspect chip.oas
-layouttk extract chip.oas metal.gds --top CHIP --layer 67/20
-layouttk check metal.gds --to oas
-layouttk convert metal.gds metal.oas
+layouttk extract chip.oas metal.oas --top CHIP --layer 67/20
+layouttk check metal.oas --to gds
 ```
 
-`inspect` writes JSON with the physical database unit, top cells, layer/type pairs and stored element counts. Repeating `--layer` selects multiple pairs. Extraction keeps placements and their target cells, including cells that become empty. A top-cell selection retains its dependency tree after decoding. `check` runs the target encoder and reports its first error without creating a file.
-
-## Python
+The Python example creates a 100 × 40 DBU rectangle, places it in a parent cell, and checks its placed area after an OASIS round trip.
 
 ```python
-from layouttk import Layer, Layout, Property, Region
+from layouttk import Layer, Layout, Region
 
-chip = Layout("MASK", dbu_meters=1e-9)
-leaf = chip.add_cell("CONTACT")
 metal = Layer(67, 20)
-opening = Region.box((0, 0), (100, 100)) - Region.box((20, 20), (80, 80))
-leaf.add_region(opening, layer=metal)
-leaf.set_properties([Property.gds(7, b"contact")], element=0)
-
-top = chip.add_cell("TOP")
-top.add_reference(leaf, (300, -100))
-chip.set_repetition("TOP", 0, [(50, 30), (-40, 10)])  # additional parent-frame offsets
+chip = Layout("MASK", dbu_meters=1e-9)
+contact = chip.add_cell("CONTACT")
+contact.add_region(Region.box((0, 0), (100, 40)), layer=metal)
+chip.add_cell("TOP").add_reference(contact, (300, -100))
 chip.write("chip.oas")
-restored = Layout.read("chip.oas", layers=[metal], top="TOP")
-assert restored.cell("TOP").layers() == (metal,)
-assert restored.get_properties(cell="CONTACT", element=0)[0].values[1].value == b"contact"
+
+restored = Layout.read("chip.oas")
+assert restored.cell("TOP").region(metal).area == 4000
 ```
 
-Lengths and widths are integer database units (DBU). File transforms and geometry functions with an `angle_deg` parameter accept degrees. The curve/path drawing language accepts radians. Polygon boundaries close implicitly. A cell handle retains its layout. A snapshot returned by `elements()` or `get_properties()` can be edited independently. A repetition retains an implicit origin and preserves duplicate placements.
+## 文档 · Documentation
 
-Use `Property.named("PROCESS", 12, 5.0, b"raw")` for a named OASIS property. Use `PropertyValue` for explicit signedness or string kind, or `fractions.Fraction` for exact rational values. File, cell, cell-name, layer-name and element properties have separate scopes. When equal strings refer to different annotated OASIS table entries, `TableRef(value, reference)` keeps their identities distinct from literal values. Use `Layout.table_properties` and `lookup_table_properties` to inspect the entries. Python raises `UnsupportedFeatureError` for unrepresentable features, `LayoutError` for invalid layouts and `OSError` for I/O failures.
-
-`Polygon` and `PolygonSet` keep drafting coordinates until an explicit grid conversion or insertion. This lets a sequence of transforms preserve off-grid construction points. The [polygon drafting guide](docs/polygon-drafts.md) covers ownership, rounding and temporary operation grids. `elliptic_sector` supports solid and annular elliptical sectors, with either a sampling tolerance or a fixed vertex count.
-
-The [Python workflow guide](docs/python-workflows.md) has executable examples for photonics, extraction, KLayout region comparison and tensor exchange. The [gdspy functionality matrix](docs/gdspy-coverage.md) maps the gdspy 1.6.13 drawing, hierarchy, file and viewer workflows to their layouttk equivalents and explains differences.
-
-### NumPy and PyTorch
-
-Install the optional array interface with `python -m pip install '.[numpy]'` or `'.[torch]'` from a source checkout. Basic layout operations can run without either dependency.
-
-```python
-import numpy as np
-from layouttk import Layout, PolygonBatch
-
-xy = np.array([[0, 0], [20, 0], [0, 20]], dtype=np.int64)
-indptr = np.array([0, 3], dtype=np.int64)
-batch = PolygonBatch.from_numpy(xy, indptr, copy=False)
-mask = Layout()
-mask.add_cell("TOP")
-batch.add_to(mask, "TOP", (1, 0))
-snapshot = PolygonBatch.from_layout(mask, "TOP", (1, 0))
-vertices, boundaries = snapshot.to_numpy(copy=False)
-assert vertices.shape == (3, 2) and boundaries.tolist() == [0, 3]
-```
-
-Packed contours use CPU buffers with native-endian integer data. `copy=False` requests sharing between supported arrays. Insertion copies coordinates into the Rust layout. An exported batch owns its buffers and remains usable after the layout is released. Writable CPU tensors can share storage through `PolygonBatch.from_torch`, `to_torch` or DLPack. To work on a PyTorch device, use `batch.to_torch(device="mps", copy=True)` or specify a CUDA device, then bring the two result tensors back with `PolygonBatch.from_torch(points, starts, copy=True)`. Boolean results may include holes. Use `fracture()` to produce independent filled polygons for layout insertion. The buffer exchange follows the published [NumPy DLPack](https://numpy.org/doc/stable/reference/generated/numpy.from_dlpack.html) and [PyTorch DLPack](https://docs.pytorch.org/docs/stable/generated/torch.from_dlpack.html) conventions.
-
-## Rust
-
-```rust
-use std::collections::BTreeSet;
-use layouttk::{Format, Layer};
-
-fn extract() -> layouttk::Result<()> {
-    let layers = BTreeSet::from([Layer { number: 67, datatype: 20 }]);
-    let mut chip = layouttk::read("chip.gds", Some(&layers))?;
-    chip.retain_tree("TOP")?;
-    layouttk::check_write(&chip, Format::Oasis)?;
-    layouttk::write(&chip, "metal.oas")
-}
-```
-
-`read_from` accepts a reader without seeking. `write_to` accepts a writer and an explicit format. Path-based writes finish encoding to a temporary file in the destination directory before replacing the target. A failed format check leaves the previous output intact. For a split-library workflow, read with `allow_external_references=True`, inspect `external_references` and supply the missing definitions. A normal file write validates the full reference graph.
-
-### Conversion and analysis
-
-`Layout.diagnostics("gds")` and `layouttk check input.oas --to gds --json` enumerate conversion diagnostics with cell, element, layer, field and severity. File writes use the strict encoder. For an odd-width GDSII path, `layouttk convert input.gds output.oas --regrid-factor 2` refines the grid while preserving the physical width. Use `Layout.resample(target_dbu_meters)` for an arbitrary target grid. By default it requires exact representability. `Layout.reinterpret_dbu(...)` keeps the numeric coordinates unchanged and deliberately changes their physical size. Passing `rounding="nearest"` to `resample` explicitly snaps each dimension to the nearest target DBU with ties away from zero.
-
-`analysis.compare_layouts` reports structural, metadata and per-layer geometry differences. `analysis.query_window` returns complete intersecting contours. `analysis.clip_windows` cuts geometry at the window boundaries. Export a single cell or element as SVG with `svg_fragment`, or embed raw GDSII records using `gds_tools.cell_bytes` and `gds_tools.element_bytes`. The [benchmark report](docs/benchmarks.md) measures layer filtering and includes the generator, data hashes, memory and elapsed time.
-
-## Format coverage
-
-| Area | Implemented behavior | Limits of this release |
+| 主题 / Topic | 简体中文 · 仓库文档 | English · Public guides |
 | --- | --- | --- |
-| GDSII | BOUNDARY, PATH including absolute widths and path caps/extensions, TEXT presentation and transforms, SREF, regular AREF, ordered numeric element properties, multi-XY long boundaries. Streamed cell writing, raw cells, unit inspection, timestamp edits and canonical content hashes. | Signed 32-bit output coordinates, integral array steps. BOX imports as a rectangle polygon and retains its boxtype and properties. NODE and absolute STRANS produce diagnostics. Even-length property payloads ending in NUL are ambiguous with padding and require a representability check. |
-| OASIS 1.0 | Native circles, rectangles, polygons, trapezoids, paths, text, placements, all regular and explicit repetition families, CBLOCK and signature verification. Typed properties, repeated names, forward references, property modals, name tables and layer-name intervals. | Trapezoids are written back as polygons or rectangles. Derived file offsets and width bounds are normalized. Exact record order, timestamps and compression bytes can change. |
-| Interchange | Units, cell references, layer/type pairs, integer geometry and compatible attributes. The OASIS standard GDS property carrier preserves numeric attribute IDs and payload bytes. | General OASIS properties, native circles and irregular repetitions require an explicit representation change to reach GDSII. Styled GDSII text and absolute-width or round-cap paths cannot be represented directly in OASIS. An odd full-width PATH requires a finer output grid. |
-| Metadata | GDSII keeps the library name and writes a micrometre display unit and deterministic timestamps. OASIS input uses the library name `LIBRARY`. | OASIS has no equivalent field for a GDSII library name. File properties, cell-body properties and cell-name table properties remain distinct. |
+| 上手与单位 / First layout | [生成并检查第一份版图](docs/quick-start.zh-CN.md) | [Getting started](https://docs.rs/layouttk/latest/layouttk/guides/getting_started/) |
+| 设计与路线图 / Design and roadmap | [上游调研与路线图](docs/upstream-research-and-roadmap.md) | [Upstream research and roadmap](https://docs.rs/layouttk/latest/layouttk/guides/upstream_research_and_roadmap/) |
+| 用户需求 / Requirements | [社区案例与验收条件](docs/community-needs.md) | [Community requirements](https://docs.rs/layouttk/latest/layouttk/guides/community_needs/) |
+| 脚本迁移 / Migration | [gdspy 功能对照](docs/gdspy-coverage.md) | [gdspy migration guide](https://docs.rs/layouttk/latest/layouttk/guides/gdspy_coverage/) |
+| 性能 / Performance | [大文件筛层基准](docs/benchmarks.md) | [Benchmark results](https://docs.rs/layouttk/latest/layouttk/guides/benchmarks/) |
+| 构建与发布 / Distribution | [三平台验证](docs/ci.md) · [发布流程](docs/releasing.md) | [Wheel verification](https://docs.rs/layouttk/latest/layouttk/guides/ci/) · [Release process](https://docs.rs/layouttk/latest/layouttk/guides/releasing/) |
 
-Layer filtering limits retained geometry. `inspect` still materializes the selected layout. For OASIS the default accounting budget for retained data is 512 MiB. Configure it with Rust `ReadOptions`, Python `oas_budget_bytes=` or CLI `--oas-budget-bytes`. This budget excludes decoder buffers and allocator overhead. Each compressed or uncompressed CBLOCK is limited to 64 MiB and individual strings to 1 MiB. Units and arbitrary rotations use floating-point real numbers. Hierarchy validation and layer selection preserve compact arrays. Polygon booleans use a signed winding rule. The experimental P49 MULTIGON codec is skipped pending an accessible specification and independent interoperability samples. See the [development roadmap](docs/upstream-research-and-roadmap.md).
+查询接口请看 [Python API reference](docs/en/python-api.md)。For executable Python examples, see [layout construction and array exchange](docs/en/python-workflows.md) and [polygon drafting and rounding](docs/en/polygon-drafts.md).
 
-## Development and releases
+## 许可证与致谢 · License and acknowledgments
 
-Run Rust tests with `cargo test --locked`. For independent Python interoperability checks, build with `maturin build --release --locked`, install the wheel in a clean environment with pytest, gdstk 1.0.2 and KLayout 0.30.14, and run `python -m pytest tests`. The Rust and Python distributions take their version from Cargo.toml. The release workflow verifies a matching tag, builds and checks the distributions, and publishes via registry trusted publishers. See the [three-platform wheel verification guide](docs/ci.md) for the exact test matrix, artifact downloads and reproduction commands, and the [release guide](docs/releasing.md) for registry setup.
-
-The [upstream study and roadmap (中文)](docs/upstream-research-and-roadmap.md) and [community requests with acceptance criteria (中文)](docs/community-needs.md) document the public use cases behind the API.
-
-## License and acknowledgments
-
-layouttk is released under the [Boost Software License 1.0](LICENSE). Its design draws on **Lucas H. Gabrielli’s gdspy and gdstk**, the contributors who built them, and the users who shared layout examples, bug reports and format expertise. The ASCII glyphs derive from gdspy.Text and the Hobby spline implementation adapts the equations in gdspy. We also thank Matthias Köfferlein and the KLayout contributors for their database API, region operations and independent file readers. Python layer identifiers, hierarchical queries and region operators draw on those conventions. See [gdspy](https://github.com/heitzmann/gdspy), [gdstk](https://github.com/heitzmann/gdstk), [KLayout database API](https://www.klayout.de/doc/programming/database_api.html), [KLayout Region](https://www.klayout.de/doc/code/class_Region.html), [project attribution](NOTICE), [third-party license texts](THIRD-PARTY-LICENSES.txt), and [Rust standard-library notices](licenses/RUST-STDLIB-1.100.1.html).
+项目使用 [Boost Software License 1.0](LICENSE)。感谢 Lucas H. Gabrielli 及 gdspy、gdstk 贡献者，也感谢 Matthias Köfferlein 和 KLayout 社区。The vector font derives from gdspy.Text, the Hobby spline implementation adapts gdspy’s equations, and the layer and region interfaces draw on KLayout. [Attribution](NOTICE) · [Third-party licenses](THIRD-PARTY-LICENSES.txt)

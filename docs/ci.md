@@ -23,7 +23,7 @@
 每个平台从当前提交构建一个 `cp311-abi3` wheel，直接从本地文件安装。检查脚本核对 pip 记录的归档摘要和实际加载的扩展模块，然后从临时目录用隔离模式运行仓库的完整 Python 测试。四项必需依赖是 gdstk 1.0.2、KLayout 0.30.14、NumPy 和 PyTorch。缺少任一依赖或跳过任一必需测试，作业都会失败。[工作流](../.github/workflows/ci.yml) · [检查脚本](../scripts/check_wheel.py)
 
 - **GDSII 和 OASIS**。用 gdstk、KLayout 写入，layouttk 读取并写回，再由独立读取器核对几何、单位、层级、属性和阵列。也覆盖 layouttk 主动建库后由两种工具读取。[互读测试](../tests/test_interop.py) · [属性和阵列往返](../tests/test_properties_repetitions.py)
-- **NumPy 和 PyTorch**。验证整数顶点与索引、CPU 缓冲区共享与显式复制、对象释放后的所有权、DLPack 和实际几何运算。三平台均执行 CPU 测试。若运行器有可用的 CUDA 或 MPS 设备，还会测试显式设备往返。[数组测试](../tests/test_arrays.py) · [Python 工作流](python-workflows.md)
+- **NumPy 和 PyTorch**。验证整数顶点与索引、CPU 缓冲区共享与显式复制、对象释放后的所有权、DLPack 和实际几何运算。三平台均执行 CPU 测试。若运行器有可用的 CUDA 或 MPS 设备，还会测试显式设备往返。[数组测试](../tests/test_arrays.py) · [Python 工作流](en/python-workflows.md)
 - **gdspy 兼容性对照**。Linux 另安装 gdspy 1.6.13，执行依赖它的历史行为对照。macOS、Windows 上这些测试可因缺少 gdspy 跳过。每个平台均在摘要中列出实际跳过数。
 - 三个平台全部通过后，`distributions` 作业检查最终集合，要求三个不同平台的 wheel 和一个 sdist，并核对包名、版本、ABI、许可证文件及元数据。[发行件检查](../scripts/release.py)
 

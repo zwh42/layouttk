@@ -6,7 +6,7 @@ build-backend = "maturin"
 name = "layouttk"
 dynamic = ["version"]
 description = "Read, write and extract hierarchical GDSII and OASIS layouts on an integer grid"
-readme = "README.md"
+readme = "README.en.md"
 requires-python = ">=3.11"
 license = "BSL-1.0"
 license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt", "licenses/RUST-STDLIB-*.html"]
@@ -23,8 +23,9 @@ numpy = ["numpy>=1.24"]
 torch = ["numpy>=1.24", "torch>=2.0"]
 
 [project.urls]
-Repository = "https://github.com/zwh42/layouttk"
-Issues = "https://github.com/zwh42/layouttk/issues"
+Documentation = "https://docs.rs/layouttk/0.1.1/layouttk/guides/"
+"Rust source" = "https://docs.rs/crate/layouttk/0.1.1/source/"
+"Python source distribution" = "https://pypi.org/project/layouttk/0.1.1/#files"
 
 [tool.maturin]
 features = ["python"]
@@ -33,7 +34,8 @@ module-name = "layouttk._native"
 python-source = "python"
 include = [
     { path = "tests/test_*.py", format = "sdist" },
-    { path = "docs/*.md", format = "sdist" },
+    { path = "docs/en/*.md", format = "sdist" },
     { path = "scripts/benchmark_layouts.py", format = "sdist" },
+    { path = "scripts/check_wheel.py", format = "sdist" },
 ]
 exclude = ["**/__pycache__/**", ".pytest_cache/**", "python/layouttk/*.so", "python/layouttk/*.pyd"]

@@ -12,7 +12,7 @@ Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。�
 
 ## 发布前验证
 
-1. 更新 `Cargo.toml` 和 `Cargo.lock`。依赖有变化时运行 `python scripts/license_notices.py`，将更新后的许可证汇编一起提交。
+1. 更新 `Cargo.toml`、`Cargo.lock` 和英文文档中指向本版本的链接。运行 `cargo doc --locked --no-deps` 和 `python3 scripts/check_docs.py` 验证这些链接。依赖有变化时运行 `python scripts/license_notices.py`，将更新后的许可证汇编一起提交。
 2. 在准备发布的提交上运行 GitHub Actions 的 **CI**。`main` 分支推送和拉取请求会自动运行，也可在 Actions 中点 **Run workflow**。CI 使用 Rust 1.100.1 构建发行包，并在最低支持版本 Rust 1.95 上独立运行测试。检查项还包括格式、Clippy、Rust 与 CLI 测试、RustSec 依赖公告、许可证汇编以及 `cargo publish --locked --dry-run`。它还会从 sdist 构建并导入扩展，在三个目标平台安装各自产出的 wheel，用 gdstk 和 KLayout 做双向互读，并检查 Python 元数据、平台标签及发行包内的许可证文件。运行产物可从 Actions 下载。[Cargo 发布检查](https://doc.rust-lang.org/cargo/commands/cargo-publish.html)
 3. 本地可用 `python3 scripts/release.py tag v0.1.0` 核对标签。将示例版本替换为待发布版本。Python 需要 3.11 或以上。
 
@@ -53,6 +53,6 @@ git tag -a v0.1.0 -m "layouttk 0.1.0"
 git push origin v0.1.0
 ```
 
-Release 工作流会在标签提交上重新运行完整 CI。两个注册表随后独立发布。PyPI 直接使用该次 CI 测过的 wheel 和 sdist；crates.io 任务用同一工具链重新打包，逐字节比对 CI 的 `.crate` 后上传。两个发布任务分别在各自的 GitHub 环境中取得 OIDC 权限。[PyPI 发布 Action](https://github.com/pypa/gh-action-pypi-publish)
+Release 工作流会在标签提交上重新运行完整 CI。先发布 Rust crate，检查 docs.rs 上对应版本的英文文档后再向 PyPI 上传。PyPI 直接使用该次 CI 测过的 wheel 和 sdist；crates.io 任务用同一工具链重新打包，逐字节比对 CI 的 `.crate` 后上传。两个发布任务分别在各自的 GitHub 环境中取得 OIDC 权限。[PyPI 发布 Action](https://github.com/pypa/gh-action-pypi-publish)
 
 某一端失败时，修复环境或注册表配置，然后在**原运行**选择 **Re-run failed jobs**。这样会使用同一标签提交和已成功构建的文件。crates.io 已有相同版本时，工作流要求已发布归档与本地 SHA-256 相同。PyPI 支持补传缺失文件，随后逐一比对发布件的 SHA-256。任何已撤回的同名文件或校验和冲突都会报错。调查确认需要更换公开内容时，递增版本并创建新标签。[GitHub 重跑语义](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) · [PyPI 文件摘要 API](https://docs.pypi.org/api/json/)

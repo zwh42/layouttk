@@ -1,33 +1,26 @@
-"""Run the published, self-contained Python workflows against the installed wheel."""
+"""Execute complete examples from the published guides against the installed wheel."""
 
 import re
 from pathlib import Path
 
 import pytest
 
-GUIDE = Path(__file__).resolve().parents[1] / "docs" / "python-workflows.md"
-CASES = [
-    ("Build a parametric contact cell", None),
-    ("Place a photonic taper with directional ports", None),
-    ("Extract one layer and its hierarchy", None),
-    ("Check placed geometry against KLayout", "klayout.db"),
-    ("Move packed polygons with NumPy and PyTorch", "torch"),
-]
+GUIDES = Path(__file__).resolve().parents[1] / "docs" / "en"
 
 
-@pytest.mark.parametrize(
-    ("title", "dependency"), CASES, ids=[title for title, _ in CASES]
-)
-def test_documented_workflow(title, dependency, monkeypatch, tmp_path):
-    if dependency is not None:
-        pytest.importorskip(dependency)
-    guide = GUIDE.read_text(encoding="utf-8")
-    section = guide.split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
-    blocks = re.findall(
-        r"^```python\n(.*?)^```$", section, flags=re.MULTILINE | re.DOTALL
-    )
+def documented_examples():
+    for filename in ("getting-started.md", "python-workflows.md", "polygon-drafts.md"):
+        path = GUIDES / filename
+        sections = re.split(r"(?m)^#{1,2} (.+)\n", path.read_text(encoding="utf-8"))
+        for title, body in zip(sections[1::2], sections[2::2]):
+            blocks = re.findall(r"^```python\n(.*?)^```$", body, re.MULTILINE | re.DOTALL)
+            if blocks:
+                yield pytest.param(path, "\n".join(blocks), id=title)
+
+
+@pytest.mark.parametrize(("guide", "code"), list(documented_examples()))
+def test_documented_workflow(guide, code, monkeypatch, tmp_path):
+    if "import gdspy" in code:
+        pytest.importorskip("gdspy")
     monkeypatch.chdir(tmp_path)
-    assert blocks, f"no Python example in {title}"
-    namespace = {"__name__": "__main__"}
-    for code in blocks:
-        exec(compile(code, str(GUIDE), "exec"), namespace)
+    exec(compile(code, str(guide), "exec"), {"__name__": "__main__"})

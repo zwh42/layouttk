@@ -1,6 +1,6 @@
 # Python layout workflows
 
-Each example runs independently in an empty working directory with an installed layouttk wheel. The first three write small layout files in that directory. A database unit (DBU) in these designs is one nanometre. Coordinates, widths and array steps are integer DBU. Areas are square DBU. Placement and label angles are counterclockwise degrees.
+Each example runs independently in an empty working directory with an installed layouttk wheel. The file examples write their output in that directory. A database unit (DBU) in these designs is one nanometre. Coordinates, widths and array steps are integer DBU. Areas are square DBU. Placement and label angles are counterclockwise degrees.
 
 ## Build a parametric contact cell
 
@@ -177,3 +177,106 @@ if torch.cuda.is_available() or torch.backends.mps.is_available():
 ```
 
 Use `copy=True` on input to isolate the arrays or convert non-contiguous integer views. `from_layout` selects stored local polygons on one layer. The two buffers carry coordinates and ring boundaries. Use the element and property APIs when editing attributed shapes or placements.
+
+## Keep an irregular array and its properties
+
+This OASIS label-free contact pattern has three placements. The offset list supplies the second and third. Negative coordinates are valid. The `PROCESS` property belongs to the placement record. The numeric GDS property belongs to the pad element in the child.
+
+```python
+from layouttk import Layer, Layout, Property, Region
+
+cut = Layer(5, 0)
+mask = Layout(dbu_meters=1e-9)
+pad = mask.add_cell("PAD")
+pad.add_region(Region.box((0, 0), (10, 10)), layer=cut)
+pad.set_properties([Property.gds(7, b"via")], element=0)
+top = mask.add_cell("TOP")
+top.add_reference(pad, (100, 200))
+offsets = [(-30, 15), (80, 40)]
+mask.set_repetition("TOP", 0, offsets)
+top.set_properties([Property.named("PROCESS", 3, 2.5)], element=0)
+
+loaded = Layout.from_bytes(mask.to_bytes("oas"))
+record, = loaded.cell("TOP").elements()
+assert record["array"]["offsets"] == offsets
+assert loaded.cell("TOP").get_properties(element=0) == [Property.named("PROCESS", 3, 2.5)]
+assert loaded.cell("PAD").get_properties(element=0) == [Property.gds(7, b"via")]
+assert loaded.cell("TOP").region(cut).area == 300
+```
+
+`get_properties()` on the cell without `element=` selects the cell body. Choose OASIS to keep the named property and irregular repetition in their native form. Preflight a proposed GDSII export with `diagnostics("gds")`.
+
+## Diagnose an odd path width
+
+A 3 nm wide path on a 1 nm grid needs an OASIS half-width of 1.5 grid units. Refine the grid when writing. The original layout retains its coordinates and the output retains the physical width.
+
+```python
+from math import isclose
+from layouttk import Layout
+
+mask = Layout(dbu_meters=1e-9)
+mask.add_cell("TOP")
+mask.add_path("TOP", (7, 11), [(-5, 7), (9, 7)], 3)
+errors = [d for d in mask.diagnostics("oas") if d["severity"] == "error"]
+assert any(d["field"] == "path.width" and d["cell"] == "TOP" for d in errors)
+
+mask.write("routed.oas", regrid_factor=2)
+other = Layout.read("routed.oas")
+path, = other.cell("TOP").elements()
+assert path["width"] == 6
+assert isclose(path["width"] * other.dbu_meters, 3e-9)
+assert mask.cell("TOP").elements()[0]["width"] == 3
+```
+
+## Draw two tracks and clip a measurement window
+
+Give each track a physical layer and width. Convert the paths to filled contours, then query a window on the horizontal section. The query returns the entire first track. The clip returns only the material inside the window.
+
+```python
+from layouttk import FlexPath, Layer, Layout, Region, analysis
+
+mask = Layout(dbu_meters=1e-9)
+top = mask.add_cell("ROUTE")
+route = FlexPath([(0, 0), (300, 0), (300, 300)], [40, 80], [-50, 80],
+                 joins="miter", layer=[1, 7], datatype=[2, 3])
+route.add_to(mask, top.name)
+metal = Layer(1, 2)
+assert top.region(metal).area == 28_000
+window = ((50, -70), (150, -30))
+hits = analysis.query_window(mask, top.name, window, layers=[metal])
+assert len(hits) == 1
+clipped, = analysis.clip_windows(mask, top.name, [window], layers=[metal])
+assert not (clipped[metal] ^ Region.box(*window))
+assert clipped[metal].area == 4_000
+```
+
+## Open a gdspy design on the same physical grid
+
+Install gdspy 1.6.13 for this example. It creates a GDSII file using micrometres, draws a 2 × 1 µm rectangle and attaches an element property. layouttk reads it on its 1 nm database grid. gdstk independently checks the physical area and the property after a GDSII round trip.
+
+```python
+from math import isclose
+import gdspy
+import gdstk
+from layouttk import Layer, Layout, Property
+
+legacy = gdspy.GdsLibrary(unit=1e-6, precision=1e-9)
+cell = legacy.new_cell("LEGACY_PAD", overwrite_duplicate=True)
+pad = gdspy.Rectangle((0, 0), (2, 1), layer=4, datatype=1)
+pad.properties[7] = "padA"
+cell.add(pad)
+legacy.write_gds("legacy.gds")
+
+mask = Layout.read("legacy.gds")
+assert isclose(mask.dbu_meters, 1e-9)
+pad_cell = mask.cell("LEGACY_PAD")
+assert pad_cell.region(Layer(4, 1)).area == 2_000_000
+assert pad_cell.get_properties(element=0) == [Property.gds(7, b"padA")]
+mask.write("exchanged.gds")
+foreign = gdstk.read_gds("exchanged.gds", unit=1e-6)
+shape, = foreign["LEGACY_PAD"].polygons
+assert isclose(shape.area(), 2.0)
+assert shape.get_gds_property(7).rstrip("\0") == "padA"
+```
+
+The last check strips the trailing NUL that gdstk can expose for this textual GDS property. layouttk’s property assertion above checks the payload bytes.

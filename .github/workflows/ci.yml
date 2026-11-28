@@ -60,6 +60,10 @@ jobs:
       - run: cargo +"$RUST_TOOLCHAIN" fmt --all -- --check
       - run: cargo +"$RUST_TOOLCHAIN" clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo +"$RUST_TOOLCHAIN" test --locked --all-features
+      - name: Verify the English user guides and package documentation links
+        run: |
+          RUSTDOCFLAGS="-D warnings" cargo +"$RUST_TOOLCHAIN" doc --locked --no-deps
+          python scripts/check_docs.py
       - run: cargo +"$RUST_TOOLCHAIN" check --locked --no-default-features
       - run: cargo +"$RUST_TOOLCHAIN" fetch --locked
       - run: RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" python scripts/license_notices.py --check
