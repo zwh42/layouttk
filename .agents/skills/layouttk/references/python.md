@@ -1,0 +1,7 @@
+# Work with geometry in Python
+
+- Use `Layout.read(path, layers=[Layer(67, 20)], top="TOP")` for selective input. Coordinates are integer DBU. Carry the input `dbu_meters` to any output layout built from its coordinates.
+- Use `PolygonBatch.from_layout(layout, cell, layer)` for local stored polygons. Use `PolygonBatch.from_region(layout.cell(cell).region(layer))` for filled material in root coordinates, including referenced geometry and hole preservation. `analysis.clip_windows()` can supply a bounded region to pack.
+- `batch.to_numpy()` returns `(vertices, indptr)` as native `int64` arrays. Polygon `i` occupies `vertices[indptr[i]:indptr[i+1]]`. Insert new geometry with `PolygonBatch.from_numpy(vertices, indptr).add_to(layout, cell, layer)`. Each ring is independently filled. Array edits only affect the owned or shared buffers until insertion.
+- For binary images, use `raster.add_mask(layout, cell, layer, mask, pixel_size=...)` and `raster.to_mask(layout, cell, layer, window, pixel_size=...)`. Row 0 is the top row. The write origin is the image's lower-left corner in cell-local DBU. The read window is expressed in root DBU and its dimensions must divide evenly by the pixel size. `raster.write_png()` uses the optional `layouttk[image]` extra.
+- Read back the output and verify the intended layer, top cell and geometry. For fidelity checks use `analysis.compare_layouts()` to inspect geometry, structure, labels, and properties. A successful read alone only verifies that the file can be decoded.

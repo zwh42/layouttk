@@ -10,7 +10,7 @@ homepage = "https://zwh42.github.io/layouttk/"
 readme = "README.en.md"
 keywords = ["gdsii", "oasis", "eda", "layout", "semiconductor"]
 categories = ["science", "command-line-utilities", "parser-implementations"]
-include = ["/src/**", "/tests/*.rs", "/python/layouttk/_font.json", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/docs/zh-CN/command-line.md", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.en.md"]
+include = ["/src/**", "/tests/*.rs", "/.agents/skills/layouttk/assets/*.json", "/.agents/skills/layouttk/references/workflows.*.md", "/python/layouttk/_font.json", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/docs/zh-CN/command-line.md", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.en.md"]
 
 [lib]
 crate-type = ["lib", "cdylib"]

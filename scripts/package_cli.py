@@ -49,9 +49,7 @@ def main():
         (bundle / "docs/zh-CN/getting-started.md").write_text(
             quick_start.replace("](zh-CN/", "]("), encoding="utf-8", newline="\n",
         )
-        skill = bundle / "skills" / "layouttk"
-        skill.mkdir(parents=True)
-        shutil.copy2(args.source / ".agents/skills/layouttk/SKILL.md", skill / "SKILL.md")
+        shutil.copytree(args.source / ".agents/skills/layouttk", bundle / "skills/layouttk")
 
         if args.target.endswith("windows-msvc"):
             archive_path = args.out / f"{name}.zip"

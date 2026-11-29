@@ -29,6 +29,12 @@
 
 另一个可复用的安装方式是 GitHub CLI 的预览功能 `gh skill install --from-local`。它从已经准备好的目录安装 Skill，支持 Codex 等宿主，适合作为用户可选的安装说明。Skill 的详细参考和模板可以跟随 `SKILL.md` 进入同一个目录，Agent 按任务读取。[GitHub CLI Skill 安装](https://cli.github.com/manual/gh_skill_install) · [Agent Skills 规范](https://agentskills.io/specification)
 
+## 实例采用哪些 Agent 实践
+
+- **按任务读取。** Agent Skills 将简短的使用条件放在 `SKILL.md`，把可按需读取的步骤和样例放在 `references/`、`assets/`。layouttk 实例包也用这种目录结构。抽层、裁片和核验共用一份合成版图。阅读所需任务即可开始。 [Agent Skills 规范](https://agentskills.io/specification) · [OpenAI 的 Skill 构建指南](https://developers.openai.com/plugins/build/skills)
+- **给出可核验的完成条件。** Claude Code 建议给 Agent 一个能返回通过或失败的检查。layouttk 把验收条件写进每段任务，包括输出文件、单元和图层，或者窗口的实际尺寸和面积。核验示例同时演练相同和不同的交付。CI 执行指南原样列出的命令，断言 JSON 字段和退出码。 [Claude Code 的核验建议](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run) · [OpenAI 的 Skill 评估实践](https://developers.openai.com/blog/eval-skills)
+- **让实例与工具一起交付。** Google Workspace CLI 将 Skill 随工具交付，方便部署时取得一致版本。layouttk 用户可下载独立实例包，搭配 0.3.1 CLI，在内网使用同一批文件、提示词和命令。`inventory`、`query` 和 `verify` 的结构化结果让 Agent 可以引用证据。 [Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli#install-packaged-agent-skills) · [GitHub CLI 的 JSON 示例](https://cli.github.com/manual/gh_help_formatting) · [下载 layouttk 实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+
 ## layouttk 0.2.0 的断网审计
 
 从 GitHub Release 的 macOS arm64 tar.gz 解包，在源码树外运行。档案包含程序和许可证。`--version`、根帮助和子命令帮助都能在网络被阻断时运行。现有 Linux 发布门禁另外在 Debian Wheezy 的 Linux 3.2.0-4-amd64 内核上限制 CPU 指令特性并执行版图工作流。[0.2.0 发行包](https://github.com/zwh42/layouttk/releases/tag/v0.2.0) · [打包脚本](../scripts/package_cli.py) · [Linux 发布门禁](../scripts/check_linux_baseline.py)

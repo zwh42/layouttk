@@ -16,6 +16,10 @@ Download and unpack the command-line archive for Linux x86_64, macOS arm64, or W
 
 Run `layouttk --help` for other commands or `layouttk extract --help` for options for this command.
 
+## Practice with a sample layout
+
+Try three complete tasks with layouttk 0.3.1. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+
 ## Other ways to install
 
 With Rust installed, you can run `cargo install layouttk --locked`.

@@ -16,6 +16,10 @@
 
 用 `layouttk --help` 查看其他命令，或用 `layouttk extract --help` 查看本命令的选项。
 
+## 跟着样例练习
+
+用 layouttk 0.3.1 练习抽层交付、硅光裁片和交付差异核验。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+
 ## 其他安装方式
 
 可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。

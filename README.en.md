@@ -19,6 +19,8 @@ brew install zwh42/layouttk/layouttk
 
 Start by extracting a layer from a file you already have, or generate a small test layout and check it in KLayout. [Getting started](https://docs.rs/layouttk/0.3.1/layouttk/guides/getting_started/) · [File exchange with gdspy, gdstk and KLayout](https://layouttk.readthedocs.io/en/latest/interoperability.html)
 
+Practice layer delivery, photonics window clipping and delivery verification with the supplied sample. Each exercise includes a prompt for an internal agent and results you can check. [English examples](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+
 ## Build from source
 
 Use Rust 1.95 or newer. The Python package targets GIL-enabled CPython 3.11+ and uses maturin through PEP 517. From the repository root:

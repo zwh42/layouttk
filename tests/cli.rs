@@ -1047,3 +1047,121 @@ fn examples_in_create_and_edit_help_can_be_used_as_input() {
         json!([{"number":17,"datatype":0}])
     );
 }
+
+#[test]
+fn offline_agent_examples_run_in_both_languages() {
+    fn commands(guide: &str) -> Vec<Vec<&str>> {
+        guide
+            .split("```sh\n")
+            .skip(1)
+            .flat_map(|section| section.split_once("```").unwrap().0.lines())
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| {
+                let mut words = line.split_whitespace();
+                assert_eq!(words.next(), Some("layouttk"), "{line}");
+                words.collect()
+            })
+            .collect()
+    }
+
+    let chinese = include_str!("../.agents/skills/layouttk/references/workflows.zh-CN.md");
+    let english = include_str!("../.agents/skills/layouttk/references/workflows.en.md");
+    let steps = commands(chinese);
+    assert_eq!(steps, commands(english));
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(
+        root.join("sample.json"),
+        include_bytes!("../.agents/skills/layouttk/assets/sample.json"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("shift.json"),
+        include_bytes!("../.agents/skills/layouttk/assets/shift.json"),
+    )
+    .unwrap();
+
+    let mut original = None;
+    for args in steps {
+        match args.as_slice() {
+            ["create", _, filename] => {
+                success(root, &args);
+                original = Some(std::fs::read(root.join(filename)).unwrap());
+            }
+            ["inventory", "chip.oas"] => {
+                let output = parsed(success(root, &args));
+                let report = &output["report"];
+                assert_eq!(report["top_cells"], json!(["TOP"]));
+                assert_eq!(report["dbu_nm"], 1.0);
+                assert_eq!(
+                    report["shape_layers"],
+                    json!([{"number":20,"datatype":0},{"number":67,"datatype":20}])
+                );
+                assert_eq!(report["text_layers"], json!([{"number":67,"datatype":21}]));
+            }
+            ["inventory", "waveguide.gds"] => {
+                let output = parsed(success(root, &args));
+                let report = &output["report"];
+                assert_eq!(report["shape_layers"], json!([{"number":67,"datatype":20}]));
+                assert_eq!(report["text_layers"], json!([]));
+                let cells: Vec<_> = report["cells"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|cell| cell["name"].as_str().unwrap())
+                    .collect();
+                assert_eq!(cells.len(), 2);
+                assert!(cells.contains(&"TOP") && cells.contains(&"WG"));
+            }
+            ["clip", ..] => {
+                let output = parsed(success(root, &args));
+                assert_eq!(output["report"]["windows"][0]["cell"], "WIN_1");
+                assert_eq!(output["report"]["windows"][0]["polygons"], 1);
+            }
+            ["query", "bounds", ..] => {
+                let output = parsed(success(root, &args));
+                assert_eq!(output["report"]["result"], json!([[260, 100], [340, 140]]));
+            }
+            ["query", "area", ..] => {
+                let output = parsed(success(root, &args));
+                assert_eq!(output["report"]["dbu_nm"], 1.0);
+                assert_eq!(
+                    output["report"]["result"],
+                    json!([{
+                        "layer":{"number":67,"datatype":20},"area_dbu2":3200.0
+                    }])
+                );
+            }
+            ["verify", _, "shifted.oas", ..] => {
+                let output = run(root, &args);
+                assert_eq!(output.status.code(), Some(1));
+                let output: Value = serde_json::from_slice(&output.stdout).unwrap();
+                assert_eq!(output["status"], "different");
+                assert_eq!(output["report"]["cell_differences"][0]["cell"], "TOP");
+                assert_eq!(output["report"]["cell_differences"][0]["placements"], true);
+                assert_eq!(
+                    output["report"]["layer_differences"][0]["layer"],
+                    json!({"number":67,"datatype":20})
+                );
+            }
+            ["verify", ..] => {
+                let output = parsed(success(root, &args));
+                assert_eq!(output["status"], "equal");
+                assert_eq!(output["report"]["stored_equal"], true);
+                assert_eq!(output["report"]["geometry_equal"], true);
+            }
+            _ => {
+                success(root, &args);
+            }
+        }
+    }
+    assert_eq!(
+        std::fs::read(root.join("chip.oas")).unwrap(),
+        original.unwrap()
+    );
+
+    let missing = run(root, &["verify", "chip.oas", "missing.oas"]);
+    assert_eq!(missing.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&missing.stdout).unwrap();
+    assert_eq!(report["status"], "error");
+}

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "WAVEGUIDE_DEMO",
+  "dbu_nm": 1,
+  "cells": [
+    {
+      "name": "TOP",
+      "elements": [
+        {"kind": "reference", "target": "WG", "origin": [200, 100]},
+        {"kind": "rectangle", "layer": [20, 0], "corner1": [180, 60], "corner2": [360, 180]},
+        {"kind": "text", "layer": [67, 21], "origin": [200, 120], "text": "IN"}
+      ]
+    },
+    {
+      "name": "WG",
+      "elements": [
+        {"kind": "rectangle", "layer": [67, 20], "corner1": [0, 0], "corner2": [200, 40]}
+      ]
+    }
+  ]
+}

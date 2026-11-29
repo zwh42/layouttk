@@ -47,6 +47,8 @@ brew install zwh42/layouttk/layouttk
 
 第一次使用，从已有版图提取一层，或者先生成一份用于学习的版图。两种流程都能在 KLayout 中检查输出。[中文入门](docs/quick-start.zh-CN.md) · [English tutorial](docs/en/getting-started.md)
 
+用样本练习抽层交付、硅光裁片和差异核验。每个实例都包含一条可直接交给内网 Agent 的任务和可核对的结果。 [中文实例](.agents/skills/layouttk/references/workflows.zh-CN.md) · [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+
 查看一个 OASIS 文件，从 `CHIP` 提取 `67/20` 层及所需层级，再检查目标格式能否保留数据。
 
 ```sh

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "operations": [
+    {
+      "op": "transform_elements",
+      "source": "TOP",
+      "target": "TOP",
+      "indices": [0],
+      "origin": [10, 0],
+      "replace": true
+    }
+  ]
+}
