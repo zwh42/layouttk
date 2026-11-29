@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import sys
 import tarfile
 import time
@@ -127,6 +128,36 @@ def check_pypi(directory, name, require_all):
     sys.exit(f"Files missing from PyPI: {', '.join(missing)}")
 
 
+def stage_public(tag, directory, name):
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        sys.exit("Expected a stable release tag such as v0.2.0")
+    version = tag[1:]
+    release = registry_json(f"https://pypi.org/pypi/{name}/{version}/json")
+    crate = registry_json(f"https://crates.io/api/v1/crates/{name}/{version}")
+    if release is None or crate is None or crate["version"]["yanked"]:
+        sys.exit(f"Publish {name} {version} on PyPI and crates.io before attaching its archives")
+
+    artifacts = []
+    for entry in release["urls"]:
+        filename = entry["filename"]
+        if entry["yanked"] or Path(filename).name != filename:
+            sys.exit(f"Unexpected public archive: {filename}")
+        artifacts.append((filename, entry["url"], entry["digests"]["sha256"]))
+    filename = f"{name}-{version}.crate"
+    artifacts.append((
+        filename,
+        f"https://static.crates.io/crates/{name}/{filename}",
+        crate["version"]["checksum"],
+    ))
+    for filename, url, digest in artifacts:
+        path = directory / filename
+        request = Request(url, headers={"User-Agent": "layouttk release verification"})
+        with urlopen(request, timeout=30) as response, path.open("wb") as file:
+            shutil.copyfileobj(response, file)
+        verify_digest(path, digest)
+        print(f"Verified {filename}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -135,6 +166,9 @@ def main():
     commands.add_parser("crate").add_argument("archive", type=Path)
     commands.add_parser("check-pypi").add_argument("directory", type=Path)
     commands.add_parser("audit-pypi").add_argument("directory", type=Path)
+    stage = commands.add_parser("stage-public")
+    stage.add_argument("tag")
+    stage.add_argument("directory", type=Path)
     args = parser.parse_args()
     with Path("Cargo.toml").open("rb") as file:
         cargo = tomllib.load(file)["package"]
@@ -147,6 +181,8 @@ def main():
         check_distributions(args.directory, cargo)
     elif args.command == "crate":
         check_crate(args.archive, cargo)
+    elif args.command == "stage-public":
+        stage_public(args.tag, args.directory, cargo["name"])
     else:
         check_pypi(args.directory, cargo["name"], require_all=args.command == "audit-pypi")
 

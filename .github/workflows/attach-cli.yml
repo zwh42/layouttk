@@ -1,0 +1,40 @@
+name: Attach CLI to an existing release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published tag to receive standalone CLI and source archives
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  cli-packages:
+    uses: ./.github/workflows/cli-packages.yml
+    with:
+      tag: ${{ inputs.tag }}
+
+  attach:
+    needs: cli-packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      PACKAGE_TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: cli-*
+          path: dist
+          merge-multiple: true
+      - name: Reuse verified wheels and sources from the public registries
+        run: python3 scripts/release.py stage-public "$PACKAGE_TAG" dist
+      - name: Attach archives to the existing release
+        run: bash scripts/attach_release_assets.sh "$PACKAGE_TAG" dist

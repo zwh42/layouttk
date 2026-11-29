@@ -1,0 +1,87 @@
+name: Standalone CLI packages
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to build and test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-packages-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: 1.100.1
+
+jobs:
+  cli:
+    name: CLI on ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            binary: layouttk
+            rustflags: -C target-feature=+crt-static
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            binary: layouttk
+            rustflags: ''
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            binary: layouttk.exe
+            rustflags: -C target-feature=+crt-static
+    runs-on: ${{ matrix.runner }}
+    env:
+      PACKAGE_TAG: ${{ inputs.tag }}
+      PACKAGE_TARGET: ${{ matrix.target }}
+      BINARY: ${{ matrix.binary }}
+      RUSTFLAGS: ${{ matrix.rustflags }}
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: release-source
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Set up the musl linker
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build and test the CLI from the release tag
+        working-directory: release-source
+        shell: bash
+        run: |
+          python ../scripts/release.py tag "$PACKAGE_TAG"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$PACKAGE_TARGET"
+          cargo +"$RUST_TOOLCHAIN" build --release --locked --target "$PACKAGE_TARGET" --bin layouttk
+          cargo +"$RUST_TOOLCHAIN" test --release --locked --target "$PACKAGE_TARGET" --test cli
+          executable="target/$PACKAGE_TARGET/release/$BINARY"
+          version=$("$executable" --version)
+          [[ "$version" == "layouttk ${PACKAGE_TAG#v}" ]]
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            test -z "$(readelf -dW "$executable" | grep '(NEEDED)' || true)"
+            test -z "$(readelf -lW "$executable" | grep INTERP || true)"
+          fi
+      - name: Archive the executable and notices
+        shell: bash
+        run: |
+          python scripts/package_cli.py --source release-source --target "$PACKAGE_TARGET" \
+            --binary "release-source/target/$PACKAGE_TARGET/release/$BINARY" --out cli-dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cli-${{ matrix.target }}
+          path: cli-dist/*
+          if-no-files-found: error
+          overwrite: true

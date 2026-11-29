@@ -25,6 +25,12 @@ jobs:
     needs: tag
     uses: ./.github/workflows/ci.yml
 
+  cli-packages:
+    needs: tag
+    uses: ./.github/workflows/cli-packages.yml
+    with:
+      tag: ${{ github.ref_name }}
+
   preflight-pypi:
     needs: [ci, crates]
     runs-on: ubuntu-24.04
@@ -120,7 +126,7 @@ jobs:
         run: python3 scripts/check_docs.py --homepage --wait 900
 
   github-release:
-    needs: audit-homepage
+    needs: [audit-homepage, cli-packages]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -130,19 +136,12 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: py-*
           path: dist
           merge-multiple: true
-      - name: Publish GitHub release notes and Python wheels
+      - name: Publish GitHub release notes and assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          shopt -s nullglob
-          wheels=(dist/*.whl)
-          if (( ${#wheels[@]} == 0 )); then
-            echo "No Python wheels were downloaded"
-            exit 1
-          fi
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json tagName; then
             notes="docs/release-notes/$GITHUB_REF_NAME.md"
             args=(--verify-tag --repo "$GITHUB_REPOSITORY")
@@ -153,18 +152,4 @@ jobs:
             fi
             gh release create "$GITHUB_REF_NAME" "${args[@]}"
           fi
-          endpoint="repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME"
-          assets=$(gh api "$endpoint" --jq '.assets[] | [.name, (.digest // "missing")] | @tsv')
-          for wheel in "${wheels[@]}"; do
-            filename=${wheel##*/}
-            existing=$(awk -F '\t' -v filename="$filename" '$1 == filename { print $2 }' <<< "$assets")
-            if [[ -z "$existing" ]]; then
-              gh release upload "$GITHUB_REF_NAME" "$wheel" --repo "$GITHUB_REPOSITORY"
-            else
-              sha=$(sha256sum "$wheel")
-              if [[ "$existing" != "sha256:${sha%% *}" ]]; then
-                echo "Existing GitHub release asset differs from the tested wheel: $filename"
-                exit 1
-              fi
-            fi
-          done
+          bash scripts/attach_release_assets.sh "$GITHUB_REF_NAME" dist
