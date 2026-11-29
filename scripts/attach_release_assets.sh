@@ -25,6 +25,10 @@ for file in "${files[@]}" SHA256SUMS; do
 done
 for file in "${files[@]}" SHA256SUMS; do
   if ! awk -F '\t' -v filename="$file" '$1 == filename { found = 1 } END { exit !found }' <<< "$assets"; then
-    gh release upload "$tag" "$file" --repo "$GITHUB_REPOSITORY"
+    asset=$file
+    if [[ "$file" == *-x86_64-unknown-linux-musl.tar.gz ]]; then
+      asset="$file#Linux x86_64 baseline (static musl) tar.gz"
+    fi
+    gh release upload "$tag" "$asset" --repo "$GITHUB_REPOSITORY"
   fi
 done

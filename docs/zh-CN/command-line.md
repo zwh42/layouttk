@@ -9,6 +9,12 @@ brew tap zwh42/layouttk https://github.com/zwh42/layouttk
 brew install zwh42/layouttk/layouttk
 ```
 
+## Linux x86_64 baseline
+
+较旧的 x86_64 Linux 系统可选择 `x86_64-unknown-linux-musl.tar.gz`。包内单个可执行文件采用原始 x86-64 指令基线（含 SSE2），静态链接 musl，无需 AVX、AVX2 或系统安装 glibc、musl。解压后可直接运行 `layouttk`。
+
+Linux CLI 发布检查用 QEMU 启动 Debian Wheezy 的 Linux 3.2.0-4-amd64 内核，关闭较新的 CPU 指令特性，运行 GDSII 生成、筛层写出 OASIS、比较、裁片和清单。Python wheel 有独立的平台要求。[下载 Linux baseline](https://github.com/zwh42/layouttk/releases/latest) · [QEMU CPU 模型](https://www.qemu.org/docs/master/system/qemu-cpu-models.html)
+
 ## 从 JSON 生成层级版图
 
 把下列内容保存为 `mask.json`。父单元 `TOP` 在 1 nm 的数据库网格上放置 `PAD`。坐标是整数 DBU，图层用 `[layer, datatype]` 表示。

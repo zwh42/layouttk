@@ -9,6 +9,12 @@ brew tap zwh42/layouttk https://github.com/zwh42/layouttk
 brew install zwh42/layouttk/layouttk
 ```
 
+## Linux x86_64 baseline
+
+Choose the `x86_64-unknown-linux-musl.tar.gz` archive for older x86_64 Linux systems. It is a statically linked executable with the original x86-64 instruction baseline, including SSE2. It requires neither AVX/AVX2 nor a system glibc or musl installation. Unpack the archive and run its `layouttk` executable directly.
+
+The Linux CLI release check boots Debian Wheezy's Linux 3.2.0-4-amd64 kernel in QEMU with the newer instruction features disabled. It verifies GDSII creation, OASIS layer extraction, comparison, window clipping, and inventory. The CPython wheel has its own platform requirements. [Linux baseline download](https://github.com/zwh42/layouttk/releases/latest) · [QEMU CPU models](https://www.qemu.org/docs/master/system/qemu-cpu-models.html)
+
 ## Create a hierarchical layout
 
 Save the following as `mask.json`. The parent places `PAD` on a one-nanometre grid. Coordinates are integer DBU and layers are `[layer, datatype]`.
