@@ -41,7 +41,7 @@ Python 提供 Linux x86_64、macOS arm64 和 Windows x64 的 wheel。可从 GitH
 
 独立 CLI 同样支持这三个平台，解压即可运行。包内包含简体中文、英文命令行指南和 Agent Skill。运行 `layouttk guide --lang zh-CN` 可直接读内置中文指南。内网 Agent 可运行 `layouttk describe --json query bounds` 读取单条命令的参数和示例。Linux x86_64 下载项是静态 musl baseline，兼容无 AVX/AVX2 的 CPU，已在 Linux 3.2 内核上验证。Apple Silicon macOS 和 Linux x86_64 用户可通过项目 Homebrew tap 安装。
 
-从 0.4.0 起，CLI 支持用 `--format json` 取得统一报告，用 `layouttk batch` 按顺序运行 JSONL 请求。可在本机运行 `layouttk batch --help` 查看用法，或参照手册中的创建、抽层和核验示例。[中文命令行手册](docs/zh-CN/command-line.md)
+从 0.4.1 起，CLI 支持用 `--format json` 取得统一报告，用 `layouttk batch` 按顺序运行 JSONL 请求。可在本机运行 `layouttk batch --help` 查看用法，或参照手册中的创建、抽层和核验示例。[中文命令行手册](docs/zh-CN/command-line.md)
 
 ```sh
 brew tap zwh42/layouttk https://github.com/zwh42/layouttk

@@ -67,7 +67,7 @@ jobs:
           skip-existing: true
 
   crates:
-    needs: ci
+    needs: [ci, cli-packages]
     runs-on: ubuntu-24.04
     environment:
       name: crates-io

@@ -1,6 +1,6 @@
 # GDSII 与 OASIS 命令行参考
 
-下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.4.0。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
+下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.4.1。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
 
 ## 从已有版图提取一层
 

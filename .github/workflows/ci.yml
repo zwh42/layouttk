@@ -138,6 +138,12 @@ jobs:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
           args: --release --locked --out dist -i ${{ matrix.interpreter }}
+      - name: Test the standalone Windows CLI
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo +"$RUST_TOOLCHAIN" test --release --locked --target x86_64-pc-windows-msvc --test cli
       - name: Install the locally built wheel and independent readers
         shell: bash
         run: |

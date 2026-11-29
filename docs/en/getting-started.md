@@ -2,7 +2,7 @@
 
 ## Start with a layout you already have
 
-To extract a layer from a GDSII or OASIS file, you need the filename, the top cell name and the layer pair. Download and unpack the command-line version for your system, then follow the extraction steps. Once installed, the tool can process files on an internal network. [Release downloads](https://github.com/zwh42/layouttk/releases/latest) · [Extract a layer step by step](https://docs.rs/layouttk/0.4.0/layouttk/guides/command_line/)
+To extract a layer from a GDSII or OASIS file, you need the filename, the top cell name and the layer pair. Download and unpack the command-line version for your system, then follow the extraction steps. Once installed, the tool can process files on an internal network. [Release downloads](https://github.com/zwh42/layouttk/releases/latest) · [Extract a layer step by step](https://docs.rs/layouttk/0.4.1/layouttk/guides/command_line/)
 
 If your team has set up a coding agent, you can ask it to “Extract layer `7/0` from top cell `TOP` in `chip.oas`. Save it as `metal.gds` and check the layer in the output file.”
 
@@ -15,7 +15,7 @@ python -m pip install layouttk
 python -c "import layouttk; print(layouttk.__version__)"
 ```
 
-Installation packages are available for Linux x86-64 (glibc 2.28+), Apple Silicon macOS and 64-bit x86 Windows. The test uses the standard, GIL-enabled build of CPython. For NumPy and PyTorch examples, see the [Python workflows](https://docs.rs/layouttk/0.4.0/layouttk/guides/python_workflows/).
+Installation packages are available for Linux x86-64 (glibc 2.28+), Apple Silicon macOS and 64-bit x86 Windows. The test uses the standard, GIL-enabled build of CPython. For NumPy and PyTorch examples, see the [Python workflows](https://docs.rs/layouttk/0.4.1/layouttk/guides/python_workflows/).
 
 ## Create your first layout
 
@@ -85,7 +85,7 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 | Exchange memory or arrays | `Layout.to_bytes`, `Layout.from_bytes`, `PolygonBatch` | Pass the file format when producing bytes. Packed polygon data needs vertices and ring boundaries. |
 | See or share a result | `write_viewer` for offline HTML, `write_svg` or `svg_fragment` for a drawing | Choose a cell and control hierarchy depth on large designs. |
 | Work with GDSII records directly | `GdsWriter`, `cell_bytes`, `element_bytes`, `get_gds_units`, `gdsii_hash` | Use record hashes for content checks and per-layer XOR for filled geometry. |
-| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.4.0/layouttk/) |
+| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.4.1/layouttk/) |
 
 See [public layouts and agent workflows](https://layouttk.readthedocs.io/en/latest/public-layouts.html) for a four-inverter OASIS array and verified workflows on published layout files.
 
@@ -97,4 +97,4 @@ See [public layouts and agent workflows](https://layouttk.readthedocs.io/en/late
 - **A NumPy array or tensor cannot be shared.** Check CPU placement, integer dtype, contiguity and writability. Request `copy=True` when conversion or a device transfer is intended.
 - **A selected array is too large to expand.** Inspect references, layer pairs and compact bounds first. A call to `region` needs the placed contours. A layer filter can reduce the retained shapes before that operation.
 
-Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.4.0/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.4.0/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.4.0/layouttk/guides/polygon_drafts/) or [file exchange with gdspy, gdstk and KLayout](https://docs.rs/layouttk/0.4.0/layouttk/guides/interoperability/).
+Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.4.1/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.4.1/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.4.1/layouttk/guides/polygon_drafts/) or [file exchange with gdspy, gdstk and KLayout](https://docs.rs/layouttk/0.4.1/layouttk/guides/interoperability/).

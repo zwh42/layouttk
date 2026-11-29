@@ -1051,23 +1051,29 @@ fn examples_in_create_and_edit_help_can_be_used_as_input() {
 #[test]
 fn offline_agent_examples_run_in_both_languages() {
     fn commands(guide: &str) -> Vec<Vec<&str>> {
-        guide
-            .split("```sh\n")
-            .skip(1)
-            .flat_map(|section| section.split_once("```").unwrap().0.lines())
-            .filter(|line| !line.trim().is_empty())
-            .map(|line| {
+        let mut lines = guide.lines();
+        let mut commands = Vec::new();
+        while lines.by_ref().any(|line| line == "```sh") {
+            let block = lines.by_ref().take_while(|line| *line != "```");
+            for line in block.filter(|line| !line.trim().is_empty()) {
                 let mut words = line.split_whitespace();
                 assert_eq!(words.next(), Some("layouttk"), "{line}");
-                words.collect()
-            })
-            .collect()
+                commands.push(words.collect());
+            }
+        }
+        assert!(
+            !commands.is_empty(),
+            "no shell commands in the offline guide"
+        );
+        commands
     }
 
     let chinese = include_str!("../.agents/skills/layouttk/references/workflows.zh-CN.md");
     let english = include_str!("../.agents/skills/layouttk/references/workflows.en.md");
     let steps = commands(chinese);
     assert_eq!(steps, commands(english));
+    let english_crlf = english.lines().collect::<Vec<_>>().join("\r\n");
+    assert_eq!(steps, commands(&english_crlf));
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(
