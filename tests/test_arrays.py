@@ -21,9 +21,10 @@ def test_optional_packages_are_lazy():
             sys.executable,
             "-I",
             "-c",
-            "import sys; sys.modules['numpy']=sys.modules['torch']=None; "
+            "import sys; sys.modules['numpy']=sys.modules['torch']=sys.modules['PIL']=None; "
             "import layouttk; assert layouttk.Layout().cell_names == []; "
-            "assert layouttk.PolygonBatch.__name__ == 'PolygonBatch'",
+            "assert layouttk.PolygonBatch.__name__ == 'PolygonBatch'; "
+            "assert callable(layouttk.raster.to_mask)",
         ],
         check=True,
     )
@@ -141,6 +142,38 @@ def test_packed_geometry_preserves_holes():
     cross = edges[:, 0, 0] * edges[:, 1, 1] - edges[:, 0, 1] * edges[:, 1, 0]
     assert np.all(cross > 0) and int(cross.sum()) == 2 * 300
     assert len(donut.boolean(parts, "xor")) == 0
+
+
+@pytest.mark.parametrize("format", ["gds", "oas"])
+def test_placed_layer_to_numpy_and_back_preserves_holes(format):
+    layer = lt.Layer(12, 3)
+    source = lt.Layout()
+    leaf = source.add_cell("LEAF")
+    top = source.add_cell("TOP")
+    donut = lt.Region.box((0, 0), (20, 20)) - lt.Region.box((5, 5), (15, 15))
+    leaf.add_region(donut, layer=layer)
+    top.add_reference(leaf, (-60, 10), angle_deg=90)
+    region = top.region(layer)
+    assert region.area == 300
+    assert region.bounds == ((-80, 10), (-60, 30))
+    assert len(lt.PolygonBatch.from_layout(source, "TOP", layer)) == 0
+
+    batch = lt.PolygonBatch.from_region(region, max_points=3)
+    vertices, indptr = batch.to_numpy()
+    assert vertices.dtype == indptr.dtype == np.int64
+    assert np.all(np.diff(indptr) == 3)
+    shift = np.array([2, -3], dtype=np.int64)
+    result = lt.Layout(dbu_meters=source.dbu_meters)
+    result.add_cell("TOP")
+    lt.PolygonBatch.from_numpy(vertices + shift, indptr).add_to(result, "TOP", layer)
+    restored = lt.Layout.from_bytes(result.to_bytes(format)).cell("TOP").region(layer)
+    translated = lt.Region(
+        [[(x + 2, y - 3) for x, y in contour] for contour in region.contours]
+    )
+    assert restored == translated
+
+    empty = lt.PolygonBatch.from_region(lt.Region())
+    assert empty.vertices.shape == (0, 2) and empty.indptr.tolist() == [0]
 
 
 def test_torch_bidirectional_and_dlpack_capsules():

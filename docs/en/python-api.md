@@ -1,6 +1,6 @@
 # Python API reference by task
 
-Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.1.1/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.1.1/layouttk/guides/python_workflows/).
+Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.1.2/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/).
 
 ## Files and coordinates
 
@@ -36,7 +36,7 @@ Use `allow_external_references=True` for a deliberately incomplete input, then i
 | --- | --- | --- |
 | Integer cell geometry | `cell.add_polygon(points, layer=...)`, `layout.add_path(name, layer, points, width)`, `layout.add_circle(name, layer, center, radius)` | Stored records on the layout grid. A native circle is an OASIS feature. |
 | Filled area | `Region.box(p0, p1)`, `cell.region(layer)`, union/intersection/difference/XOR, `sized`, `contains` | A region can represent holes. `area` is net square DBU, `bounds` is the bounding box. `polygons(max_points=...)` fractures into independently filled pieces. |
-| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.1.1/layouttk/guides/polygon_drafts/) |
+| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.1.2/layouttk/guides/polygon_drafts/) |
 | Sampled contours | `rectangle`, `ellipse`, `elliptic_sector`, `regular_polygon`, `fillet`, `fracture`, `boolean`, `slice`, `inside` | Operate directly on points and rings. Use a sampling tolerance or sector vertex count when approximating curves. |
 | Routes and centrelines | `Curve`, `FlexPath`, `RobustPath`, `Path`, `PolyPath`, `L1Path` and `PathBuilder` | Generate straight and curved segments, offset tracks and width profiles. Choose polygon outlines or a representable native PATH when adding routes to a cell. |
 | Text | `layout.add_text(name, layer, origin, text, angle_deg=...)`, `polygon_text`, `add_polygon_text` | A label keeps its string and anchor. Polygon glyphs contribute filled material and can participate in Booleans. |
@@ -59,5 +59,14 @@ Use `allow_external_references=True` for a deliberately incomplete input, then i
 | `batch.to_numpy(copy=False)` / `batch.to_torch(copy=False)` | Return buffer views. Writable CPU tensors may share storage, so edits can be visible through the other representation. |
 | `batch.to_torch(device="cuda", copy=True)` / `PolygonBatch.from_torch(points, starts, copy=True)` | Explicitly transfer both buffers. The same pattern applies to supported MPS devices. Geometry insertion takes CPU coordinates. |
 | `batch.add_to(layout, name, layer)` / `PolygonBatch.from_layout(layout, name, layer)` | Insertion copies into the Rust layout. Export creates a writable snapshot of directly stored local polygons. Use a hierarchy query when placed descendants are required. |
+| `PolygonBatch.from_region(cell.region(layer))` | Create a writable snapshot of placed material in root coordinates. The method fractures holes into independently filled polygons. It also accepts clipped regions from `analysis.clip_windows()`. |
+
+## Binary images and layout windows
+
+| Call | Result |
+| --- | --- |
+| `raster.add_mask(layout, cell, layer, mask, origin=(0, 0), pixel_size=1)` | Insert filled pixels as polygons in one cell and layer. The 2-D boolean or integer array uses zero for empty, nonzero for filled, and row zero at the top. `origin` is the lower-left corner in cell-local DBU. |
+| `raster.to_mask(layout, cell, layer, window, pixel_size=1)` | Return a NumPy `bool` array of placed material for a window in root DBU. Both dimensions must be exact multiples of the pixel size. Rasterization samples pixel centers with half-open scanlines. |
+| `raster.write_png(layout, cell, layer, window, path, pixel_size=1)` | Export the same window as a grayscale PNG with white material and a black background. The `image` extra installs Pillow and NumPy. |
 
 For full signatures while scripting, run `help(Layout.read)`, `help(hierarchy.import_cells)` or `help(PolygonBatch.from_torch)` in your interpreter. The wheel also supplies Python typing information for editor completion.

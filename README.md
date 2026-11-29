@@ -7,7 +7,7 @@
   <a href="https://docs.rs/layouttk/latest/layouttk/guides/"><img alt="Documentation on docs.rs" src="https://docs.rs/layouttk/badge.svg"></a>
   <a href="LICENSE"><img alt="Boost Software License 1.0" src="https://img.shields.io/crates/l/layouttk"></a>
 </p>
-<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://docs.rs/layouttk/latest/layouttk/guides/">在线文档 / User guides</a></p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://layouttk.readthedocs.io/en/stable/">Read the Docs</a></p>
 
 layouttk 在整数数据库网格（DBU）上读写 GDSII 和 OASIS。提取一个宏单元时，可以保留它引用的子单元，只读取需要的图层。工具由同一个 Rust 内核提供，可从 Python、Rust 或命令行调用。
 
@@ -20,6 +20,7 @@ Use layouttk to extract a cell and its dependencies, preserve layout properties 
 | Python 3.11+ | `python -m pip install layouttk` |
 | NumPy | `python -m pip install "layouttk[numpy]"` |
 | NumPy + PyTorch | `python -m pip install "layouttk[torch]"` |
+| NumPy + PNG | `python -m pip install "layouttk[image]"` |
 | Rust library | `cargo add layouttk` |
 | Command-line tool | `cargo install layouttk --locked` |
 
@@ -65,6 +66,8 @@ assert restored.cell("TOP").region(metal).area == 4000
 | 构建与发布 / Distribution | [三平台验证](docs/ci.md) · [发布流程](docs/releasing.md) | [Wheel verification](https://docs.rs/layouttk/latest/layouttk/guides/ci/) · [Release process](https://docs.rs/layouttk/latest/layouttk/guides/releasing/) |
 
 查询接口请看 [Python API reference](docs/en/python-api.md)。For executable Python examples, see [layout construction and array exchange](docs/en/python-workflows.md) and [polygon drafting and rounding](docs/en/polygon-drafts.md).
+
+[Read the Docs](https://layouttk.readthedocs.io/en/stable/) 提供可搜索的教程和 Python API 参考。[docs.rs](https://docs.rs/layouttk/latest/layouttk/) 提供与 crate 版本匹配的 Rust API。中文的 [JSON 生成与图像工作流](docs/agent-workflows.zh-CN.md) 包含《蒙娜丽莎》示例，也可加载仓库内的 [layouttk skill](.agents/skills/layouttk/SKILL.md)。
 
 ## 许可证与致谢 · License and acknowledgments
 

@@ -1,13 +1,18 @@
 use clap::{Parser, Subcommand};
 use layouttk::{DEFAULT_OAS_BUDGET, Layer, ReadOptions};
 use std::collections::BTreeSet;
+use std::fs::File;
+use std::io::{self, BufReader};
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+#[path = "layouttk/create.rs"]
+mod create;
 
 #[derive(Parser)]
 #[command(
     version,
-    about = "Inspect, convert and extract integer-grid GDSII and OASIS layouts"
+    about = "Create, inspect, convert and extract integer-grid GDSII and OASIS layouts"
 )]
 struct Cli {
     /// Budget in bytes for retained OASIS data, independent of compressed file size.
@@ -19,6 +24,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Create a layout from a versioned JSON specification. Use - to read stdin.
+    Create {
+        #[arg(value_name = "SPEC.json|-")]
+        spec: PathBuf,
+        output: PathBuf,
+        /// Exact integer grid refinement. 2 halves the physical DBU and doubles all coordinates.
+        #[arg(long, default_value_t = 1)]
+        regrid_factor: u32,
+    },
     /// Print library metadata, top cells, layers and stored element counts as JSON.
     Inspect { input: PathBuf },
     /// Check that a target format can encode the source, without creating an output.
@@ -67,6 +81,18 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     };
     match cli.command {
+        Command::Create {
+            spec,
+            output,
+            regrid_factor,
+        } => {
+            let layout = if spec.as_os_str() == "-" {
+                create::read(io::stdin().lock())?
+            } else {
+                create::read(BufReader::new(File::open(spec)?))?
+            };
+            layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), output)?;
+        }
         Command::Check {
             input,
             to,

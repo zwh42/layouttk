@@ -83,7 +83,7 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 | Exchange memory or arrays | `Layout.to_bytes`, `Layout.from_bytes`, `PolygonBatch` | Pass the file format when producing bytes. Packed polygon data needs vertices and ring boundaries. |
 | See or share a result | `write_viewer` for offline HTML, `write_svg` or `svg_fragment` for a drawing | Choose a cell and control hierarchy depth on large designs. |
 | Work with GDSII records directly | `GdsWriter`, `cell_bytes`, `element_bytes`, `get_gds_units`, `gdsii_hash` | Use record hashes for content checks and per-layer XOR for filled geometry. |
-| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.1.1/layouttk/) |
+| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.1.2/layouttk/) |
 
 ## Troubleshooting a first script
 
@@ -93,4 +93,4 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 - **A NumPy array or tensor cannot be shared.** Check CPU placement, integer dtype, contiguity and writability. Request `copy=True` when conversion or a device transfer is intended.
 - **A selected array is too large to expand.** Inspect references, layer pairs and compact bounds first. A call to `region` needs the placed contours. A layer filter can reduce the retained shapes before that operation.
 
-Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.1.1/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.1.1/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.1.1/layouttk/guides/polygon_drafts/) or the [gdspy migration reference](https://docs.rs/layouttk/0.1.1/layouttk/guides/gdspy_coverage/).
+Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.1.2/layouttk/guides/polygon_drafts/) or the [gdspy migration reference](https://docs.rs/layouttk/0.1.2/layouttk/guides/gdspy_coverage/).

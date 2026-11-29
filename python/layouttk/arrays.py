@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     import torch
 
     from ._native import Layout
+    from .region import Region
 
 
 def _numpy():
@@ -16,7 +17,7 @@ def _numpy():
         import numpy as np
     except ImportError as exc:
         raise ImportError(
-            "PolygonBatch requires NumPy. Install layouttk[numpy]."
+            "This operation requires NumPy. Install layouttk[numpy]."
         ) from exc
     return np
 
@@ -235,6 +236,23 @@ class PolygonBatch:
         from ._native import _polygon_buffers
 
         return cls._from_buffers(*_polygon_buffers(layout, cell, layer))
+
+    @classmethod
+    def from_region(cls, region: Region, *, max_points: int = 199) -> PolygonBatch:
+        """Pack a filled region as writable, independently filled polygons.
+
+        Holes are preserved by fracturing. Pass Cell.region(layer) for placed
+        material or a region from analysis.clip_windows for a clipped window.
+        """
+        np = _numpy()
+        rings = region.polygons(max_points=max_points)
+        indptr = np.zeros(len(rings) + 1, dtype=np.int64)
+        np.cumsum([len(ring) for ring in rings], dtype=np.int64, out=indptr[1:])
+        if rings:
+            vertices = np.concatenate(rings, axis=0, dtype=np.int64)
+        else:
+            vertices = np.empty((0, 2), dtype=np.int64)
+        return cls(vertices, indptr, copy=False)
 
     @classmethod
     def _from_buffers(cls, vertices, indptr):

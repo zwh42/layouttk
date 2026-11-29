@@ -1,7 +1,8 @@
 #![cfg(feature = "cli")]
 
+use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use layouttk::{Element, Layer, Layout, Point, Transform};
 use serde_json::{Value, json};
@@ -22,6 +23,115 @@ fn success(directory: &Path, args: &[&str]) -> Output {
         String::from_utf8_lossy(&output.stderr)
     );
     output
+}
+
+#[test]
+fn create_reads_a_spec_from_file_and_stdin() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let spec = json!({
+        "version": 1, "name": "MASK", "dbu_meters": 1e-9,
+        "cells": [
+            {"name": "TOP", "elements": [{
+                "kind": "reference", "target": "LEAF", "origin": [-20, 3], "angle_deg": 90,
+                "array": {"columns": 2, "rows": 1, "column_step": [-40, 0], "row_step": [0, 0]}
+            }]},
+            {"name": "LEAF", "elements": [
+                {"kind": "rectangle", "layer": [12, 2], "corner1": [-5, 3], "corner2": [15, 23]},
+                {"kind": "polygon", "layer": [12, 2], "points": [[0, 0], [3, 0], [0, 3]]},
+                {"kind": "path", "layer": [12, 2], "points": [[0, 0], [5, 0]], "width": 2},
+                {"kind": "text", "layer": [12, 7], "origin": [-2, 3], "text": "port"}
+            ]}
+        ]
+    });
+    let input = serde_json::to_vec(&spec).unwrap();
+    std::fs::write(root.join("spec.json"), &input).unwrap();
+    success(root, &["create", "spec.json", "result.gds"]);
+    let mut process = Command::new(env!("CARGO_BIN_EXE_layouttk"))
+        .current_dir(root)
+        .args(["create", "-", "result.oas"])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    process.stdin.take().unwrap().write_all(&input).unwrap();
+    let output = process.wait_with_output().unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+
+    for output in ["result.gds", "result.oas"] {
+        let layout = layouttk::read(root.join(output), None).unwrap();
+        assert_eq!(layout.dbu_meters, 1e-9);
+        assert_eq!(layout.summary().top_cells, ["TOP"]);
+        let reference = layout.cells[0].elements[0].unadorned();
+        let Element::Reference {
+            cell,
+            origin,
+            transform,
+            array: Some(layouttk::Repetition::Regular(array)),
+        } = reference
+        else {
+            panic!("expected a compact regular placement, got {reference:?}");
+        };
+        assert_eq!(cell, "LEAF");
+        assert_eq!(*origin, Point { x: -20, y: 3 });
+        assert_eq!(transform.angle_deg, 90.0);
+        assert_eq!(array.columns, 2);
+        assert_eq!(array.column_step, Point { x: -40, y: 0 });
+        assert_eq!(layout.cells[1].elements.len(), 4);
+        assert!(matches!(
+            &layout.cells[1].elements[3],
+            Element::Text { text, origin: Point { x: -2, y: 3 }, .. } if text == "port"
+        ));
+    }
+}
+
+#[test]
+fn create_rejects_invalid_input_and_refines_only_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let original = b"existing destination";
+    std::fs::write(root.join("result.oas"), original).unwrap();
+    let spec = json!({
+        "version": 1, "name": "MASK", "dbu_meters": 1e-9,
+        "cells": [{"name": "TOP", "elements": [{
+            "kind": "path", "layer": [12, 2], "points": [[-1, 0], [3, 0]], "width": 3
+        }]}]
+    });
+    let rejected = |value: &Value, message: &str| {
+        std::fs::write(root.join("spec.json"), serde_json::to_vec(value).unwrap()).unwrap();
+        let output = run(root, &["create", "spec.json", "result.oas"]);
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(message), "{error}");
+        assert_eq!(std::fs::read(root.join("result.oas")).unwrap(), original);
+    };
+    let mut invalid = spec.clone();
+    invalid["version"] = json!(2);
+    rejected(&invalid, "unsupported layout specification version 2");
+    invalid = spec.clone();
+    invalid["cells"][0]["elements"][0]["widht"] = json!(3);
+    rejected(&invalid, "unknown field `widht`");
+    invalid = spec.clone();
+    invalid["cells"][0]["elements"][0]["points"][0][0] = json!(0.5);
+    rejected(&invalid, "expected i64");
+    invalid = spec.clone();
+    invalid["cells"][0]["elements"][0] = json!({
+        "kind": "reference", "target": "MISSING", "origin": [0, 0]
+    });
+    rejected(&invalid, "references missing cell");
+    rejected(&spec, "cell \"TOP\", element 0, layer 12/2");
+
+    success(
+        root,
+        &["create", "spec.json", "result.oas", "--regrid-factor", "2"],
+    );
+    let layout = layouttk::read(root.join("result.oas"), None).unwrap();
+    assert_eq!(layout.dbu_meters, 5e-10);
+    assert!(matches!(
+        &layout.cells[0].elements[0],
+        Element::Path { points, width: 6, .. } | Element::ExtendedPath { points, width: 6, .. }
+            if points == &[Point { x: -2, y: 0 }, Point { x: 6, y: 0 }]
+    ));
 }
 
 #[test]

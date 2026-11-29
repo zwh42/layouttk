@@ -9,7 +9,9 @@ GUIDES = Path(__file__).resolve().parents[1] / "docs" / "en"
 
 
 def documented_examples():
-    for filename in ("getting-started.md", "python-workflows.md", "polygon-drafts.md"):
+    for filename in (
+        "getting-started.md", "python-workflows.md", "polygon-drafts.md", "raster-images.md"
+    ):
         path = GUIDES / filename
         sections = re.split(r"(?m)^#{1,2} (.+)\n", path.read_text(encoding="utf-8"))
         for title, body in zip(sections[1::2], sections[2::2]):

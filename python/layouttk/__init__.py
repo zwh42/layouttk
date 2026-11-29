@@ -37,7 +37,7 @@ from .region import Region
 from .text import add_polygon_text, polygon_text
 from .viewer import svg_fragment, to_svg, write_svg, write_viewer
 
-from . import analysis
+from . import analysis, raster
 
 __all__ = [
     "analysis",
@@ -82,6 +82,7 @@ __all__ = [
     "offset",
     "polygon_text",
     "rectangle",
+    "raster",
     "regular_polygon",
     "set_gdsii_timestamp",
     "slice",

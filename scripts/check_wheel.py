@@ -47,6 +47,7 @@ def main():
         "torch": "torch",
         "gdstk": "gdstk",
         "klayout": "klayout.db",
+        "Pillow": "PIL.Image",
     }
     if args.require_gdspy:
         packages["gdspy"] = "gdspy"
@@ -94,6 +95,7 @@ def main():
         "test_interop",
         "test_properties_repetitions",
         "test_arrays",
+        "test_raster",
         "test_workflows",
     )
     if not all(totals[group] for group in focus):
