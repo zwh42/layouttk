@@ -128,18 +128,43 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Publish GitHub release notes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: py-*
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub release notes and Python wheels
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"; then
-            exit 0
+          shopt -s nullglob
+          wheels=(dist/*.whl)
+          if (( ${#wheels[@]} == 0 )); then
+            echo "No Python wheels were downloaded"
+            exit 1
           fi
-          notes="docs/release-notes/$GITHUB_REF_NAME.md"
-          args=(--verify-tag --repo "$GITHUB_REPOSITORY")
-          if [[ -f "$notes" ]]; then
-            args+=(--notes-file "$notes")
-          else
-            args+=(--generate-notes)
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json tagName; then
+            notes="docs/release-notes/$GITHUB_REF_NAME.md"
+            args=(--verify-tag --repo "$GITHUB_REPOSITORY")
+            if [[ -f "$notes" ]]; then
+              args+=(--notes-file "$notes")
+            else
+              args+=(--generate-notes)
+            fi
+            gh release create "$GITHUB_REF_NAME" "${args[@]}"
           fi
-          gh release create "$GITHUB_REF_NAME" "${args[@]}"
+          endpoint="repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME"
+          assets=$(gh api "$endpoint" --jq '.assets[] | [.name, (.digest // "missing")] | @tsv')
+          for wheel in "${wheels[@]}"; do
+            filename=${wheel##*/}
+            existing=$(awk -F '\t' -v filename="$filename" '$1 == filename { print $2 }' <<< "$assets")
+            if [[ -z "$existing" ]]; then
+              gh release upload "$GITHUB_REF_NAME" "$wheel" --repo "$GITHUB_REPOSITORY"
+            else
+              sha=$(sha256sum "$wheel")
+              if [[ "$existing" != "sha256:${sha%% *}" ]]; then
+                echo "Existing GitHub release asset differs from the tested wheel: $filename"
+                exit 1
+              fi
+            fi
+          done

@@ -61,4 +61,4 @@ Release 工作流会在标签提交上重新运行完整 CI。先发布 Rust cra
 
 某一端失败时，修复环境或注册表配置，然后在**原运行**选择 **Re-run failed jobs**。这样会使用同一标签提交和已成功构建的文件。crates.io 已有相同版本时，工作流要求已发布归档与本地 SHA-256 相同。PyPI 支持补传缺失文件，随后逐一比对发布件的 SHA-256。任何已撤回的同名文件或校验和冲突都会报错。调查确认需要更换公开内容时，递增版本并创建新标签。[GitHub 重跑语义](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) · [PyPI 文件摘要 API](https://docs.pypi.org/api/json/)
 
-GitHub Release 由 `github-release` 作业创建，若提供 `docs/release-notes/v<VERSION>.md`，则使用该文件中的双语更新说明。
+GitHub Release 由 `github-release` 作业创建，并附上已通过 CI 和 PyPI 审核的三个平台 wheel。重跑时复用 SHA-256 相同的附件。若提供 `docs/release-notes/v<VERSION>.md`，则使用该文件中的双语更新说明。

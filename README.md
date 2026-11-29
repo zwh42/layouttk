@@ -30,7 +30,7 @@ layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接
 | Rust library | `cargo add layouttk` |
 | Command-line tool | `cargo install layouttk --locked` |
 
-Python 提供 Linux x86_64、macOS arm64 和 Windows x64 的 wheel。Rust 源码构建需要 Rust 1.95 或更高版本。
+Python 提供 Linux x86_64、macOS arm64 和 Windows x64 的 wheel。可从 GitHub Release 下载对应文件，用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。核心版图读写和几何操作无需第三方 Python 包。Rust 源码构建需要 Rust 1.95 或更高版本。[下载 wheel](https://github.com/zwh42/layouttk/releases/latest)
 
 ## 快速上手 · Quick start
 

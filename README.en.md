@@ -8,6 +8,8 @@ Read, write, extract, and verify hierarchical GDSII and OASIS files with Python,
 
 Install the Python package with `python -m pip install layouttk`. The `numpy` and `torch` extras install the optional array dependencies. The `image` extra adds NumPy and Pillow for PNG output. Install the command-line tool with `cargo install layouttk --locked`, or add the Rust library to a Cargo project with `cargo add layouttk`.
 
+Download a prebuilt wheel for Linux x86_64, macOS arm64, or Windows x64 and install it offline with `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl`. Core layout I/O and geometry require no third-party Python packages. [GitHub Release downloads](https://github.com/zwh42/layouttk/releases/latest)
+
 Create your first mask and check its dimensions in KLayout with [Getting started](https://docs.rs/layouttk/0.2.0/layouttk/guides/getting_started/). For unit mappings and a gdstk-to-KLayout read-back example, see [file exchange with gdspy, gdstk and KLayout](https://layouttk.readthedocs.io/en/latest/interoperability.html).
 
 ## Build from source
