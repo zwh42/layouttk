@@ -1,0 +1,24 @@
+# layouttk
+
+> Open-source Python library, Rust crate, and CLI for creating, inspecting, extracting, and converting hierarchical GDSII and OASIS layouts.
+
+The native model stores integer database units (DBU). `dbu_meters` gives the physical size of one DBU. Layers use `(layer, datatype)`. Decode-time layer selection preserves placement records and their dependency definitions. Use `Cell.region()` for placed filled material and `PolygonBatch.from_layout()` for local stored polygons.
+
+Use `python -m pip install layouttk` for the Python library and `cargo install layouttk --locked` for the CLI. Before converting formats, check representability with `layouttk check input.oas --to gds --json`. Read back the result and check geometry, hierarchy, labels and properties separately.
+
+## Documentation
+
+- [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/): Chinese installation, CLI, Python, interoperability and raster guides.
+- [Getting started](https://layouttk.readthedocs.io/page/getting-started.html): Create and verify your first GDSII and OASIS layout.
+- [CLI guide](https://layouttk.readthedocs.io/page/command-line.html): Inspect, extract, convert, and generate files from JSON.
+- [Python API](https://layouttk.readthedocs.io/page/python-api.html): API signatures, units, shapes and ownership.
+- [Python workflows](https://layouttk.readthedocs.io/page/python-workflows.html): Hierarchy, selective extraction, KLayout XOR, NumPy and PyTorch.
+- [gdspy, gdstk and KLayout interoperability](https://layouttk.readthedocs.io/page/interoperability.html): Unit mapping and a verified file exchange example.
+- [Binary images and rasterization](https://layouttk.readthedocs.io/page/raster-images.html): Exchange binary NumPy masks and layout geometry.
+- [Rust API](https://docs.rs/layouttk/latest/layouttk/): Native layout model, formats, and algorithms.
+
+## Project
+
+- [Project homepage](https://zwh42.github.io/layouttk/): Installation and introductory examples.
+- [GitHub repository](https://github.com/zwh42/layouttk): Source, releases, and issues.
+- [Repository agent skill](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md): CLI and Python workflows for coding agents.

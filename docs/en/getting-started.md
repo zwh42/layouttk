@@ -1,4 +1,4 @@
-# Getting started with layouttk
+# Create GDSII and OASIS layouts in Python
 
 This tutorial makes a small mask, saves it in both GDSII and OASIS, and checks the result. It needs no sample file, display server or optional Python dependency.
 
@@ -93,4 +93,4 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 - **A NumPy array or tensor cannot be shared.** Check CPU placement, integer dtype, contiguity and writability. Request `copy=True` when conversion or a device transfer is intended.
 - **A selected array is too large to expand.** Inspect references, layer pairs and compact bounds first. A call to `region` needs the placed contours. A layer filter can reduce the retained shapes before that operation.
 
-Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.1.2/layouttk/guides/polygon_drafts/) or the [gdspy migration reference](https://docs.rs/layouttk/0.1.2/layouttk/guides/gdspy_coverage/).
+Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.1.2/layouttk/guides/polygon_drafts/) or [file exchange with gdspy, gdstk and KLayout](https://docs.rs/layouttk/0.1.2/layouttk/guides/interoperability/).

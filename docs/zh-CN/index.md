@@ -1,0 +1,39 @@
+# layouttk 简体中文文档
+
+layouttk 是用于处理 GDSII 和 OASIS 版图的开源工具，提供 Python 库、Rust 库和命令行。它能生成层级版图，按层筛选几何，提取顶层单元及其依赖，并预检格式转换。版图坐标以整数数据库单位（DBU）保存。
+
+从[快速入门](getting-started.md)生成一份可在 KLayout 中打开的版图。处理现有文件时，可先用[命令行](command-line.md)查看顶层单元、图层和精度。从 gdspy、gdstk 或 KLayout 迁移时，先核对[坐标单位和互操作示例](interoperability.md)。
+
+[项目主页](https://zwh42.github.io/layouttk/) · [GitHub](https://github.com/zwh42/layouttk) · [PyPI](https://pypi.org/project/layouttk/) · [crates.io](https://crates.io/crates/layouttk)
+
+```{toctree}
+:maxdepth: 2
+:caption: 入门与参考
+
+getting-started
+command-line
+python-api
+Rust API <https://docs.rs/layouttk/latest/layouttk/>
+```
+
+```{toctree}
+:maxdepth: 2
+:caption: 工作流
+
+python-workflows
+interoperability
+polygon-drafts
+raster-images
+gdspy 功能对照 <https://github.com/zwh42/layouttk/blob/main/docs/gdspy-coverage.md>
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: 开发与验证
+
+筛层基准 <https://github.com/zwh42/layouttk/blob/main/docs/benchmarks.md>
+三平台验证 <https://github.com/zwh42/layouttk/blob/main/docs/ci.md>
+发布指南 <https://github.com/zwh42/layouttk/blob/main/docs/releasing.md>
+社区需求 <https://github.com/zwh42/layouttk/blob/main/docs/community-needs.md>
+上游调研与路线图 <https://github.com/zwh42/layouttk/blob/main/docs/upstream-research-and-roadmap.md>
+```

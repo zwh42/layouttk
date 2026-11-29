@@ -1,0 +1,18 @@
+{% extends "!layout.html" %}
+{% block extrahead %}
+  {{ super() }}
+  {% if page_description %}
+    <meta name="description" content="{{ page_description | e }}">
+  {% endif %}
+  {% for language, url in language_alternates | default({}) | items %}
+    <link rel="alternate" hreflang="{{ language }}" href="{{ url | e }}">
+  {% endfor %}
+{% endblock %}
+
+{% block document %}
+  {% if language_switch %}
+    {% set language, label, url = language_switch %}
+    <p><a href="{{ url | e }}" hreflang="{{ language }}" lang="{{ language }}">{{ label }}</a></p>
+  {% endif %}
+  {{ super() }}
+{% endblock %}

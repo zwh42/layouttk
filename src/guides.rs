@@ -10,6 +10,7 @@
 //! - [Python workflows](python_workflows/) cover hierarchy, paths, geometry, and NumPy/PyTorch exchange.
 //! - [Polygon drafting](polygon_drafts/) explains snapping and grid choices.
 //! - [Binary images and layout windows](raster_images/) covers NumPy masks, OASIS, and PNG output.
+//! - [Exchange files with gdspy, gdstk and KLayout](interoperability/) maps units and checks placed geometry.
 //! - [Migrate from gdspy](gdspy_coverage/) maps drawing, I/O, and inspection workflows.
 //!
 //! ## Reference and development
@@ -31,6 +32,8 @@ pub mod community_needs {}
 pub mod gdspy_coverage {}
 #[doc = include_str!("../docs/en/getting-started.md")]
 pub mod getting_started {}
+#[doc = include_str!("../docs/en/interoperability.md")]
+pub mod interoperability {}
 #[doc = include_str!("../docs/en/polygon-drafts.md")]
 pub mod polygon_drafts {}
 #[doc = include_str!("../docs/en/python-api.md")]

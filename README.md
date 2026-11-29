@@ -7,11 +7,13 @@
   <a href="https://docs.rs/layouttk/latest/layouttk/guides/"><img alt="Documentation on docs.rs" src="https://docs.rs/layouttk/badge.svg"></a>
   <a href="LICENSE"><img alt="Boost Software License 1.0" src="https://img.shields.io/crates/l/layouttk"></a>
 </p>
-<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://layouttk.readthedocs.io/en/stable/">Read the Docs</a></p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://zwh42.github.io/layouttk/">项目主页</a> · <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/">中文文档</a> · <a href="https://layouttk.readthedocs.io/">English docs</a></p>
 
 layouttk 在整数数据库网格（DBU）上读写 GDSII 和 OASIS。提取一个宏单元时，可以保留它引用的子单元，只读取需要的图层。工具由同一个 Rust 内核提供，可从 Python、Rust 或命令行调用。
 
 Use layouttk to extract a cell and its dependencies, preserve layout properties and arrays, or compare geometry layer by layer. The Python interface also exchanges packed polygon coordinates with NumPy and PyTorch.
+
+从 gdspy 或 gdstk 接入时，可以通过 GDSII 或 OASIS 交换版图，再用 KLayout 独立核对尺寸和放置后的分层几何。[gdspy、gdstk 与 KLayout 互操作指南](docs/zh-CN/interoperability.md)
 
 ## 安装 · Installation
 
@@ -65,9 +67,9 @@ assert restored.cell("TOP").region(metal).area == 4000
 | 性能 / Performance | [大文件筛层基准](docs/benchmarks.md) | [Benchmark results](https://docs.rs/layouttk/latest/layouttk/guides/benchmarks/) |
 | 构建与发布 / Distribution | [三平台验证](docs/ci.md) · [发布流程](docs/releasing.md) | [Wheel verification](https://docs.rs/layouttk/latest/layouttk/guides/ci/) · [Release process](https://docs.rs/layouttk/latest/layouttk/guides/releasing/) |
 
-查询接口请看 [Python API reference](docs/en/python-api.md)。For executable Python examples, see [layout construction and array exchange](docs/en/python-workflows.md) and [polygon drafting and rounding](docs/en/polygon-drafts.md).
+接口和示例见[中文 Python API](docs/zh-CN/python-api.md)、[Python 工作流](docs/zh-CN/python-workflows.md)和[多边形草图与整数网格](docs/zh-CN/polygon-drafts.md)。
 
-[Read the Docs](https://layouttk.readthedocs.io/en/stable/) 提供可搜索的教程和 Python API 参考。[docs.rs](https://docs.rs/layouttk/latest/layouttk/) 提供与 crate 版本匹配的 Rust API。中文的 [JSON 生成与图像工作流](docs/agent-workflows.zh-CN.md) 包含《蒙娜丽莎》示例，也可加载仓库内的 [layouttk skill](.agents/skills/layouttk/SKILL.md)。
+[Read the Docs](https://layouttk.readthedocs.io/) 提供可搜索的教程和 Python API 参考。[docs.rs](https://docs.rs/layouttk/latest/layouttk/) 提供与 crate 版本匹配的 Rust API。中文的 [JSON 生成与图像工作流](docs/agent-workflows.zh-CN.md) 包含《蒙娜丽莎》示例。AI 和自动化工具可以从 [文档索引](https://zwh42.github.io/layouttk/llms.txt) 或仓库内的 [layouttk skill](.agents/skills/layouttk/SKILL.md) 开始。
 
 ## 许可证与致谢 · License and acknowledgments
 

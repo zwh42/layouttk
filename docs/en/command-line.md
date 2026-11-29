@@ -1,4 +1,4 @@
-# Command-line guide
+# GDSII and OASIS command-line tools
 
 Install the CLI with `cargo install layouttk --locked`. Run `layouttk --help` for the commands and `layouttk create --help` for command-specific options. Use the [Python API](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_api/) for scripted geometry, analysis, and array exchange.
 
@@ -55,4 +55,4 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.1.2/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.1.2/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.1.2/layouttk/guides/raster_images/).

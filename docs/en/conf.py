@@ -1,8 +1,11 @@
 """Sphinx configuration for the guides shared with rustdoc."""
 
+import os
 import re
 import tomllib
 from pathlib import Path
+from urllib.parse import urljoin
+from xml.etree import ElementTree as ET
 
 project = "layouttk"
 author = "layouttk contributors"
@@ -12,6 +15,33 @@ release = tomllib.loads(
 extensions = ["myst_parser"]
 html_theme = "sphinx_rtd_theme"
 html_theme_options = {"navigation_depth": 3}
+html_title = project
+html_baseurl = os.environ.get(
+    "READTHEDOCS_CANONICAL_URL", "https://layouttk.readthedocs.io/en/latest/"
+).rstrip("/") + "/"
+html_extra_path = ["_extra"]
+templates_path = ["_templates"]
+
+DESCRIPTIONS = {
+    "index": "Read, write, extract and convert hierarchical GDSII and OASIS layouts with layouttk, an open-source Python library, Rust crate and CLI.",
+    "getting-started": "Create a hierarchical GDSII and OASIS file in Python, verify the placed geometry and check physical dimensions in KLayout.",
+    "command-line": "Inspect GDSII and OASIS files, extract layers and cell dependencies, and check or convert formats with the layouttk CLI.",
+    "interoperability": "Migrate gdspy scripts, exchange GDSII and OASIS with gdstk, and verify placed layer geometry with KLayout. Compare databases and coordinate units.",
+    "gdspy-coverage": "Map gdspy geometry, paths, cells, references, GDSII I/O and viewer workflows to layouttk, with notes on units and API differences.",
+    "python-api": "Look up layouttk Python APIs for layout I/O, cells, regions, paths, properties, and packed NumPy and PyTorch polygon arrays.",
+    "python-workflows": "Run Python examples for photonic ports, hierarchical layer extraction, KLayout geometry comparison, and NumPy or PyTorch polygon exchange.",
+    "raster-images": "Convert a binary NumPy image to GDSII or OASIS geometry and rasterize a layout window to a pixel-aligned NumPy mask or PNG.",
+}
+CHINESE_DESCRIPTIONS = {
+    "index": "layouttk 简体中文手册，包含 GDSII 与 OASIS 版图的 Python、Rust 和命令行入门。",
+    "getting-started": "使用 Python 生成 GDSII 和 OASIS 版图，并在 KLayout 中核对单元放置和尺寸。",
+    "command-line": "使用 layouttk CLI 从 JSON 生成版图、提取指定图层和单元层级，并预检和转换 GDSII 与 OASIS。",
+    "interoperability": "从 gdspy 或 gdstk 迁移版图脚本，核对坐标单位，并用 KLayout 验证放置后的分层几何。",
+    "python-api": "按任务查阅 layouttk Python API，包括读写、层级、几何、属性、阵列与栅格操作。",
+    "python-workflows": "可运行的 layouttk Python 示例，涵盖参数化单元、层级提取、几何验证与 NumPy/PyTorch。",
+    "polygon-drafts": "在 layouttk 中编辑分数 DBU 多边形，在插入版图时量化，并为偏置选择临时网格。",
+    "raster-images": "在二值 NumPy 掩膜与 GDSII、OASIS 版图之间转换，并导出与像素网格对齐的 PNG。",
+}
 
 GUIDE_LINK = re.compile(r"\]\(https://docs\.rs/layouttk/[\d.]+/layouttk/guides/([a-z_]+)/\)")
 
@@ -21,5 +51,41 @@ def use_local_guide_links(app, docname, source):
     source[0] = GUIDE_LINK.sub(lambda m: f"]({m[1].replace('_', '-')}.md)", source[0])
 
 
+def page_metadata(app, pagename, templatename, context, doctree):
+    chinese = app.config.language == "zh_CN"
+    descriptions = CHINESE_DESCRIPTIONS if chinese else DESCRIPTIONS
+    context["page_description"] = descriptions.get(pagename)
+    if app.builder.name != "html":
+        return
+    base = app.config.html_baseurl
+    target = "" if pagename == app.config.root_doc else app.builder.get_target_uri(pagename)
+    context["pageurl"] = urljoin(base, target)
+    peer = target if pagename in CHINESE_DESCRIPTIONS else ""
+    context["language_switch"] = ("en", "English", "../" + peer) if chinese else (
+        "zh-CN", "简体中文", "zh-CN/" + peer
+    )
+    if pagename in CHINESE_DESCRIPTIONS:
+        english = urljoin(base, "../") if chinese else base
+        context["language_alternates"] = {
+            "en": urljoin(english, target),
+            "zh-CN": urljoin(english, "zh-CN/" + target),
+        }
+
+
+def write_sitemap(app, exception):
+    if exception is not None or app.builder.name != "html":
+        return
+    base = app.config.html_baseurl
+    sitemap = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    for docname in sorted(app.env.found_docs):
+        target = "" if docname == app.config.root_doc else app.builder.get_target_uri(docname)
+        ET.SubElement(ET.SubElement(sitemap, "url"), "loc").text = urljoin(base, target)
+    ET.ElementTree(sitemap).write(
+        Path(app.outdir) / "sitemap.xml", encoding="utf-8", xml_declaration=True
+    )
+
+
 def setup(app):
     app.connect("source-read", use_local_guide_links)
+    app.connect("html-page-context", page_metadata)
+    app.connect("build-finished", write_sitemap)

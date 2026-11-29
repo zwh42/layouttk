@@ -1,12 +1,14 @@
 # layouttk
 
-layouttk is a Rust library, Python extension and command-line tool for reading, writing and extracting hierarchical mask layouts. Coordinates stay on the input database grid. You can select layers during decoding and keep a cell with all its transitive dependencies. The Rust core also provides integer polygon operations, curved path construction and hierarchy editing. Python provides a cell-oriented interface, an offline viewer and packed arrays for NumPy and PyTorch.
+layouttk is an open-source Python library, Rust crate and command-line tool for reading, writing, extracting and converting hierarchical GDSII and OASIS layouts. Coordinates stay on the input database grid. You can select layers during decoding and keep a cell with all its transitive dependencies. The Rust core also provides integer polygon operations, curved path construction and hierarchy editing. Python provides a cell-oriented interface, an offline viewer and packed arrays for NumPy and PyTorch.
+
+[Project homepage](https://zwh42.github.io/layouttk/) · [English manual](https://layouttk.readthedocs.io/) · [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/) · [AI documentation index](https://zwh42.github.io/layouttk/llms.txt)
 
 ## Installation
 
 Install the Python package with `python -m pip install layouttk`. The `numpy` and `torch` extras install the optional array dependencies. The `image` extra adds NumPy and Pillow for PNG output. Install the command-line tool with `cargo install layouttk --locked`, or add the Rust library to a Cargo project with `cargo add layouttk`.
 
-Create your first mask and check its dimensions in KLayout with [Getting started](https://docs.rs/layouttk/0.1.2/layouttk/guides/getting_started/). Browse the searchable [manual on Read the Docs](https://layouttk.readthedocs.io/en/stable/), or open the [versioned guides on docs.rs](https://docs.rs/layouttk/0.1.2/layouttk/guides/).
+Create your first mask and check its dimensions in KLayout with [Getting started](https://docs.rs/layouttk/0.1.2/layouttk/guides/getting_started/). For unit mappings and a gdstk-to-KLayout read-back example, see [file exchange with gdspy, gdstk and KLayout](https://layouttk.readthedocs.io/en/latest/interoperability.html).
 
 ## Build from source
 

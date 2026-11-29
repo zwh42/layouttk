@@ -1,9 +1,22 @@
-layouttk documentation
-======================
+GDSII and OASIS layout toolkit
+==============================
 
-Generate, inspect and process hierarchical GDSII and OASIS layouts from
-Python, Rust or the command line. Coordinates use integer database units
-(DBU), and the physical grid spacing travels with the layout.
+layouttk is an open-source Python library, Rust crate and CLI for generating,
+inspecting and converting hierarchical GDSII and OASIS files. It can filter by
+layer during decoding and extract a top cell with its dependencies. Coordinates
+use integer database units (DBU), and the physical grid spacing travels with
+the layout.
+
+Start with :doc:`getting-started` to create and verify a layout, or use
+:doc:`command-line` to inspect, extract or convert an existing file. If you
+already work with gdspy, gdstk or KLayout, see :doc:`interoperability` for
+coordinate units, API mappings and an exchange example.
+
+`Project homepage <https://zwh42.github.io/layouttk/>`_ ·
+`GitHub <https://github.com/zwh42/layouttk>`_ ·
+`PyPI <https://pypi.org/project/layouttk/>`_ ·
+`crates.io <https://crates.io/crates/layouttk>`_ ·
+`AI documentation index <llms.txt>`_
 
 .. toctree::
    :maxdepth: 2
@@ -17,6 +30,7 @@ Python, Rust or the command line. Coordinates use integer database units
    :caption: User guide
 
    python-workflows
+   interoperability
    polygon-drafts
    raster-images
    gdspy-coverage

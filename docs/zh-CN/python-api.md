@@ -1,0 +1,72 @@
+# Python API 参考
+
+从 `layouttk` 导入公开类型和 `analysis`、`hierarchy`、`raster` 等模块。下文用 `layout` 指代 `Layout` 实例，`cell` 指代 `Cell` 句柄。坐标、宽度、阵列步距和窗口默认以整数 DBU 表示。支持分数坐标的绘图接口会明确说明。完整脚本见 [Python 工作流](python-workflows.md)。
+
+## 文件与坐标
+
+| 调用 | 用途 |
+| --- | --- |
+| `Layout(name, dbu_meters=...)` | 创建空版图，`dbu_meters` 是每个 DBU 的物理长度，单位为米。 |
+| `Layout.read(path, layers=..., top=...)` | 检测格式，解码时筛选层号和用途号，读完后保留指定根单元及其依赖。省略两个选择参数可读取全部受支持的内容。 |
+| `Layout.from_bytes(data, layers=...)` / `layout.to_bytes("oas")` | 读写内存中的完整文件。需要选根时，解码后调用 `extract(name)`。 |
+| `layout.write(path, regrid_factor=1)` | 按扩展名选择编码器，成功编码后替换目标文件。 |
+| `layout.diagnostics("gds")` / `layout.check_write("gds")` | 前者列出转换诊断，后者运行目标编码器并在首个失败位置抛出异常。诊断可包含严重程度、单元、元素、图层和字段。 |
+| `layout.resample(dbu_meters, rounding="exact")` | 按新的物理网格创建版图。精确模式拒绝无法表示的坐标。显式使用 `"nearest"` 时，半格向远离零的方向舍入。 |
+| `layout.regrid(factor)` / `layout.reinterpret_dbu(dbu_meters)` | `regrid` 将网格加细整数倍并保留物理尺寸。`reinterpret_dbu` 保留坐标整数，改变对应的物理尺寸。 |
+
+输入库有意保留外部引用时，可设置 `allow_external_references=True`。写入完整文件前，查看 `external_references` 并补齐目标单元。`oas_budget_bytes` 限定保留的 OASIS 数据，实际进程内存还包括解码缓冲和分配开销。`UnsupportedFeatureError` 表示格式特性无法表示，`LayoutError` 表示版图无效，文件系统错误使用 `OSError`。
+
+## 单元、图层与放置
+
+| 调用 | 用途 |
+| --- | --- |
+| `layout.add_cell(name)` / `layout.cell(name)` | 创建或获取单元定义的实时句柄。 |
+| `layout.cell_names` / `layout.top_cells` / `layout.layers` | 列出单元定义、根单元或文件层号与用途号。`Layer(number, datatype=0)` 可按二元组使用。文字使用 texttype 作为第二项。 |
+| `cell.elements()` / `cell.layers(recursive=False)` | 获取直接存储元素的快照或局部图层列表。`cell.layers()` 默认递归包含子单元图层。 |
+| `cell.add_reference(target, origin, angle_deg=..., reflect_x=...)` | 放置同一版图中的单元。规则阵列还可指定 `columns`、`rows`、`column_step`、`row_step`。 |
+| `layout.set_repetition(name, index, offsets)` | 给存储记录设置 OASIS 附加偏移，基准位置隐含在原记录中。相同偏移保留多次放置。省略重复参数可清除重复。 |
+| `hierarchy.dependencies(layout, name)` / `layout.extract(name)` | 查询引用依赖时无需展开阵列。`extract` 返回包含目标根及其依赖的独立版图。 |
+| `hierarchy.import_cells(dst, src, roots, conflict="rename")` | 导入单元并返回源名称到目标名称的映射。默认冲突策略会报错。可通过 `names`、`layers` 和 `text_layers` 显式映射。 |
+| `hierarchy.placed_elements`、`hierarchy.labels`、`hierarchy.paths`、`hierarchy.polygons` | 遍历放置后的数据，可限制遍历深度或展开数量。`hierarchy.tags` 无需逐实例展开即可列出图层。 |
+| `hierarchy.copy_cell`、`rename_cell`、`remove_cell`、`replace_references`、`flatten` | 编辑引用图。重命名后须按新名称重新取得句柄。展开前确认实例属性的处理方式。 |
+
+## 几何、路径和文字
+
+| 目标 | 调用与结果 |
+| --- | --- |
+| 写入整格几何 | `cell.add_polygon(points, layer=...)`、`layout.add_path(name, layer, points, width)`、`layout.add_circle(name, layer, center, radius)` 直接编辑单元定义。原生圆是 OASIS 特性。 |
+| 放置后的填充面积 | `Region.box(p0, p1)`、`cell.region(layer)` 以及并、交、差、异或、`sized` 和 `contains`。`area` 给出扣除孔洞后的平方 DBU。`polygons(max_points=...)` 可拆成独立填充的多边形。 |
+| 多边形草图 | `Polygon`、`PolygonSet` 可平移、旋转、镜像、缩放和偏置。插入时量化。详见[多边形草图](polygon-drafts.md)。 |
+| 直接操作轮廓 | `rectangle`、`ellipse`、`elliptic_sector`、`regular_polygon`、`fillet`、`fracture`、`boolean`、`slice` 和 `inside`。近似曲线时可指定采样容差，或在支持的扇形操作中指定顶点数。 |
+| 路径与中心线 | `Curve`、`FlexPath`、`RobustPath`、`Path`、`PolyPath`、`L1Path`、`PathBuilder` 构造路径、偏移轨道或可变宽度。插入时可选择多边形边界或目标格式可表达的原生 PATH。 |
+| 标签与字形 | `layout.add_text(name, layer, origin, text, angle_deg=...)` 保存字符串及锚点。 `polygon_text` 或 `add_polygon_text` 生成参与布尔运算的填充字形。 |
+
+## 属性、窗口与文件输出
+
+- `cell.set_properties(properties, element=index)` 编辑有序元素属性，`get_properties(element=index)` 读回。省略 `element` 选单元主体。`layout.set_properties` 选文件作用域。OASIS 名称表条目可有各自的元数据。
+- `Property.gds(attribute, payload_bytes)` 构造数值型 GDSII 元素属性，`Property.named(name, *values)` 构造 OASIS 属性。`PropertyValue` 和 `ValueType` 可保留带符号类型、精确有理数和字符串种类。`TableRef` 指向特定 OASIS 名称或字符串表项。
+- `analysis.query_window(layout, name, ((xmin, ymin), (xmax, ymax)))` 返回与窗口有正面积相交的完整轮廓，使用根单元坐标。`analysis.clip_windows(layout, name, windows)` 按窗口返回各层裁剪后的 `Region`。
+- `analysis.compare_layouts(left, right)` 分别报告库、单元定义和逐层几何异或。`geometry_equal` 只比较填充材料，`equal` 比较全部结果。物理网格不兼容时，查看 `geometry_error` 并显式换到共同网格。
+- `write_viewer(layout, path, cell=...)` 输出离线 HTML。`write_svg` 输出静态图，`svg_fragment` 可嵌入单元或元素。`GdsWriter` 分段写入完整 GDSII 单元，`get_binary_cells` 读取原始单元结构，`gdsii_hash` 计算忽略时间戳的内容摘要。
+
+## NumPy、PyTorch 与内存
+
+`PolygonBatch` 用两个本机字节序的 `int64` 缓冲区保存一层多边形。`vertices` 的形状是 `(N, 2)`，`indptr` 是 `(P + 1,)`。多边形 `i` 使用 `vertices[indptr[i]:indptr[i+1]]`，闭合边隐含。缓冲区只携带坐标与轮廓边界。
+
+| 调用 | 所有权与坐标 |
+| --- | --- |
+| `PolygonBatch.from_numpy(vertices, indptr, copy=False)` | 借用兼容的连续数组。请求 `copy=True` 可获得独立缓冲，或进行受支持的整数转换。 |
+| `batch.to_numpy(copy=False)` / `batch.to_torch(copy=False)` | 返回缓冲区视图。兼容的可写 CPU 张量可共享同一存储，修改会体现到另一视图。 |
+| `batch.to_torch(device="cuda", copy=True)` / `PolygonBatch.from_torch(points, starts, copy=True)` | 显式传输两个缓冲区。MPS 设备同样使用显式复制。插入几何时使用 CPU 坐标。 |
+| `batch.add_to(layout, name, layer)` / `PolygonBatch.from_layout(layout, name, layer)` | 插入会复制坐标到 Rust。导出得到单元内直接存储多边形的可写快照，坐标仍是局部的。 |
+| `PolygonBatch.from_region(cell.region(layer))` | 得到根坐标中的放置材料快照。孔洞通过拆分成独立填充多边形保留。也接收 `analysis.clip_windows()` 返回的区域。 |
+
+## 二值掩膜与栅格
+
+| 调用 | 结果 |
+| --- | --- |
+| `raster.add_mask(layout, cell, layer, mask, origin=(0, 0), pixel_size=1)` | 将二维布尔或整数掩膜写入图层。第 0 行在顶部。`origin` 是左下角的单元局部 DBU 坐标。 |
+| `raster.to_mask(layout, cell, layer, window, pixel_size=1)` | 按像素中心取样返回 NumPy `bool` 数组，窗口用根坐标表示。长宽须为像素尺寸的整数倍。 |
+| `raster.write_png(layout, cell, layer, window, path, pixel_size=1)` | 将同一窗口导出为白色材料、黑色背景的灰度 PNG。`layouttk[image]` 安装 NumPy 和 Pillow。 |
+
+完整栅格示例见[二值图像与版图窗口](raster-images.md)。可在解释器里用 `help(Layout.read)` 或 `help(PolygonBatch.from_torch)` 查询完整签名，wheel 也提供 Python 类型提示。
