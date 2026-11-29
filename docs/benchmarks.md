@@ -87,3 +87,14 @@ python scripts/benchmark_layouts.py --rounds 3 > /tmp/layouttk-bench.jsonl
 ```
 
 已有公开文件时可通过 `--public /path/to/sg13g2_io.gds` 使用本地副本。快速核验生成器和输出一致性可运行 `python scripts/benchmark_layouts.py --datasets 1x 10x --base-mib 2 --rounds 1`。该命令把基础档和十倍档同时缩小，因此耗时仅作本地冒烟测试。
+
+## 密集单层 OASIS 裁片
+
+0.2.0 新增的裁片在一个由 KLayout 写出的单层合成输入上验证。第 `i` 个矩形为 `(20i, 0)` 至 `(20i + 10, 10)`，DBU 为 1 nm。两档均只裁 `0,0,5,10`，层为 `7/0`，KLayout 独立验证的输出均为一个矩形，对参考结果的 XOR 为空。以下为 Apple M4 上 release CLI 的单次采样。
+
+| 形状数 | OASIS 字节 | 两遍裁片用时 | 进程峰值 RSS |
+| ---: | ---: | ---: | ---: |
+| 100,000 | 148,495 | 0.02 s | 3.80 MiB |
+| 1,000,000 | 1,467,607 | 0.21 s | 4.38 MiB |
+
+复现可用[同层预算回归测试](../tests/test_file_workflows.py)中的布局生成方式，将循环次数换成两档规模，并运行 `layouttk --oas-budget-bytes 4096 clip source.oas output.oas --top TOP --layer 7/0 --window=0,0,5,10`。该预算是读入保留数据的会计上限，RSS 还包括解码缓冲、进程和输出。结果适用于单层、单根、固定小输出的合成样本。窗口密集重叠和大型紧凑阵列需要各自测量。

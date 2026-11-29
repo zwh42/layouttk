@@ -54,3 +54,14 @@ python scripts/benchmark_layouts.py --rounds 3 > /tmp/layouttk-bench.jsonl
 ```
 
 For a short validation run, use `python scripts/benchmark_layouts.py --datasets 1x 10x --base-mib 2 --rounds 1`. This scales down both datasets and verifies the result locally. Supply `--public /path/to/sg13g2_io.gds` to reuse a copy of the public input. Use the full sizes when comparing throughput or peak memory.
+
+## Window clipping on one dense layer
+
+A separate layouttk 0.2.0 experiment used KLayout to write a single-cell OASIS file containing 100,000 and 1,000,000 rectangles on layer 7/0. Rectangle number `i` spans `(20i, 0)` to `(20i + 10, 10)` on a 1 nm grid. Both inputs were clipped to `0,0,5,10`. KLayout independently found a single output rectangle and empty XOR with the reference clip.
+
+| Rectangle count | OASIS bytes | Two-pass elapsed time | Peak process RSS |
+| ---: | ---: | ---: | ---: |
+| 100,000 | 148,495 | 0.02 s | 3.80 MiB |
+| 1,000,000 | 1,467,607 | 0.21 s | 4.38 MiB |
+
+These are single measurements on an Apple M4 with the release CLI. Run `layouttk --oas-budget-bytes 4096 clip source.oas output.oas --top TOP --layer 7/0 --window=0,0,5,10` on the two fixtures. The OASIS budget covers retained decoder data. RSS also includes decoder buffers, the process and the output. The experiment uses fixed small output from a flat synthetic source. For datasets with dense window overlap or large compact arrays, measure those workloads separately.
