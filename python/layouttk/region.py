@@ -82,6 +82,8 @@ class Region:
     def __or__(self, other: Region) -> Self:
         return self._boolean(other, "union")
 
+    __add__ = __or__
+
     def __and__(self, other: Region) -> Self:
         return self._boolean(other, "intersection")
 

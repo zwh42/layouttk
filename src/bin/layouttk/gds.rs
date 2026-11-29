@@ -7,7 +7,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::PathBuf;
 
-use super::{CliResult, print_report, read_json, write_file};
+use super::{CliResult, Output, read_json, write_file};
 
 #[derive(Subcommand)]
 pub(super) enum Command {
@@ -164,18 +164,23 @@ enum CellSource {
 }
 
 impl Command {
-    pub(super) fn run(self, options: ReadOptions<'_>) -> CliResult<()> {
+    pub(super) fn run(
+        self,
+        options: ReadOptions<'_>,
+        stdin: &mut dyn io::BufRead,
+        out: &mut Output<'_>,
+    ) -> CliResult<()> {
         match self {
             Self::Units { input } => {
                 let (unit, dbu) = gds_tools::get_gds_units(File::open(input)?)?;
-                print_report("ok", json!({"unit_nm": unit * 1e9, "dbu_nm": dbu * 1e9}))?;
+                out.report("ok", json!({"unit_nm": unit * 1e9, "dbu_nm": dbu * 1e9}))?;
             }
             Self::Index { input } => {
                 let index = GdsIndex::read(File::open(input)?)?;
                 let cells: Vec<_> = index.cells.into_iter().map(|(name, cell)| json!({
                     "name": name, "offset": cell.offset, "length": cell.length, "dependencies": cell.dependencies,
                 })).collect();
-                print_report(
+                out.report(
                     "ok",
                     json!({
                         "unit_nm": index.unit_meters * 1e9, "dbu_nm": index.dbu_meters * 1e9, "cells": cells
@@ -184,13 +189,14 @@ impl Command {
             }
             Self::Hash { input } => {
                 let hash = gds_tools::gdsii_hash(File::open(input)?)?;
-                print_report("ok", json!({"sha1": hash}))?;
+                out.report("ok", json!({"sha1": hash}))?;
             }
             Self::Canonical { input, output } => {
                 let source = File::open(input)?;
                 write_file(&output, |file| {
                     Ok(gds_tools::canonical_content(source, file)?)
                 })?;
+                out.file(&output)?;
             }
             Self::RawCell {
                 input,
@@ -204,6 +210,7 @@ impl Command {
                     .get(&cell)
                     .ok_or_else(|| format!("unknown cell {cell:?}"))?;
                 write_file(&output, |file| Ok(record.copy_to(&mut source, file)?))?;
+                out.file(&output)?;
             }
             Self::Cell {
                 input,
@@ -214,6 +221,7 @@ impl Command {
                 let layout = options.read_fragment(File::open(input)?, true)?;
                 let bytes = gds_tools::cell_bytes(&layout, &cell, timestamp)?;
                 write_file(&output, |file| Ok(io::Write::write_all(file, &bytes)?))?;
+                out.file(&output)?;
             }
             Self::Element {
                 input,
@@ -224,6 +232,7 @@ impl Command {
                 let layout = options.read_fragment(File::open(input)?, true)?;
                 let bytes = gds_tools::element_bytes(&layout, &cell, index)?;
                 write_file(&output, |file| Ok(io::Write::write_all(file, &bytes)?))?;
+                out.file(&output)?;
             }
             Self::Timestamp {
                 input,
@@ -234,9 +243,10 @@ impl Command {
                 write_file(&output, |file| {
                     Ok(gds_tools::rewrite_timestamps(source, file, timestamp)?)
                 })?;
+                out.file(&output)?;
             }
             Self::Assemble { spec, output } => {
-                let spec: Assembly = read_json(&spec)?;
+                let spec: Assembly = read_json(&spec, stdin)?;
                 if spec.version != 1 {
                     return Err("GDSII assembly expects version 1".into());
                 }
@@ -280,6 +290,7 @@ impl Command {
                     writer.finish()?;
                     Ok(())
                 })?;
+                out.file(&output)?;
             }
         }
         Ok(())

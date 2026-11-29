@@ -1,12 +1,17 @@
-use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use layouttk::file_workflows::{self, ClipOptions, Window};
 use layouttk::{DEFAULT_OAS_BUDGET, Layer, Point, ReadOptions};
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fs::File;
-use std::io::{self, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use output::Output;
+
+#[path = "layouttk/batch.rs"]
+mod batch;
 #[path = "layouttk/create.rs"]
 mod create;
 #[path = "layouttk/edit.rs"]
@@ -17,6 +22,8 @@ mod font;
 mod gds;
 #[path = "layouttk/geometry.rs"]
 mod geometry;
+#[path = "layouttk/output.rs"]
+mod output;
 #[path = "layouttk/query.rs"]
 mod query;
 #[path = "layouttk/raster.rs"]
@@ -28,12 +35,15 @@ mod view;
 #[command(
     version,
     about = "Create, inspect, edit, compare and convert GDSII and OASIS layouts",
-    after_help = "Examples:\n  layouttk inventory chip.oas\n  layouttk extract chip.oas metal.gds --top TOP --layer 7/0\n  layouttk clip chip.oas roi.oas --top TOP --layer 7/0 --window=0,0,100,40\n\nRead top_cells and shape_layers from inventory before choosing a cell and layer.\n7/0 means layer 7, datatype 0. DBU is one grid step. Multiply coordinates by dbu_nm to get nanometres.\n\nUse layouttk <command> --help for examples and options.\nUse layouttk guide --lang zh-CN for the built-in Chinese guide, or guide --lang en for English.\nUse layouttk describe --json for the complete command index, or describe --json query bounds for one command."
+    after_help = "Examples:\n  layouttk inventory chip.oas\n  layouttk extract chip.oas metal.gds --top TOP --layer 7/0\n  layouttk clip chip.oas roi.oas --top TOP --layer 7/0 --window=0,0,100,40\n\nRead top_cells and shape_layers from inventory before choosing a cell and layer.\n7/0 means layer 7, datatype 0. DBU is one grid step. Multiply coordinates by dbu_nm to get nanometres.\n\nUse layouttk <command> --help for examples and options.\nUse layouttk guide --lang zh-CN for the built-in Chinese guide, or guide --lang en for English.\nUse layouttk describe --json for the complete command index, or describe --json query bounds for one command.\nFor scripts, use --format json for a single result or batch for a JSONL request stream."
 )]
 struct Cli {
     /// Budget in bytes for retained OASIS data, independent of compressed file size.
     #[arg(long, global = true, default_value_t = DEFAULT_OAS_BUDGET)]
     oas_budget_bytes: usize,
+    /// Use a versioned JSON report for each result, including file writes and errors.
+    #[arg(long, global = true, value_enum)]
+    format: Option<OutputFormat>,
     #[command(subcommand)]
     command: Command,
 }
@@ -305,6 +315,9 @@ enum Command {
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
+    /// Run a stream of layouttk commands with one JSON result per request.
+    #[command(after_help = batch::HELP)]
+    Batch(batch::Args),
     /// Print the built-in command-line guide in English or Simplified Chinese.
     #[command(
         after_help = "Example: layouttk guide --lang zh-CN\nStdout is a Markdown guide with examples for extracting, checking and processing layouts. It is built into the binary."
@@ -314,6 +327,11 @@ enum Command {
         #[arg(long, value_enum, default_value = "en")]
         lang: Language,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum OutputFormat {
+    Json,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -331,9 +349,9 @@ enum Rounding {
 
 type CliResult<T> = Result<T, Box<dyn std::error::Error>>;
 
-fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> CliResult<T> {
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path, input: &mut dyn BufRead) -> CliResult<T> {
     Ok(if path.as_os_str() == "-" {
-        serde_json::from_reader(io::stdin().lock())?
+        serde_json::from_reader(input)?
     } else {
         serde_json::from_reader(BufReader::new(File::open(path)?))?
     })
@@ -351,8 +369,55 @@ fn write_file(path: &Path, write: impl FnOnce(&mut File) -> CliResult<()>) -> Cl
     Ok(())
 }
 
-fn command_index(command: &clap::Command) -> serde_json::Value {
+fn stdout_contract(path: &[&str]) -> serde_json::Value {
+    let (default, conditional, json) = match path {
+        ["batch"] => ("jsonl", None, "jsonl"),
+        ["check"] => ("none", Some(("--json", "json")), "report"),
+        ["describe"] => ("help", Some(("--json", "report")), "report"),
+        ["model", "export"] => ("model_json", Some(("--output", "none")), "report"),
+        ["inspect"] => ("json", None, "report"),
+        ["guide"] => ("markdown", None, "report"),
+        ["create" | "convert" | "extract" | "resample" | "reinterpret-dbu"]
+        | [
+            "gds",
+            "canonical" | "raw-cell" | "cell" | "element" | "timestamp" | "assemble",
+        ]
+        | ["model", "import"]
+        | ["raster", "add-mask" | "png"]
+        | ["view", _] => ("none", None, "report"),
+        _ => ("report", None, "report"),
+    };
     serde_json::json!({
+        "default": default,
+        "conditional": conditional.map(|(option, kind)| serde_json::json!({"option": option, "kind": kind})),
+        "format_json": json,
+    })
+}
+
+fn command_index(command: &clap::Command, path: &[&str]) -> serde_json::Value {
+    let commands: Vec<_> = command
+        .get_subcommands()
+        .filter(|sub| sub.get_name() != "help")
+        .map(|sub| {
+            let mut path = path.to_vec();
+            path.push(sub.get_name());
+            command_index(sub, &path)
+        })
+        .collect();
+    let stdin = command.get_positionals().find_map(|arg| {
+        let name = arg.get_value_names()?.first()?.as_str();
+        let format = if name.ends_with(".json|-") {
+            "json"
+        } else if name.ends_with(".jsonl|-") {
+            "jsonl"
+        } else {
+            return None;
+        };
+        Some(serde_json::json!({"argument": arg.get_id().as_str(), "value": "-", "format": format}))
+    });
+    serde_json::json!({
+        "path": path,
+        "aliases": command.get_visible_aliases().collect::<Vec<_>>(),
         "name": command.get_name(),
         "about": command.get_about().map(ToString::to_string),
         "details": command.get_after_long_help().or_else(|| command.get_after_help()).map(ToString::to_string),
@@ -362,6 +427,9 @@ fn command_index(command: &clap::Command) -> serde_json::Value {
             "short": arg.get_short(),
             "position": arg.get_index(),
             "required": arg.is_required_set(),
+            "global": arg.is_global_set(),
+            "min_values": arg.get_num_args().map(|range| range.min_values()),
+            "max_values": arg.get_num_args().map(|range| range.max_values()).filter(|max| *max != usize::MAX),
             "help": arg.get_help().map(ToString::to_string),
             "value_names": arg.get_value_names().into_iter().flatten().map(|name| name.as_str()).collect::<Vec<_>>(),
             "defaults": arg.get_default_values().iter().map(|v| v.to_string_lossy()).collect::<Vec<_>>(),
@@ -369,14 +437,17 @@ fn command_index(command: &clap::Command) -> serde_json::Value {
             "repeatable": matches!(arg.get_action(), clap::ArgAction::Append | clap::ArgAction::Count),
             "choices": arg.get_possible_values().iter().map(|v| v.get_name()).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
-        "commands": command.get_subcommands().filter(|sub| sub.get_name() != "help").map(command_index).collect::<Vec<_>>(),
+        "stdin": stdin,
+        "stdout": commands.is_empty().then(|| stdout_contract(path)),
+        "commands": commands,
     })
 }
 
-fn describe(json: bool, path: &[String]) -> CliResult<()> {
+fn describe(json: bool, path: &[String], out: &mut Output<'_>) -> CliResult<()> {
     let mut root = Cli::command();
     root.build();
     let mut command = &mut root;
+    let mut canonical_path = Vec::new();
     for (index, name) in path.iter().enumerate() {
         command = command.find_subcommand_mut(name).ok_or_else(|| {
             format!(
@@ -384,14 +455,16 @@ fn describe(json: bool, path: &[String]) -> CliResult<()> {
                 path[..=index].join(" ")
             )
         })?;
+        canonical_path.push(command.get_name().to_owned());
     }
-    if json {
-        print_report(
+    if json || out.json {
+        let path: Vec<_> = canonical_path.iter().map(String::as_str).collect();
+        out.report(
             "ok",
-            serde_json::json!({"version": env!("CARGO_PKG_VERSION"), "cli": command_index(command)}),
+            serde_json::json!({"version": env!("CARGO_PKG_VERSION"), "cli": command_index(command, &path)}),
         )?;
     } else {
-        command.print_long_help()?;
+        out.text(&command.render_long_help().to_string())?;
     }
     Ok(())
 }
@@ -424,33 +497,7 @@ fn selection<'a>(layers: &'a BTreeSet<Layer>, options: ReadOptions<'a>) -> ReadO
     }
 }
 
-fn print_report(status: &str, data: impl serde::Serialize) -> CliResult<()> {
-    #[derive(serde::Serialize)]
-    struct Report<'a, T> {
-        schema_version: u32,
-        status: &'a str,
-        report: T,
-    }
-    let mut stdout = io::stdout().lock();
-    serde_json::to_writer_pretty(
-        &mut stdout,
-        &Report {
-            schema_version: 1,
-            status,
-            report: data,
-        },
-    )?;
-    stdout.write_all(b"\n")?;
-    Ok(())
-}
-
-fn report<T>(result: layouttk::Result<T>) -> layouttk::Result<T> {
-    result.inspect_err(|err| {
-        let _ = print_report("error", serde_json::json!({"message":err.to_string()}));
-    })
-}
-
-fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()> {
     let options = ReadOptions {
         oas_budget_bytes: cli.oas_budget_bytes,
         ..Default::default()
@@ -462,11 +509,12 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             regrid_factor,
         } => {
             let layout = if spec.as_os_str() == "-" {
-                create::read(io::stdin().lock())?
+                create::read(&mut *stdin)?
             } else {
                 create::read(BufReader::new(File::open(spec)?))?
             };
-            layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), output)?;
+            layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), &output)?;
+            out.file(&output)?;
         }
         Command::Check {
             input,
@@ -474,7 +522,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             json,
             regrid_factor,
         } => {
-            if !json {
+            if !json && !out.json {
                 let layout = options.read(input)?;
                 layouttk::check_write(layout.with_regrid(regrid_factor)?.as_ref(), to)?;
             } else {
@@ -503,30 +551,33 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     layouttk::Format::Gdsii => "gds",
                     layouttk::Format::Oasis => "oas",
                 };
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&serde_json::json!({
-                        "file":input, "target_format":target,"regrid_factor":regrid_factor,
-                        "can_write":can_write,"diagnostics":rows,
-                    }))?
-                );
+                let mut data = serde_json::json!({
+                    "file": input.to_string_lossy(), "target_format": target, "regrid_factor": regrid_factor,
+                    "can_write": can_write, "diagnostics": rows,
+                });
                 if !can_write {
-                    return Err("conversion preflight failed".into());
+                    let message = "conversion preflight failed";
+                    if out.json {
+                        data["code"] = "conversion_preflight_failed".into();
+                        data["message"] = message.into();
+                        out.report("error", data)?;
+                    } else {
+                        out.data(data)?;
+                    }
+                    return Err(message.into());
                 }
+                out.data(data)?;
             }
         }
         Command::Inspect { input } => {
             let layout = options.read(input)?;
-            println!("{}", serde_json::to_string_pretty(&layout.summary())?);
+            out.data(layout.summary())?;
         }
         Command::Inventory { input, top, layers } => {
             let layers = layers.into_iter().collect();
-            let inventory = report(file_workflows::inventory(
-                selection(&layers, options),
-                input,
-                top.as_deref(),
-            ))?;
-            print_report("ok", inventory)?;
+            let inventory =
+                file_workflows::inventory(selection(&layers, options), input, top.as_deref())?;
+            out.report("ok", inventory)?;
         }
         Command::Verify {
             left,
@@ -538,7 +589,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             tolerance_dbu,
         } => {
             let layers: BTreeSet<_> = layers.into_iter().collect();
-            let comparison = report(file_workflows::verify(
+            let comparison = file_workflows::verify(
                 selection(&layers, options),
                 left,
                 right,
@@ -546,9 +597,9 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 right_top.as_deref(),
                 limit,
                 tolerance_dbu,
-            ))?;
+            )?;
             let equal = comparison.geometry_equal && comparison.stored_equal;
-            print_report(if equal { "equal" } else { "different" }, comparison)?;
+            out.report(if equal { "equal" } else { "different" }, comparison)?;
             if !equal {
                 return Err("verification found differences".into());
             }
@@ -564,7 +615,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             tolerance_dbu,
         } => {
             let layers = layers.into_iter().collect();
-            let layout = report(file_workflows::clip_file(
+            let layout = file_workflows::clip_file(
                 input,
                 &top,
                 &windows,
@@ -574,15 +625,15 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     output_vertex_limit,
                     tolerance_dbu,
                 },
-            ))?;
-            report(layouttk::write(&layout, &output))?;
+            )?;
+            layouttk::write(&layout, &output)?;
             let rows: Vec<_> = windows.iter().zip(&layout.cells).map(|(window, cell)|
                 serde_json::json!({"cell": cell.name, "window": window, "polygons": cell.elements.len()})
             ).collect();
-            print_report(
+            out.report(
                 "ok",
                 serde_json::json!({
-                    "file": output, "top": top, "dbu_nm": layout.dbu_meters * 1e9,
+                    "file": output.to_string_lossy(), "top": top, "dbu_nm": layout.dbu_meters * 1e9,
                     "dbu_meters": layout.dbu_meters, "output_kind": "flat_polygons",
                     "tolerance_dbu": tolerance_dbu, "windows": rows,
                 }),
@@ -594,7 +645,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             regrid_factor,
         } => {
             let layout = options.read(input)?;
-            layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), output)?;
+            layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), &output)?;
+            out.file(&output)?;
         }
         Command::Extract {
             input,
@@ -608,9 +660,10 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             if let Some(top) = top {
                 layout.retain_tree(&top)?;
             }
-            layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), output)?;
+            layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), &output)?;
+            out.file(&output)?;
         }
-        Command::Geometry(command) => command.run()?,
+        Command::Geometry(command) => command.run(stdin, out)?,
         Command::Boolean {
             left,
             right,
@@ -653,19 +706,19 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             );
             let count = top.elements.len();
             layouttk::write(&layout, &output)?;
-            print_report(
+            out.report(
                 "ok",
-                serde_json::json!({"file": output, "top": "TOP", "polygons": count}),
+                serde_json::json!({"file": output.to_string_lossy(), "top": "TOP", "polygons": count}),
             )?;
         }
-        Command::Query(command) => command.run(options)?,
+        Command::Query(command) => command.run(options, out)?,
         Command::Edit {
             input,
             spec,
             output,
             regrid_factor,
         } => {
-            edit::run(input, spec, output, regrid_factor, options)?;
+            edit::run(input, spec, output, regrid_factor, options, stdin, out)?;
         }
         Command::Resample {
             input,
@@ -678,7 +731,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 Rounding::Nearest => layouttk::GridRounding::Nearest,
             };
             let layout = options.read(input)?.resample(dbu_nm / 1e9, rounding)?;
-            layouttk::write(&layout, output)?;
+            layouttk::write(&layout, &output)?;
+            out.file(&output)?;
         }
         Command::ReinterpretDbu {
             input,
@@ -686,29 +740,76 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             dbu_nm,
         } => {
             let layout = options.read(input)?.reinterpret_dbu(dbu_nm / 1e9)?;
-            layouttk::write(&layout, output)?;
+            layouttk::write(&layout, &output)?;
+            out.file(&output)?;
         }
-        Command::Gds(command) => command.run(options)?,
-        Command::Raster(command) => command.run(options)?,
-        Command::View(command) => command.run(options)?,
-        Command::Model { command } => command.run(options)?,
-        Command::Describe { json, command } => describe(json, &command)?,
+        Command::Gds(command) => command.run(options, stdin, out)?,
+        Command::Raster(command) => command.run(options, stdin, out)?,
+        Command::View(command) => command.run(options, out)?,
+        Command::Model { command } => command.run(options, stdin, out)?,
+        Command::Describe { json, command } => describe(json, &command, out)?,
+        Command::Batch(args) => batch::run(args, cli.oas_budget_bytes, stdin, out.writer)?,
         Command::Guide { lang } => {
             let guide = match lang {
                 Language::En => include_str!("../../docs/en/command-line.md"),
                 Language::ZhCn => include_str!("../../docs/zh-CN/command-line.md"),
             };
-            io::stdout().lock().write_all(guide.as_bytes())?;
+            out.text(guide)?;
         }
     }
     Ok(())
 }
 
+fn parse(
+    args: impl IntoIterator<Item = impl Into<OsString> + Clone>,
+    budget: usize,
+) -> Result<Cli, clap::Error> {
+    let matches = Cli::command().try_get_matches_from(args)?;
+    let mut cli = Cli::from_arg_matches(&matches)?;
+    if matches.value_source("oas_budget_bytes") == Some(clap::parser::ValueSource::DefaultValue) {
+        cli.oas_budget_bytes = budget;
+    }
+    Ok(cli)
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let args: Vec<_> = std::env::args_os().collect();
+    let mut stdin = io::stdin().lock();
+    let mut stdout = io::stdout().lock();
+    let mut out = Output {
+        writer: &mut stdout,
+        json: false,
+        row: None,
+        reported: false,
+    };
+    let cli = match parse(args.iter(), DEFAULT_OAS_BUDGET) {
+        Ok(cli) => cli,
+        Err(err) => {
+            let explicit_json = args
+                .iter()
+                .skip(1)
+                .take_while(|arg| *arg != "--")
+                .enumerate()
+                .any(|(index, arg)| {
+                    arg == "--format=json"
+                        || (arg == "--format"
+                            && args.get(index + 2).is_some_and(|value| value == "json"))
+                });
+            if explicit_json && err.use_stderr() {
+                out.json = true;
+                let _ = out.error("invalid_arguments", &err.to_string());
+            }
+            let _ = err.print();
+            return ExitCode::from(err.exit_code() as u8);
+        }
+    };
+    out.json = cli.format.is_some();
     let structured_error = matches!(
         cli.command,
-        Command::Boolean { .. }
+        Command::Inventory { .. }
+            | Command::Verify { .. }
+            | Command::Clip { .. }
+            | Command::Boolean { .. }
             | Command::Geometry(_)
             | Command::Query(_)
             | Command::Edit { .. }
@@ -720,11 +821,12 @@ fn main() -> ExitCode {
             | Command::View(_)
             | Command::Describe { json: true, .. }
     );
-    match run(cli) {
+    let is_batch = matches!(cli.command, Command::Batch(_));
+    match run(cli, &mut stdin, &mut out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            if structured_error {
-                let _ = print_report("error", serde_json::json!({"message": err.to_string()}));
+            if !is_batch && !out.reported && (out.json || structured_error) {
+                let _ = out.error("operation_failed", &err.to_string());
             }
             eprintln!("layouttk: {err}");
             ExitCode::FAILURE

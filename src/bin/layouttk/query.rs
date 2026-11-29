@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use super::{CliResult, geometry::polygons, parse_layer, parse_window, print_report, selection};
+use super::{CliResult, Output, geometry::polygons, parse_layer, parse_window, selection};
 
 #[derive(Args)]
 pub(super) struct Cell {
@@ -196,7 +196,7 @@ fn with_grid(layout: &Layout, result: Value) -> Value {
 }
 
 impl Command {
-    pub(super) fn run(self, options: ReadOptions<'_>) -> CliResult<()> {
+    pub(super) fn run(self, options: ReadOptions<'_>, out: &mut Output<'_>) -> CliResult<()> {
         let data = match self {
             Self::Dependencies { cell, direct } => {
                 let layout = cell.read(options)?;
@@ -376,7 +376,7 @@ impl Command {
                 with_grid(&layout, json!(polygons(matches)))
             }
         };
-        print_report("ok", data)?;
+        out.report("ok", data)?;
         Ok(())
     }
 }

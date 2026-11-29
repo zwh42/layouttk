@@ -1,6 +1,6 @@
 # GDSII 与 OASIS 命令行参考
 
-下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。以下示例使用 0.3.1。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
+下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.4.0。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
 
 ## 从已有版图提取一层
 
@@ -18,7 +18,7 @@
 
 ## 跟着样例练习
 
-用 layouttk 0.3.1 练习抽层交付、硅光裁片和交付差异核验。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+用独立 CLI 练习抽层交付、硅光裁片和交付差异核验。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
 
 ## 其他安装方式
 
@@ -151,8 +151,35 @@ layouttk view html result.gds result.html --cell TOP
 
 ### 自动化参考
 
-`geometry`、`query`、`raster to-mask` 等报告命令返回包含 `schema_version`、`status` 和 `report` 的 JSON。`model export` 直接输出带版本号的模型。有些命令只写文件，成功时标准输出为空，退出码为 0。处理失败时新增命令返回 `status: error`，并将诊断写入标准错误。命令参数写错时，参数解析器可能只输出文字诊断。
+在子命令前后均可加 `--format json`，让标准输出返回一份 JSON。例如，`layouttk --format json extract chip.oas metal.gds --top TOP --layer 7/0` 将写出的路径放在 `report.file`。读取结果放在 `report` 中。`check` 的该字段包含 `can_write` 和 `diagnostics`。`model export` 省略 `--output` 时，该字段包含完整的模型文档。诊断也会写到标准错误。
+
+| `status` | 退出码 | 含义 |
+| --- | --- | --- |
+| `ok` | 0 | 命令执行成功。 |
+| `equal` | 0 | `verify` 确认存储记录和放置后的几何均匹配。 |
+| `different` | 1 | `verify` 已完成比较并发现差异。 |
+| `error` | 1 或 2 | 处理失败（1）或参数无效（2）。查看 `report.code` 和 `report.message`。 |
+
+报告的 `schema_version` 为 1。直接使用 `--help` 和 `--version` 时输出文本。省略 `--format json` 时，命令沿用原有格式。例如，`check --json` 直接返回预检对象，`model export` 可通过管道将文档传给 `model import -`，`extract` 成功时标准输出为空。命令索引在 `report.cli.stdin` 和 `report.cli.stdout` 中列出各命令的输入和输出约定。
 
 多数坐标用 `[x,y]` 表示。`model` 和 `query elements` 返回完整记录，坐标用含 `x`、`y` 的对象表示，属性包含值类型。`query polygons --placed` 把放置后合并的材料拆成独立填充的多边形。`edit` 的 `add_packed_polygons` 可用 `vertices` 和 `indptr` 写回。`indptr` 记录每个轮廓的起始位置，第一项为 0，最后一项为顶点总数。NumPy、PyTorch、DLPack 的内存共享及用户函数回调属于 Python 或 Rust 进程内接口。采样后的坐标和宽度可传给命令行几何方法。
 
 预览和图像命令的 `--limit` 控制展开规模。栅格化按像素中心采样，窗口宽高须能被 `--pixel-size` 整除。对于大文件，若只想查看一个小区域，可先用 `clip` 生成裁片。
+
+### 按顺序运行多条命令
+
+将下面三行保存为 `job.jsonl`。每行的 `args` 数组从子命令写起。带空格的文件名写成一个字符串，数组里省略可执行文件名。
+
+```json
+{"id":"create","args":["create","-","chip.oas"],"input":{"version":1,"name":"MASK","dbu_nm":1,"cells":[{"name":"TOP","elements":[{"kind":"rectangle","layer":[7,0],"corner1":[0,0],"corner2":[100,40]}]}]}}
+{"id":"extract","args":["extract","chip.oas","metal.gds","--top","TOP","--layer","7/0"]}
+{"id":"verify","args":["verify","chip.oas","metal.gds"]}
+```
+
+```sh
+layouttk batch job.jsonl > results.jsonl
+```
+
+逐行读取 `results.jsonl`。本例的状态依次是 `ok`、`ok`、`equal`。每条结果附带从 1 开始的请求行号 `line`，以及请求中可选的 `id`。子命令的输入参数用 `-` 时，从该请求的可选 JSON 字段 `input` 读取。省略批处理文件名或使用 `batch -` 可从标准输入接收请求。相对路径基于当前工作目录。子命令沿用批处理的 `--oas-budget-bytes`，也可以在 `args` 中单独设定。
+
+任一请求失败或报告 `different` 时，最终退出码为 1。默认在首个此类结果处停止。加 `--keep-going` 可继续执行。此前成功写出的文件可供后续命令使用。空白行会被跳过。每行最多 1 MiB，包含换行符。较大的输入请通过文件传递。批处理不可嵌套。请求流无法打开或读取时，批处理向标准错误写入诊断并以退出码 1 结束。

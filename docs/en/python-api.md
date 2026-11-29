@@ -1,6 +1,6 @@
 # Python API reference by task
 
-Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.3.1/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.3.1/layouttk/guides/python_workflows/).
+Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.4.0/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.4.0/layouttk/guides/python_workflows/).
 
 ## From KLayout Python or Ruby
 
@@ -15,7 +15,7 @@ KLayout exposes the same database model through `klayout.db` in standalone Pytho
 | Select layer and datatype | `layout.layer(7, 0)` | `layout.layer(7, 0)` | `Layer(7, 0)` |
 | Resolve filled geometry through hierarchy | `kdb.Region(cell.begin_shapes_rec(index))` | `RBA::Region.new(cell.begin_shapes_rec(index))` | `cell.region(Layer(7, 0))` |
 
-KLayout returns an internal index from `layout.layer` and expresses `dbu` in micrometres. layouttk passes the file's layer pair directly and expresses `dbu_nm` in nanometres. Both write a layout with `layout.write(path)`. As a first independent check, read the output with a second reader and compare the physical grid and placed geometry. [File-exchange example](https://docs.rs/layouttk/0.3.1/layouttk/guides/interoperability/) · [CLI and agent examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html)
+KLayout returns an internal index from `layout.layer` and expresses `dbu` in micrometres. layouttk passes the file's layer pair directly and expresses `dbu_nm` in nanometres. Both write a layout with `layout.write(path)`. As a first independent check, read the output with a second reader and compare the physical grid and placed geometry. [File-exchange example](https://docs.rs/layouttk/0.4.0/layouttk/guides/interoperability/) · [CLI and agent examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html)
 
 ## Files and coordinates
 
@@ -46,13 +46,24 @@ Use `allow_external_references=True` for a deliberately incomplete input, then i
 | `hierarchy.placed_elements`, `labels`, `paths`, `polygons` | Traverse placed data with a depth or expansion limit. `hierarchy.tags` can inventory layers without expanding every placement. |
 | `hierarchy.copy_cell`, `rename_cell`, `remove_cell`, `replace_references`, `flatten` | Edit the reference graph. Reacquire name-bound handles after rename. Review the handling of instance properties before flattening. |
 
+On `Layer` and `LayerSet`, `+` and `|` take the union, `&` the intersection, `-` the difference, and `^` the symmetric difference of layer/type pairs. Both operands can be individual layers or sets, and the result is an immutable `LayerSet`. Pass it directly to `layers=` in `Layout.read`, `Layout.from_bytes`, `Layout.clip_file`, or the filters in `analysis`. An empty `LayerSet()` selects zero layers. `layers=None` selects all layers.
+
+```python
+from layouttk import Layer, LayerSet, Layout
+
+metal, via, dummy = Layer(67, 20), Layer(68, 20), Layer(67, 44)
+selected = (metal + via + dummy) - dummy
+chip = Layout.read("chip.oas", top="TOP", layers=selected)
+other_layers = LayerSet(chip.cell("TOP").layers()) - metal
+```
+
 ## Geometry, curves and labels
 
 | Representation | Construction and operations | Result |
 | --- | --- | --- |
 | Integer cell geometry | `cell.add_polygon(points, layer=...)`, `layout.add_path(name, layer, points, width)`, `layout.add_circle(name, layer, center, radius)` | Stored records on the layout grid. A native circle is an OASIS feature. |
-| Filled area | `Region.box(p0, p1)`, `cell.region(layer)`, union/intersection/difference/XOR, `sized`, `contains` | A region can represent holes. `area` is net square DBU, `bounds` is the bounding box. `polygons(max_points=...)` fractures into independently filled pieces. |
-| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.3.1/layouttk/guides/polygon_drafts/) |
+| Filled area | `Region.box(p0, p1)`, `cell.region(layer)`, `+` or `\|` for union, `&` for intersection, `-` for difference, `^` for XOR, `sized`, `contains` | These operators act on filled geometry. A `Region` can represent holes and can be inserted into any destination layer with `cell.add_region(result, layer=...)`. `area` is net square DBU, `bounds` is the bounding box. `polygons(max_points=...)` fractures into independently filled pieces. |
+| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.4.0/layouttk/guides/polygon_drafts/) |
 | Sampled contours | `rectangle`, `ellipse`, `elliptic_sector`, `regular_polygon`, `fillet`, `fracture`, `boolean`, `slice`, `inside` | Operate directly on points and rings. Use a sampling tolerance or sector vertex count when approximating curves. |
 | Routes and centrelines | `Curve`, `FlexPath`, `RobustPath`, `Path`, `PolyPath`, `L1Path` and `PathBuilder` | Generate straight and curved segments, offset tracks and width profiles. Choose polygon outlines or a representable native PATH when adding routes to a cell. |
 | Text | `layout.add_text(name, layer, origin, text, angle_deg=...)`, `polygon_text`, `add_polygon_text` | A label keeps its string and anchor. Polygon glyphs contribute filled material and can participate in Booleans. |

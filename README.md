@@ -22,7 +22,8 @@ layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接
 | 合并、相交或相减两层 | `layouttk boolean` |
 | 改图层、单元、属性或重复 | `layouttk edit` |
 | 生成 PNG、SVG 或离线 HTML | `layouttk raster` 或 `layouttk view` |
-| 在 Python 中做布尔或数组分析 | `Region`、`PolygonBatch` 和 `raster` |
+| 在 Python 中组合图层筛选条件 | `Layer`、`LayerSet` |
+| 在 Python 中做几何布尔或数组分析 | `Region`、`PolygonBatch` 和 `raster` |
 
 ## 安装 · Installation
 
@@ -39,6 +40,8 @@ layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接
 Python 提供 Linux x86_64、macOS arm64 和 Windows x64 的 wheel。可从 GitHub Release 下载对应文件，用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。核心版图读写和几何操作无需第三方 Python 包。Rust 源码构建需要 Rust 1.95 或更高版本。[下载 wheel](https://github.com/zwh42/layouttk/releases/latest)
 
 独立 CLI 同样支持这三个平台，解压即可运行。包内包含简体中文、英文命令行指南和 Agent Skill。运行 `layouttk guide --lang zh-CN` 可直接读内置中文指南。内网 Agent 可运行 `layouttk describe --json query bounds` 读取单条命令的参数和示例。Linux x86_64 下载项是静态 musl baseline，兼容无 AVX/AVX2 的 CPU，已在 Linux 3.2 内核上验证。Apple Silicon macOS 和 Linux x86_64 用户可通过项目 Homebrew tap 安装。
+
+从 0.4.0 起，CLI 支持用 `--format json` 取得统一报告，用 `layouttk batch` 按顺序运行 JSONL 请求。可在本机运行 `layouttk batch --help` 查看用法，或参照手册中的创建、抽层和核验示例。[中文命令行手册](docs/zh-CN/command-line.md)
 
 ```sh
 brew tap zwh42/layouttk https://github.com/zwh42/layouttk
@@ -75,6 +78,8 @@ chip.write("chip.oas")
 restored = Layout.read("chip.oas")
 assert restored.cell("TOP").region(metal).area == 4000
 ```
+
+`Layer(67, 20) + Layer(68, 20)` 得到可以直接传给 `Layout.read(..., layers=...)` 的图层集合。对多边形填充区域做布尔运算时，用 `cell.region(layer)` 取几何后再使用 `+`、`|`、`&`、`-` 或 `^`。[Python API](docs/zh-CN/python-api.md)
 
 ## 公开版图与 Agent 实例
 

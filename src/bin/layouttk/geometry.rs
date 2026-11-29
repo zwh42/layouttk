@@ -5,7 +5,9 @@ use layouttk::{Point, Transform};
 use serde::Deserialize;
 use std::path::PathBuf;
 
-use super::{CliResult, print_report, read_json};
+use std::io::BufRead;
+
+use super::{CliResult, Output, read_json};
 
 #[derive(Args)]
 pub(super) struct Input {
@@ -802,25 +804,27 @@ fn samples(points: Vec<paths::Sample>) -> Vec<(f64, [f64; 2])> {
 
 fn calculate<T: serde::de::DeserializeOwned, R: serde::Serialize>(
     input: Input,
+    stdin: &mut dyn BufRead,
+    out: &mut Output<'_>,
     f: impl FnOnce(T) -> CliResult<R>,
 ) -> CliResult<()> {
     #[derive(serde::Serialize)]
     struct Calculation<T> {
         result: T,
     }
-    let result = f(read_json(&input.path)?)?;
-    print_report("ok", Calculation { result })?;
+    let result = f(read_json(&input.path, stdin)?)?;
+    out.report("ok", Calculation { result })?;
     Ok(())
 }
 
 impl Command {
-    pub(super) fn run(self) -> CliResult<()> {
+    pub(super) fn run(self, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()> {
         match self {
-            Self::Boolean(input) => calculate(input, |r: Boolean| {
+            Self::Boolean(input) => calculate(input, stdin, out, |r: Boolean| {
                 let op: BooleanOp = r.op.parse()?;
                 Ok(polygons(geometry::boolean(&r.subject.0, &r.clip.0, op)?))
             }),
-            Self::Offset(input) => calculate(input, |r: Offset| {
+            Self::Offset(input) => calculate(input, stdin, out, |r: Offset| {
                 Ok(polygons(geometry::offset(
                     &r.polygons.0,
                     r.distance,
@@ -829,7 +833,7 @@ impl Command {
                     r.tolerance,
                 )?))
             }),
-            Self::Slice(input) => calculate(input, |r: Slice| {
+            Self::Slice(input) => calculate(input, stdin, out, |r: Slice| {
                 let axis = match r.axis {
                     SliceAxis::X => Axis::X,
                     SliceAxis::Y => Axis::Y,
@@ -837,20 +841,20 @@ impl Command {
                 let strips = geometry::slice(&r.polygons.0, &r.positions, axis)?;
                 Ok(strips.into_iter().map(polygons).collect::<Vec<_>>())
             }),
-            Self::Inside(input) => calculate(input, |r: Inside| {
+            Self::Inside(input) => calculate(input, stdin, out, |r: Inside| {
                 Ok(geometry::inside(
                     &r.points.0,
                     &r.polygons.0,
                     r.include_boundary,
                 )?)
             }),
-            Self::Fracture(input) => calculate(input, |r: Fracture| {
+            Self::Fracture(input) => calculate(input, stdin, out, |r: Fracture| {
                 Ok(polygons(geometry::fracture(&r.polygons.0, r.max_points)?))
             }),
-            Self::Rectangle(input) => calculate(input, |r: Rectangle| {
+            Self::Rectangle(input) => calculate(input, stdin, out, |r: Rectangle| {
                 Ok(pairs(geometry::rectangle(r.corner1.0, r.corner2.0)?))
             }),
-            Self::Ellipse(input) => calculate(input, |r: Ellipse| {
+            Self::Ellipse(input) => calculate(input, stdin, out, |r: Ellipse| {
                 Ok(pairs(geometry::ellipse(
                     r.center.0,
                     r.radii.0,
@@ -858,7 +862,7 @@ impl Command {
                     r.tolerance,
                 )?))
             }),
-            Self::EllipticSector(input) => calculate(input, |r: Sector| {
+            Self::EllipticSector(input) => calculate(input, stdin, out, |r: Sector| {
                 let sampling = match (r.tolerance, r.vertices) {
                     (Some(_), Some(_)) => return Err("choose tolerance or vertices".into()),
                     (_, Some(n)) => Sampling::Vertices(n),
@@ -875,7 +879,7 @@ impl Command {
                     sampling,
                 )?))
             }),
-            Self::RegularPolygon(input) => calculate(input, |r: RegularPolygon| {
+            Self::RegularPolygon(input) => calculate(input, stdin, out, |r: RegularPolygon| {
                 Ok(pairs(geometry::regular_polygon(
                     r.center.0,
                     r.radius,
@@ -883,7 +887,7 @@ impl Command {
                     r.angle_deg,
                 )?))
             }),
-            Self::Fillet(input) => calculate(input, |r: Fillet| {
+            Self::Fillet(input) => calculate(input, stdin, out, |r: Fillet| {
                 Ok(pairs(match r.radius {
                     Radius::Uniform(value) => geometry::fillet(&r.points.0, value, r.tolerance)?,
                     Radius::PerCorner(values) => {
@@ -891,7 +895,7 @@ impl Command {
                     }
                 }))
             }),
-            Self::Transform(input) => calculate(input, |r: Transformation| {
+            Self::Transform(input) => calculate(input, stdin, out, |r: Transformation| {
                 Ok(pairs(geometry::transform_points(
                     &r.points.0,
                     r.origin.0,
@@ -903,7 +907,7 @@ impl Command {
                     },
                 )?))
             }),
-            Self::Scale(input) => calculate(input, |r: Scale| {
+            Self::Scale(input) => calculate(input, stdin, out, |r: Scale| {
                 Ok(pairs(geometry::scale_points(
                     &r.points.0,
                     r.origin.0,
@@ -911,10 +915,10 @@ impl Command {
                     r.sy,
                 )?))
             }),
-            Self::Mirror(input) => calculate(input, |r: Mirror| {
+            Self::Mirror(input) => calculate(input, stdin, out, |r: Mirror| {
                 Ok(pairs(geometry::mirror_points(&r.points.0, r.a.0, r.b.0)?))
             }),
-            Self::PolygonText(input) => calculate(input, |r: PolygonText| {
+            Self::PolygonText(input) => calculate(input, stdin, out, |r: PolygonText| {
                 Ok(polygons(super::font::polygon_text(
                     &r.text,
                     r.size,
@@ -923,11 +927,11 @@ impl Command {
                     r.angle_deg,
                 )?))
             }),
-            Self::Bezier(input) => calculate(input, |r: Bezier| {
+            Self::Bezier(input) => calculate(input, stdin, out, |r: Bezier| {
                 Ok(samples(paths::bezier(&r.controls.0, r.tolerance)?))
             }),
-            Self::Curve(input) => calculate(input, centerline),
-            Self::Hobby(input) => calculate(input, |r: Hobby| {
+            Self::Curve(input) => calculate(input, stdin, out, centerline),
+            Self::Hobby(input) => calculate(input, stdin, out, |r: Hobby| {
                 let controls = r
                     .options
                     .unwrap_or_default()
@@ -939,8 +943,8 @@ impl Command {
                     .map(|[a, b]| [[a.x, a.y], [b.x, b.y]])
                     .collect::<Vec<_>>())
             }),
-            Self::BuildPath(input) => calculate(input, multitrack),
-            Self::Arc(input) => calculate(input, |r: Arc| {
+            Self::BuildPath(input) => calculate(input, stdin, out, multitrack),
+            Self::Arc(input) => calculate(input, stdin, out, |r: Arc| {
                 Ok(samples(paths::arc(
                     r.start.0,
                     r.radii.0,
@@ -950,7 +954,7 @@ impl Command {
                     r.tolerance,
                 )?))
             }),
-            Self::PathFillet(input) => calculate(input, |r: Bend| {
+            Self::PathFillet(input) => calculate(input, stdin, out, |r: Bend| {
                 Ok(continuous(paths::fillet(
                     r.a.0,
                     r.b.0,
@@ -959,13 +963,13 @@ impl Command {
                     r.tolerance,
                 )?))
             }),
-            Self::OffsetSpine(input) => calculate(input, |r: OffsetSpine| {
+            Self::OffsetSpine(input) => calculate(input, stdin, out, |r: OffsetSpine| {
                 Ok(continuous(paths::offset_spine(&r.points.0, &r.offsets)?))
             }),
-            Self::Snap(input) => {
-                calculate(input, |r: Snap| Ok(pairs(paths::on_grid(&r.points.0)?)))
-            }
-            Self::Stroke(input) => calculate(input, |r: Stroke| {
+            Self::Snap(input) => calculate(input, stdin, out, |r: Snap| {
+                Ok(pairs(paths::on_grid(&r.points.0)?))
+            }),
+            Self::Stroke(input) => calculate(input, stdin, out, |r: Stroke| {
                 let style = style(r.join, r.cap, r.tolerance, r.miter_limit);
                 Ok(pairs(paths::stroke(
                     &r.points.0,
@@ -974,7 +978,7 @@ impl Command {
                     style,
                 )?))
             }),
-            Self::RobustStroke(input) => calculate(input, |r: RobustStroke| {
+            Self::RobustStroke(input) => calculate(input, stdin, out, |r: RobustStroke| {
                 let style = style(r.join, r.cap, r.tolerance, r.miter_limit);
                 let sections: Vec<_> = r
                     .sections

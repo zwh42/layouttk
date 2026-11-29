@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
-use super::{CliResult, parse_layer, selection, write_file};
+use super::{CliResult, Output, parse_layer, selection, write_file};
 
 #[derive(Args)]
 pub(super) struct Drawing {
@@ -85,6 +85,7 @@ fn render(
     index: Option<usize>,
     format: Format,
     options: ReadOptions<'_>,
+    out: &mut Output<'_>,
 ) -> CliResult<()> {
     if drawing.limit == 0 || !drawing.tolerance_dbu.is_finite() || drawing.tolerance_dbu <= 0.0 {
         return Err("use a positive tolerance and expansion limit".into());
@@ -232,16 +233,17 @@ fn render(
         }
         out.flush()?;
         Ok(())
-    })
+    })?;
+    out.file(&drawing.output)
 }
 
 impl Command {
-    pub(super) fn run(self, options: ReadOptions<'_>) -> CliResult<()> {
+    pub(super) fn run(self, options: ReadOptions<'_>, out: &mut Output<'_>) -> CliResult<()> {
         match self {
-            Self::Svg(drawing) => render(drawing, None, Format::Svg, options),
-            Self::Html(drawing) => render(drawing, None, Format::Html, options),
+            Self::Svg(drawing) => render(drawing, None, Format::Svg, options, out),
+            Self::Html(drawing) => render(drawing, None, Format::Html, options, out),
             Self::Fragment { drawing, element } => {
-                render(drawing, element, Format::Fragment, options)
+                render(drawing, element, Format::Fragment, options, out)
             }
         }
     }

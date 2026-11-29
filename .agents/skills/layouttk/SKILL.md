@@ -10,6 +10,10 @@ description: Process GDSII and OASIS locally. Use for checking top cells and lay
 3. Use `extract` to retain hierarchy, `clip` to write flat window geometry, and `check --json` to preflight a format conversion. Write to the requested output path and preserve the input. Use `geometry --help`, `edit --help`, or `raster --help` for specialized tasks.
 4. Read the output back. Confirm the requested file, cells and layers with `inventory`. Use `query bounds` or `query area` where placement matters. For `verify`, read JSON status and both `geometry_equal` and `stored_equal`. Report `different` as a measured difference and `error` as an incomplete comparison.
 
+## Run from a script
+
+Use `--format json` for one versioned report, including a written file path for quiet commands. Parse stdout and check the exit code. `layouttk batch job.jsonl` runs requests in order and emits one JSON record per request. Each line has `args`, optionally `id` and JSON `input` when the command reads `-`. Use `layouttk batch --help` for failure handling and limits.
+
 ## Load an example when needed
 
 - Follow the [简体中文](references/workflows.zh-CN.md) or [English](references/workflows.en.md) examples for layer delivery, clipping a photonics window, and locating a delivery mismatch. Run them with [sample.json](assets/sample.json) and [shift.json](assets/shift.json).

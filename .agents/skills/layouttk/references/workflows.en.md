@@ -1,6 +1,6 @@
 # Work with layouts on an internal network
 
-These examples work with layouttk 0.3.1. The layout is synthetic, with dimensions and layer numbers chosen for practice. Copy the commands yourself or give the quoted task to an internal agent that can run local commands.
+These examples work with layouttk 0.3.1 and later. The layout is synthetic, with dimensions and layer numbers chosen for practice. Copy the commands yourself or give the quoted task to an internal agent that can run local commands.
 
 ## Prepare the sample
 

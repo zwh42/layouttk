@@ -12,9 +12,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use super::{
-    CliResult,
+    CliResult, Output,
     geometry::{Coord, yes},
-    parse_layer, print_report, read_json, write_file,
+    parse_layer, read_json, write_file,
 };
 
 #[derive(Subcommand)]
@@ -54,7 +54,12 @@ struct ModelFile<L> {
 }
 
 impl Model {
-    pub(super) fn run(self, options: ReadOptions<'_>) -> CliResult<()> {
+    pub(super) fn run(
+        self,
+        options: ReadOptions<'_>,
+        stdin: &mut dyn io::BufRead,
+        out: &mut Output<'_>,
+    ) -> CliResult<()> {
         match self {
             Self::Export { input, output } => {
                 let layout = options.read(input)?;
@@ -68,10 +73,9 @@ impl Model {
                         file.write_all(b"\n")?;
                         Ok(())
                     })?;
+                    out.file(&output)?;
                 } else {
-                    let mut stdout = io::stdout().lock();
-                    serde_json::to_writer_pretty(&mut stdout, &document)?;
-                    stdout.write_all(b"\n")?;
+                    out.data(document)?;
                 }
             }
             Self::Import {
@@ -79,10 +83,14 @@ impl Model {
                 output,
                 regrid_factor,
             } => {
-                let document: ModelFile<Layout> = read_json(&input)?;
+                let document: ModelFile<Layout> = read_json(&input, stdin)?;
                 require_version(document.version)?;
                 document.layout.validate()?;
-                layouttk::write(document.layout.with_regrid(regrid_factor)?.as_ref(), output)?;
+                layouttk::write(
+                    document.layout.with_regrid(regrid_factor)?.as_ref(),
+                    &output,
+                )?;
+                out.file(&output)?;
             }
         }
         Ok(())
@@ -549,8 +557,10 @@ pub(super) fn run(
     output: PathBuf,
     regrid_factor: u32,
     options: ReadOptions<'_>,
+    stdin: &mut dyn io::BufRead,
+    out: &mut Output<'_>,
 ) -> CliResult<()> {
-    let spec: Spec = read_json(&spec)?;
+    let spec: Spec = read_json(&spec, stdin)?;
     require_version(spec.version)?;
     let mut layout = read_layout(&input, options)?;
     let mut results = Vec::with_capacity(spec.operations.len());
@@ -562,6 +572,9 @@ pub(super) fn run(
         );
     }
     layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), &output)?;
-    print_report("ok", json!({"file": output, "operations": results}))?;
+    out.report(
+        "ok",
+        json!({"file": output.to_string_lossy(), "operations": results}),
+    )?;
     Ok(())
 }

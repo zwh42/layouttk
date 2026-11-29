@@ -30,7 +30,7 @@ from .gds_tools import (
     get_gds_units,
     set_gdsii_timestamp,
 )
-from .metadata import Layer, Property, PropertyValue, TableRef, ValueType
+from .metadata import Layer, LayerSet, Property, PropertyValue, TableRef, ValueType
 from .paths import Curve, FlexPath, L1Path, Path, PathBuilder, PolyPath, RobustPath
 from .polygons import Polygon, PolygonSet
 from .region import Region
@@ -47,6 +47,7 @@ __all__ = [
     "GdsWriter",
     "L1Path",
     "Layer",
+    "LayerSet",
     "Layout",
     "LayoutError",
     "Path",

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from enum import StrEnum
 from fractions import Fraction
-from typing import NamedTuple, Self
+from typing import NamedTuple, Self, overload
 
 
 class Layer(NamedTuple):
@@ -12,6 +13,71 @@ class Layer(NamedTuple):
 
     number: int
     datatype: int = 0
+
+    # A Layer operand requests a set union even though Layer is tuple-like.
+    @overload  # type: ignore[override]
+    def __add__(self, other: Layer | LayerSet) -> LayerSet: ...
+
+    @overload
+    def __add__(self, other: tuple) -> LayerSet | tuple: ...
+
+    def __add__(self, other: Layer | LayerSet | tuple) -> LayerSet | tuple:
+        if isinstance(other, (Layer, LayerSet)):
+            return self | other
+        if isinstance(other, tuple):
+            return tuple.__add__(self, other)
+        return NotImplemented
+
+    def __or__(self, other: Layer | LayerSet) -> LayerSet:
+        return LayerSet(self).__or__(other)
+
+    def __and__(self, other: Layer | LayerSet) -> LayerSet:
+        return LayerSet(self).__and__(other)
+
+    def __sub__(self, other: Layer | LayerSet) -> LayerSet:
+        return LayerSet(self).__sub__(other)
+
+    def __xor__(self, other: Layer | LayerSet) -> LayerSet:
+        return LayerSet(self).__xor__(other)
+
+
+class LayerSet(frozenset[Layer]):
+    """Immutable selection of distinct layer/type pairs for filters.
+
+    With a Layer or LayerSet, + and | select the union, & the intersection,
+    - the difference, and ^ the symmetric difference.
+    """
+
+    __slots__ = ()
+
+    def __new__(cls, layers: Layer | Iterable[tuple[int, int]] = ()) -> Self:
+        pairs = (layers,) if isinstance(layers, Layer) else layers
+        return super().__new__(cls, (Layer(n, t) for n, t in pairs))
+
+    def _combine(
+        self,
+        other: Layer | LayerSet,
+        operation: Callable[[frozenset[Layer], Iterable[Layer]], frozenset[Layer]],
+    ) -> Self:
+        if not isinstance(other, (Layer, LayerSet)):
+            return NotImplemented
+        tags = (other,) if isinstance(other, Layer) else other
+        return frozenset.__new__(type(self), operation(self, tags))
+
+    # Typed operators compose only layer selections.
+    def __or__(self, other: Layer | LayerSet) -> Self:  # type: ignore[override]
+        return self._combine(other, frozenset.union)
+
+    __add__ = __or__
+
+    def __and__(self, other: Layer | LayerSet) -> Self:  # type: ignore[override]
+        return self._combine(other, frozenset.intersection)
+
+    def __sub__(self, other: Layer | LayerSet) -> Self:  # type: ignore[override]
+        return self._combine(other, frozenset.difference)
+
+    def __xor__(self, other: Layer | LayerSet) -> Self:  # type: ignore[override]
+        return self._combine(other, frozenset.symmetric_difference)
 
 
 class TableRef(NamedTuple):

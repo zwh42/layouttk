@@ -12,8 +12,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use super::{
-    CliResult, geometry::Coord, parse_layer, parse_window, print_report, read_json, selection,
-    write_file,
+    CliResult, Output, geometry::Coord, parse_layer, parse_window, read_json, selection, write_file,
 };
 
 const MAX_SIDE: usize = 65_536;
@@ -312,7 +311,12 @@ fn write_png(mask: &[Vec<bool>], out: &mut impl Write) -> CliResult<()> {
 }
 
 impl Command {
-    pub(super) fn run(self, options: ReadOptions<'_>) -> CliResult<()> {
+    pub(super) fn run(
+        self,
+        options: ReadOptions<'_>,
+        stdin: &mut dyn std::io::BufRead,
+        out: &mut Output<'_>,
+    ) -> CliResult<()> {
         match self {
             Self::AddMask {
                 spec,
@@ -321,7 +325,7 @@ impl Command {
                 cell,
                 layer,
             } => {
-                let mask: Mask = read_json(&spec)?;
+                let mask: Mask = read_json(&spec, stdin)?;
                 let layout = if let Some(input) = input {
                     let layout = options.read(input)?;
                     if mask
@@ -340,7 +344,8 @@ impl Command {
                     layout
                 };
                 let layout = add_mask(layout, &cell, layer, mask)?;
-                layouttk::write(&layout, output)?;
+                layouttk::write(&layout, &output)?;
+                out.file(&output)?;
             }
             Self::ToMask(spec) => {
                 let (pixels, dbu_nm) = sample_mask(&spec, options)?;
@@ -351,7 +356,7 @@ impl Command {
                     window: Window,
                     pixel_size: u64,
                 }
-                print_report(
+                out.report(
                     "ok",
                     MaskReport {
                         pixels,
@@ -364,6 +369,7 @@ impl Command {
             Self::Png { sample, output } => {
                 let (pixels, _) = sample_mask(&sample, options)?;
                 write_file(&output, |file| write_png(&pixels, file))?;
+                out.file(&output)?;
             }
         }
         Ok(())

@@ -1,6 +1,6 @@
 # GDSII and OASIS command-line tools
 
-Download and unpack the command-line archive for Linux x86_64, macOS arm64, or Windows x64. It runs without installing Python or Rust. On an internal network, use the archive your team has imported. The examples use layouttk 0.3.1. [Release downloads](https://github.com/zwh42/layouttk/releases/latest)
+Download and unpack the command-line archive for Linux x86_64, macOS arm64, or Windows x64. It runs without installing Python or Rust. On an internal network, use the archive your team has imported. The examples use layouttk 0.4.0. [Release downloads](https://github.com/zwh42/layouttk/releases/latest)
 
 ## Extract one layer from an existing layout
 
@@ -18,7 +18,7 @@ Run `layouttk --help` for other commands or `layouttk extract --help` for option
 
 ## Practice with a sample layout
 
-Try three complete tasks with layouttk 0.3.1. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+Try three complete tasks with the standalone CLI. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
 
 ## Other ways to install
 
@@ -92,7 +92,7 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.3.1/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.3.1/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.3.1/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.4.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.4.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.4.0/layouttk/guides/raster_images/).
 
 ## Inventory and verify a handoff
 
@@ -151,8 +151,35 @@ Open `result.gds` in KLayout or `result.html` in a browser. If the subtraction l
 
 ### Automation reference
 
-`geometry`, `query`, `raster to-mask` and other report commands use a `schema_version`, `status` and `report` envelope. `model export` emits the versioned model document itself. File commands that finish with empty stdout signal success with exit code 0. Read stderr for diagnostics and check the exit code. New commands return `status: error` for processing failures. Argument parser errors can be plain text.
+Use `--format json` before or after a subcommand to get one JSON document on stdout. For example, `layouttk --format json extract chip.oas metal.gds --top TOP --layer 7/0` reports the written path in `report.file`. Successful reads put their data in `report`. For `check`, the same field holds `can_write` and `diagnostics`. For `model export` without `--output`, it holds the model document. Diagnostics also go to stderr.
+
+| `status` | Exit code | Meaning |
+| --- | --- | --- |
+| `ok` | 0 | The command completed. |
+| `equal` | 0 | Both stored records and placed geometry matched in `verify`. |
+| `different` | 1 | `verify` completed and found a difference. |
+| `error` | 1 or 2 | Processing failed (1) or the command arguments were invalid (2). Read `report.code` and `report.message`. |
+
+The envelope uses `schema_version: 1`. Direct `--help` and `--version` still print text. Omitting `--format json` uses each command’s existing output. For example, `check --json` returns the preflight object directly, plain `model export` returns a document that can be piped into `model import -`, and `extract` is quiet on success. The command index reports the applicable conventions in `report.cli.stdin` and `report.cli.stdout`.
 
 Most point lists are `[x,y]` pairs. `model` and `query elements` use the structured record representation, with coordinates as objects and explicit property value types. `query polygons --placed` packs unioned material as independent filled polygons. `edit` can insert the packed result using `add_packed_polygons`; each ring starts at an entry in `indptr`, the first entry is zero and the last is the vertex count. Model JSON and polygon arrays are file exchange formats. NumPy, PyTorch, DLPack object sharing, and user-supplied function callbacks are in-process Python or Rust APIs. Sampled coordinates and profiles can be passed to CLI geometry methods.
 
 The built-in preview expands placements up to `--limit`. SVG is a drawing of placed geometry and labels. The raster commands sample pixel centers in the chosen cell coordinates and require the window dimensions to be multiples of `--pixel-size`. Large requests are subject to expansion and image budgets. Use `clip` to extract an area first if you only need a small part of a large file.
+
+### Run a sequence of commands
+
+Save these three JSON lines as `job.jsonl`. Each `args` array starts with the subcommand. Pass filenames with spaces as a single string and omit the executable name.
+
+```json
+{"id":"create","args":["create","-","chip.oas"],"input":{"version":1,"name":"MASK","dbu_nm":1,"cells":[{"name":"TOP","elements":[{"kind":"rectangle","layer":[7,0],"corner1":[0,0],"corner2":[100,40]}]}]}}
+{"id":"extract","args":["extract","chip.oas","metal.gds","--top","TOP","--layer","7/0"]}
+{"id":"verify","args":["verify","chip.oas","metal.gds"]}
+```
+
+```sh
+layouttk batch job.jsonl > results.jsonl
+```
+
+Read `results.jsonl` one record at a time. In this example the statuses are `ok`, `ok`, and `equal`. Each result carries its one-based source `line` and optional request `id`. A command gets its own optional JSON `input` as stdin when its input argument is `-`. Omit the batch filename or use `batch -` to receive requests from stdin. Paths are relative to the current working directory. The batch’s `--oas-budget-bytes` is inherited unless a request supplies its own.
+
+The process exits 1 if any request fails or reports `different`. By default it stops on the first such result. With `--keep-going` it continues, and earlier successful writes remain available in either case. Blank lines are skipped. Each line is limited to 1 MiB, including its newline. Pass a file path for larger inputs. Nested batches are invalid. If the request stream itself cannot be opened or read, the diagnostic goes to stderr and the batch exits 1.

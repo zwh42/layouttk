@@ -5,6 +5,7 @@ import pytest
 
 from layouttk import (
     Layer,
+    LayerSet,
     Layout,
     Property,
     Region,
@@ -15,6 +16,82 @@ from layouttk import (
     rectangle,
     scale_points,
 )
+
+
+def test_layer_set_operators():
+    metal, pin, via = Layer(7, 0), Layer(7, 1), Layer(8)
+    pair = metal + pin
+    assert isinstance(pair, LayerSet)
+    assert pair == {metal, pin}
+    assert tuple(metal) == (7, 0)
+    assert metal + (8, 0) == (7, 0, 8, 0)
+    assert metal | metal == LayerSet(metal)
+    assert metal - pin == LayerSet(metal)
+    assert metal & pin == LayerSet()
+    assert metal ^ pin == pair
+    assert pair + via == via + pair == {metal, pin, via}
+    assert pair | via == via | pair == {metal, pin, via}
+    assert pair & metal == metal & pair == {metal}
+    assert pair - metal == {pin}
+    assert metal - pair == LayerSet()
+    assert pair ^ metal == metal ^ pair == {pin}
+    assert (pair + via) ^ LayerSet([(7, 0), (7, 0), (8, 0)]) == {pin}
+    with pytest.raises(TypeError):
+        _ = pair + Region()
+
+
+@pytest.mark.parametrize("extension", ["gds", "oas"])
+def test_layer_set_file_filters(tmp_path, extension):
+    metal, cut, label = Layer(7), Layer(7, 1), Layer(9)
+    layout = Layout()
+    top = layout.add_cell("TOP")
+    leaf = layout.add_cell("LEAF")
+    leaf.add_region(Region.box((0, 0), (10, 10)), layer=metal)
+    leaf.add_region(Region.box((5, 0), (15, 10)), layer=cut)
+    layout.add_text(leaf.name, label, (1, 1), "PIN")
+    top.add_reference(leaf, (20, 10))
+    path = tmp_path / f"layers.{extension}"
+    layout.write(path)
+
+    selected = LayerSet(top.layers()) - cut
+    read = Layout.read(path, top=top.name, layers=selected)
+    assert read.cell_names == layout.cell_names
+    assert read.cell(top.name).layers() == (metal, label)
+    assert read.cell(top.name).region(metal).bounds == ((20, 10), (30, 20))
+    assert Layout.from_bytes(path.read_bytes(), layers=selected).layers == [
+        metal,
+        label,
+    ]
+    assert Layout.from_bytes(path.read_bytes(), layers=LayerSet()).layers == []
+    assert Layout.from_bytes(path.read_bytes()).cell(top.name).layers() == (
+        metal,
+        cut,
+        label,
+    )
+    clipped = Layout.clip_file(path, top.name, [((25, 0), (40, 30))], layers=selected)
+    assert clipped.cell("WIN_1").layers() == (metal,)
+    assert clipped.cell("WIN_1").region(metal).area == 50
+
+    output = tmp_path / f"selected.{extension}"
+    read.write(output)
+    check = kdb.Layout()
+    check.read(str(output))
+    assert {(info.layer, info.datatype) for info in check.layer_infos()} == selected
+    check_top = check.cell("TOP")
+    assert len(list(check_top.each_inst())) == 1
+    assert kdb.Region(check_top.begin_shapes_rec(check.layer(*metal))).bbox() == (
+        kdb.Box(20, 10, 30, 20)
+    )
+
+
+def test_region_add_operator_is_geometric_union():
+    left = Region.box((0, 0), (10, 10))
+    right = Region.box((5, 0), (15, 10))
+    assert left + right == left | right == Region.box((0, 0), (15, 10))
+    assert (left + right).area == 150
+    assert (left - right).area == 50
+    assert (left & right).area == 50
+    assert (left ^ right).area == 100
 
 
 def test_cell_handles_region_and_metadata():

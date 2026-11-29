@@ -1165,3 +1165,227 @@ fn offline_agent_examples_run_in_both_languages() {
     let report: Value = serde_json::from_slice(&missing.stdout).unwrap();
     assert_eq!(report["status"], "error");
 }
+
+#[test]
+fn explicit_json_mode_preserves_existing_command_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    split_layout(root);
+
+    let bare = parsed(success(root, &["inspect", "chip.oas"]));
+    let inspect = parsed(success(root, &["--format=json", "inspect", "chip.oas"]));
+    assert_eq!(
+        inspect,
+        json!({"schema_version": 1, "status": "ok", "report": bare})
+    );
+
+    let bare = parsed(success(
+        root,
+        &["check", "chip.oas", "--to", "gds", "--json"],
+    ));
+    let check = parsed(success(
+        root,
+        &["check", "chip.oas", "--to", "gds", "--format", "json"],
+    ));
+    assert_eq!(check["status"], "ok");
+    assert_eq!(check["report"], bare);
+
+    let default = parsed(success(root, &["model", "export", "chip.oas"]));
+    let wrapped = parsed(success(
+        root,
+        &["--format", "json", "model", "export", "chip.oas"],
+    ));
+    assert_eq!(wrapped["report"], default);
+    assert!(
+        success(root, &["extract", "chip.oas", "legacy.oas"])
+            .stdout
+            .is_empty()
+    );
+    let extract = parsed(success(
+        root,
+        &[
+            "extract",
+            "chip.oas",
+            "chosen.oas",
+            "--format",
+            "json",
+            "--layer",
+            "7/0",
+        ],
+    ));
+    assert_eq!(extract["report"]["file"], "chosen.oas");
+    let view = parsed(success(
+        root,
+        &[
+            "view",
+            "svg",
+            "chosen.oas",
+            "chosen.svg",
+            "--cell",
+            "TOP",
+            "--format",
+            "json",
+        ],
+    ));
+    assert_eq!(view["report"]["file"], "chosen.svg");
+    assert!(root.join("chosen.svg").is_file());
+
+    let about = parsed(success(root, &["describe", "--json", "model", "import"]));
+    assert_eq!(about["report"]["cli"]["path"], json!(["model", "import"]));
+    assert_eq!(
+        about["report"]["cli"]["stdin"],
+        json!({"argument":"input", "value":"-", "format":"json"})
+    );
+    assert_eq!(about["report"]["cli"]["stdout"]["default"], "none");
+    assert!(
+        about["report"]["cli"]["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|arg| arg["long"] == "format"
+                && arg["global"] == true
+                && arg["choices"] == json!(["json"]))
+    );
+
+    for (args, code, expected_status) in [
+        (
+            &["--format", "json", "inspect", "missing.oas"][..],
+            "operation_failed",
+            1,
+        ),
+        (
+            &["inventory", "chip.oas", "--layer", "bad", "--format=json"][..],
+            "invalid_arguments",
+            2,
+        ),
+        (
+            &["--format=json", "check", "missing.oas", "--to", "gds"][..],
+            "conversion_preflight_failed",
+            1,
+        ),
+    ] {
+        let output = run(root, args);
+        assert_eq!(output.status.code(), Some(expected_status));
+        assert!(!output.stderr.is_empty());
+        let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(data["status"], "error");
+        assert_eq!(data["report"]["code"], code);
+        if code == "conversion_preflight_failed" {
+            assert_eq!(data["report"]["can_write"], false);
+            assert_eq!(data["report"]["diagnostics"][0]["field"], "input");
+        }
+    }
+
+    let literal = run(root, &["inspect", "--", "--format=json"]);
+    assert_eq!(literal.status.code(), Some(1));
+    assert!(literal.stdout.is_empty());
+    let help = success(root, &["--format", "json", "inventory", "--help"]);
+    assert!(String::from_utf8_lossy(&help.stdout).contains("Usage:"));
+}
+
+#[test]
+fn jsonl_batch_uses_one_report_per_request_with_independent_stdin() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let valid: Value = serde_json::from_str(include_str!(
+        "../.agents/skills/layouttk/assets/sample.json"
+    ))
+    .unwrap();
+    let request = [
+        json!({"id":"create", "args":["create","-","with space.oas"],"input":valid}),
+        json!({"args":["geometry","rectangle","-"],"input":{"corner1":[0,0],"corner2":[5,8]}}),
+        json!({"id":"extract","args":["extract","with space.oas","metal.gds","--top","TOP","--layer","67/20"]}),
+        json!({"id":"bad-edit","args":["create","-","with space.oas"],"input":{"version":0}}),
+        json!({"id":"compare","args":["verify","with space.oas","metal.gds"]}),
+        json!({"id":"nested","args":["batch"]}),
+        json!({"id":"syntax","args":["query","area"]}),
+    ].iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
+    let request = format!(
+        "{request}\n\n{{malformed\n{}\n{}",
+        " ".repeat(1024 * 1024),
+        json!({"id":"readback","args":["inventory","with space.oas","--oas-budget-bytes","536870912"]})
+    );
+    std::fs::write(root.join("requests.jsonl"), request).unwrap();
+
+    let rows = |output: &Output| {
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let fail_fast = run(root, &["batch", "requests.jsonl"]);
+    assert_eq!(fail_fast.status.code(), Some(1));
+    let first = rows(&fail_fast);
+    assert_eq!(first.len(), 4);
+    assert_eq!(first[3]["report"]["code"], "operation_failed");
+
+    let full = run(
+        root,
+        &[
+            "--format",
+            "json",
+            "batch",
+            "requests.jsonl",
+            "--keep-going",
+        ],
+    );
+    assert_eq!(full.status.code(), Some(1));
+    let full = rows(&full);
+    assert_eq!(full.len(), 10);
+    assert_eq!(full[0]["id"], "create");
+    assert_eq!(full[0]["report"]["file"], "with space.oas");
+    assert_eq!(full[1]["report"]["result"].as_array().unwrap().len(), 4);
+    assert_eq!(full[2]["status"], "ok");
+    assert_eq!(full[4]["status"], "different");
+    assert_eq!(full[5]["report"]["code"], "invalid_arguments");
+    assert_eq!(full[6]["report"]["code"], "invalid_arguments");
+    assert_eq!(full[7]["line"], 9);
+    assert_eq!(full[7]["report"]["code"], "invalid_request");
+    assert_eq!(full[8]["report"]["message"], "request line exceeds 1 MiB");
+    assert_eq!(full[9]["line"], 11);
+    assert_eq!(full[9]["report"]["top_cells"], json!(["TOP"]));
+    assert_eq!(
+        full[9]["report"]["shape_layers"].as_array().unwrap().len(),
+        2
+    );
+
+    std::fs::write(
+        root.join("budget.jsonl"),
+        concat!(
+            r#"{"args":["inspect","with space.oas"]}"#, "\n",
+            r#"{"args":["inspect","with space.oas","--oas-budget-bytes","536870912"]}"#, "\n",
+            r#"{"args":["create","-","duplicate.oas"],"input":{"version":1,"version":1,"name":"MASK","dbu_nm":1,"cells":[{"name":"TOP"}]}}"#,
+        ),
+    ).unwrap();
+    let budget = run(
+        root,
+        &[
+            "batch",
+            "budget.jsonl",
+            "--oas-budget-bytes",
+            "1",
+            "--keep-going",
+        ],
+    );
+    assert_eq!(budget.status.code(), Some(1));
+    let budget = rows(&budget);
+    assert_eq!(budget[0]["report"]["code"], "operation_failed");
+    assert_eq!(budget[1]["status"], "ok");
+    assert!(
+        budget[2]["report"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("duplicate field")
+    );
+    assert!(!root.join("duplicate.oas").exists());
+
+    let stdin = json_stdin(root, &["batch"], &json!({"args":["inventory","metal.gds"]}));
+    assert!(stdin.status.success());
+    assert_eq!(
+        rows(&stdin)[0]["report"]["shape_layers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}

@@ -46,12 +46,23 @@ KLayout 的 `layout.layer` 返回内部图层索引，`dbu` 用 µm 表示。lay
 | `hierarchy.placed_elements`、`hierarchy.labels`、`hierarchy.paths`、`hierarchy.polygons` | 遍历放置后的数据，可限制遍历深度或展开数量。`hierarchy.tags` 无需逐实例展开即可列出图层。 |
 | `hierarchy.copy_cell`、`rename_cell`、`remove_cell`、`replace_references`、`flatten` | 编辑引用图。重命名后须按新名称重新取得句柄。展开前确认实例属性的处理方式。 |
 
+`Layer` 和 `LayerSet` 可直接参与图层集合运算。`+` 和 `|` 求并集，`&` 求交集，`-` 求差集，`^` 求对称差集。两边都可以是单个图层或图层集合，结果是按层号和用途号去重的不可变 `LayerSet`。结果可直接传给 `Layout.read`、`Layout.from_bytes`、`Layout.clip_file` 和 `analysis` 中支持的 `layers=` 参数。空集合 `LayerSet()` 选中零个图层，`layers=None` 选中所有图层。
+
+```python
+from layouttk import Layer, LayerSet, Layout
+
+metal, via, dummy = Layer(67, 20), Layer(68, 20), Layer(67, 44)
+selected = (metal + via + dummy) - dummy
+chip = Layout.read("chip.oas", top="TOP", layers=selected)
+other_layers = LayerSet(chip.cell("TOP").layers()) - metal
+```
+
 ## 几何、路径和文字
 
 | 目标 | 调用与结果 |
 | --- | --- |
 | 写入整格几何 | `cell.add_polygon(points, layer=...)`、`layout.add_path(name, layer, points, width)`、`layout.add_circle(name, layer, center, radius)` 直接编辑单元定义。原生圆是 OASIS 特性。 |
-| 放置后的填充面积 | `Region.box(p0, p1)`、`cell.region(layer)` 以及并、交、差、异或、`sized` 和 `contains`。`area` 给出扣除孔洞后的平方 DBU。`polygons(max_points=...)` 可拆成独立填充的多边形。 |
+| 填充几何 | 用 `Region.box(p0, p1)` 构造几何或用 `cell.region(layer)` 取得放置后的几何。`+` 或 `\|` 求并集，`&` 求交集，`-` 求差集，`^` 求对称差集。`Region` 可保留孔洞、计算净填充面积、偏置和判断点包含。`polygons(max_points=...)` 可拆成独立填充的多边形，用 `cell.add_region(result, layer=...)` 写入目标层。 |
 | 多边形草图 | `Polygon`、`PolygonSet` 可平移、旋转、镜像、缩放和偏置。插入时量化。详见[多边形草图](polygon-drafts.md)。 |
 | 直接操作轮廓 | `rectangle`、`ellipse`、`elliptic_sector`、`regular_polygon`、`fillet`、`fracture`、`boolean`、`slice` 和 `inside`。近似曲线时可指定采样容差，或在支持的扇形操作中指定顶点数。 |
 | 路径与中心线 | `Curve`、`FlexPath`、`RobustPath`、`Path`、`PolyPath`、`L1Path`、`PathBuilder` 构造路径、偏移轨道或可变宽度。插入时可选择多边形边界或目标格式可表达的原生 PATH。 |

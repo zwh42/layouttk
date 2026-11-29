@@ -6,7 +6,7 @@ use crate::{Array, Element, Error, Layer, Layout, Point, Transform};
 use crate::{PathEnds, Repetition};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict};
+use pyo3::types::{PyBytes, PyDict, PyFrozenSet};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -33,6 +33,25 @@ fn coords(p: Point) -> XY {
 }
 fn layer((number, datatype): Tag) -> Layer {
     Layer { number, datatype }
+}
+
+fn selected_layers(layers: Option<&Bound<'_, PyAny>>) -> PyResult<Option<BTreeSet<Layer>>> {
+    let Some(layers) = layers else {
+        return Ok(None);
+    };
+    let selection = if let Ok(layers) = layers.cast::<PyFrozenSet>() {
+        layers
+            .iter()
+            .map(|tag| tag.extract().map(layer))
+            .collect::<PyResult<_>>()?
+    } else {
+        layers
+            .extract::<Vec<Tag>>()?
+            .into_iter()
+            .map(layer)
+            .collect()
+    };
+    Ok(Some(selection))
 }
 
 #[pyclass(name = "Layout", module = "layouttk._native")]
@@ -64,12 +83,12 @@ impl PyLayout {
     fn read(
         py: Python<'_>,
         path: PathBuf,
-        layers: Option<Vec<Tag>>,
+        layers: Option<&Bound<'_, PyAny>>,
         top: Option<String>,
         oas_budget_bytes: usize,
         allow_external_references: bool,
     ) -> PyResult<Self> {
-        let selection: Option<BTreeSet<_>> = layers.map(|v| v.into_iter().map(layer).collect());
+        let selection = selected_layers(layers)?;
         let inner = py.detach(move || -> crate::Result<Layout> {
             let mut layout = crate::ReadOptions {
                 layers: selection.as_ref(),
@@ -93,7 +112,7 @@ impl PyLayout {
         path: PathBuf,
         top: &str,
         windows: Vec<(XY, XY)>,
-        layers: Option<Vec<Tag>>,
+        layers: Option<&Bound<'_, PyAny>>,
         oas_budget_bytes: usize,
         placement_limit: usize,
         output_vertex_limit: usize,
@@ -104,8 +123,7 @@ impl PyLayout {
             .into_iter()
             .map(|(lower, upper)| Window::new(point(lower), point(upper)))
             .collect::<crate::Result<Vec<_>>>()?;
-        let selection: Option<BTreeSet<_>> =
-            layers.map(|tags| tags.into_iter().map(layer).collect());
+        let selection = selected_layers(layers)?;
         let options = ClipOptions {
             read: crate::ReadOptions {
                 layers: selection.as_ref(),
@@ -125,11 +143,11 @@ impl PyLayout {
     fn from_bytes(
         py: Python<'_>,
         data: &[u8],
-        layers: Option<Vec<Tag>>,
+        layers: Option<&Bound<'_, PyAny>>,
         oas_budget_bytes: usize,
         allow_external_references: bool,
     ) -> PyResult<Self> {
-        let selection = layers.map(|v| v.into_iter().map(layer).collect());
+        let selection = selected_layers(layers)?;
         let inner = py.detach(|| {
             crate::ReadOptions {
                 layers: selection.as_ref(),
