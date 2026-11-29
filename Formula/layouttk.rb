@@ -2,7 +2,7 @@ class Layouttk < Formula
   desc "GDSII and OASIS toolkit for offline layout processing"
   homepage "https://zwh42.github.io/layouttk/"
   version "0.3.1"
-  license "BSL-1.0"
+  license "BSL-1.0" # License of the v0.3.1 archives pinned below.
 
   on_macos do
     depends_on arch: :arm64

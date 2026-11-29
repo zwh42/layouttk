@@ -11,6 +11,7 @@ Use `python -m pip install layouttk` for the Python library and `cargo install l
 - [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/): Chinese installation, CLI, Python, interoperability and raster guides.
 - [Getting started](https://layouttk.readthedocs.io/page/getting-started.html): Create and verify your first GDSII and OASIS layout.
 - [CLI guide](https://layouttk.readthedocs.io/page/command-line.html): Inventory, extract, verify, and clip files or generate them from JSON.
+- [Public layouts and agent workflows](https://layouttk.readthedocs.io/en/latest/public-layouts.html): Licensed fixture inputs, ASAP7 OASIS generation, Pi PNG export, OpenCode pattern boxes, and expected JSON results. See also the [Simplified Chinese guide](https://layouttk.readthedocs.io/en/latest/zh-CN/public-layouts.html).
 - [Python API](https://layouttk.readthedocs.io/page/python-api.html): API signatures, units, shapes and ownership.
 - [Python workflows](https://layouttk.readthedocs.io/page/python-workflows.html): Hierarchy, selective extraction, KLayout XOR, NumPy and PyTorch.
 - [gdspy, gdstk and KLayout interoperability](https://layouttk.readthedocs.io/page/interoperability.html): Unit mapping and a verified file exchange example.

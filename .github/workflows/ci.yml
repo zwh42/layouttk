@@ -78,7 +78,7 @@ jobs:
           cargo +"$RUST_TOOLCHAIN" package --locked --no-verify
           archive=(target/package/*.crate)
           prefix=$(basename "${archive[0]}" .crate)
-          tar tzf "${archive[0]}" "$prefix/LICENSE" "$prefix/NOTICE" "$prefix/THIRD-PARTY-LICENSES.txt" "$prefix/licenses/RUST-STDLIB-$RUST_TOOLCHAIN.html"
+          tar tzf "${archive[0]}" "$prefix/LICENSE" "$prefix/NOTICE" "$prefix/THIRD-PARTY-LICENSES.txt" "$prefix/licenses/BSL-1.0-gdspy.txt" "$prefix/licenses/RUST-STDLIB-$RUST_TOOLCHAIN.html"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rust-crate

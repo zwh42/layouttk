@@ -21,6 +21,7 @@ def check_notices(path, files, prefix):
     if not rust_notices:
         sys.exit("Rust standard library notice is missing from licenses/")
     expected = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt"]
+    expected.append("licenses/BSL-1.0-gdspy.txt")
     expected.extend(p.as_posix() for p in rust_notices)
     for filename in expected:
         if f"{prefix}/{filename}" not in files:
@@ -64,7 +65,10 @@ def check_distributions(directory, cargo):
             sys.exit(f"Unexpected file in distribution directory: {path.name}")
         if name != cargo["name"] or version != Version(cargo["version"]):
             sys.exit(f"Distribution name/version disagrees with Cargo.toml: {path.name}")
-        description = message_from_bytes(metadata).get_payload(decode=True).decode("utf-8")
+        message = message_from_bytes(metadata)
+        if message["License-Expression"] != cargo["license"]:
+            sys.exit(f"Distribution license disagrees with Cargo.toml: {path.name}")
+        description = message.get_payload(decode=True).decode("utf-8")
         if description.replace("\r\n", "\n").strip() != readme:
             sys.exit(f"Packaged description differs from the public README: {path.name}")
     if sdists != 1 or sorted(platforms) != sorted(expected_tags):

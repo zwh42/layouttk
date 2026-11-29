@@ -5,13 +5,13 @@
   <a href="https://crates.io/crates/layouttk"><img alt="crates.io version" src="https://img.shields.io/crates/v/layouttk?logo=rust"></a>
   <a href="https://github.com/zwh42/layouttk/actions/workflows/ci.yml"><img alt="GitHub Actions CI matrix" src="https://img.shields.io/badge/GitHub_Actions-CI_matrix-24292f?logo=githubactions&amp;logoColor=white"></a>
   <a href="https://docs.rs/layouttk/latest/layouttk/guides/"><img alt="Documentation on docs.rs" src="https://docs.rs/layouttk/badge.svg"></a>
-  <a href="LICENSE"><img alt="Boost Software License 1.0" src="https://img.shields.io/crates/l/layouttk"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://zwh42.github.io/layouttk/">项目主页</a> · <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/">中文文档</a> · <a href="https://layouttk.readthedocs.io/">English docs</a></p>
 
 layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接从文件提取多个图层、核对交付版本，或从大文件裁出指定窗口。CLI 与 Python 共用 Rust 内核，适用于无显示环境。
 
-[看《蒙娜丽莎》如何从 NumPy 数组变成 OASIS 版图](#从-numpy-数组生成-oasis--mona-lisa)
+[用公开标准单元生成 OASIS 和运行 Agent 实例](#公开版图与-agent-实例) · [看《蒙娜丽莎》如何从 NumPy 数组变成 OASIS 版图](#从-numpy-数组生成-oasis--mona-lisa)
 
 | 任务 | 入口 |
 | --- | --- |
@@ -76,11 +76,37 @@ restored = Layout.read("chip.oas")
 assert restored.cell("TOP").region(metal).area == 4000
 ```
 
+## 公开版图与 Agent 实例
+
+在仓库根目录运行下列命令。预先安装 layouttk 的 Python 包和 CLI。
+
+**生成 OASIS。** 从 ASU/Arm 的 ASAP7 7 nm 预测工艺单元库读取反相器的 `10/0` 层，创建包含四个实例的阵列。输出顶层为 `INV_ROW`，物理网格为 0.25 nm/DBU。[ASAP7 单元库](https://github.com/The-OpenROAD-Project/asap7sc7p5t_28)
+
+```sh
+mkdir -p work
+gzip -dc tests/fixtures/public_layouts/asap7-stdcell.gds.gz > work/asap7.gds
+python examples/public_layouts/asap7_row.py work/asap7.gds work/asap7-row.oas
+layouttk inventory work/asap7-row.oas
+```
+
+**渲染 PNG 与生成包围盒。** 输入是 SiEPIC openEBL 的马赫–曾德尔干涉仪流片提交。PNG 第 0 行在顶部。用 Pi 把 `1/0` 层渲染成 1210 × 820 像素的 PNG，或让 OpenCode 把同一层的 108 个放置图形逐一圈成矩形，保存到新层 `900/0`。[原始 OASIS 提交](https://github.com/SiEPIC/openEBL-2024-10/blob/090cd97ceaf7805570ad756166686133b5eefe04/submissions/EBeam_LukasChrostowski_MZI.oas)
+
+<img src="docs/images/openebl-mzi-1-0.png" width="605" alt="layouttk 从 SiEPIC openEBL MZI 的 OASIS 文件渲染的 1/0 层">
+
+为 Agent 配置模型后，在仓库根目录运行对应命令。
+
+```sh
+pi --skill .agents/skills/layouttk/SKILL.md -p '/skill:layouttk 用 layouttk 将 tests/fixtures/public_layouts/openebl-mzi.oas 的 EBeam_LukasChrostowski_MZI 单元 1/0 层渲染成 work/mzi.png。窗口是 0,0,605000,410000 DBU，像素尺寸 500 DBU。按需创建 work 目录并确认图像尺寸。'
+opencode run '加载 layouttk skill。用 examples/public_layouts/pattern_boxes.py 为 tests/fixtures/public_layouts/openebl-mzi.oas 的 EBeam_LukasChrostowski_MZI 单元 1/0 层生成逐图形包围盒，写到 work/mzi-boxes.oas 的 900/0 层。按需创建 work 目录，读回矩形并核验源层。'
+```
+
+[双语实例与预期结果](docs/zh-CN/public-layouts.md) · [English](docs/en/public-layouts.md) · [测试样本及许可](tests/fixtures/public_layouts/) · [KLayout Python 与 Ruby 接口对照](docs/zh-CN/python-api.md#从-klayout-python-或-ruby-迁移)
+
 ## 从 NumPy 数组生成 OASIS · Mona Lisa
 
-| 《蒙娜丽莎》原图 | 从 OASIS 读回的二值图 |
+| 《蒙娜丽莎》原图 | KLayout 打开的 OASIS 版图 |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg" width="180" alt="达·芬奇的《蒙娜丽莎》"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-mask.png" width="180" alt="从 OASIS 版图读回的黑白蒙娜丽莎"> |
+| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg" width="220" alt="达·芬奇的《蒙娜丽莎》"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="360" alt="KLayout 打开 mona-lisa.oas，显示 TOP 单元的 67/20 层"> |
 
 在终端运行 `python -m pip install "layouttk[image]"`，把原图保存为 `mona-lisa.jpg`，然后在同一目录运行下面的 Python 代码。[下载原图](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg)
 
@@ -101,7 +127,7 @@ layout.write("mona-lisa.oas")
 
 已有二维 NumPy 数组时，可直接把它作为 `mask` 传给 `raster.add_mask`。数组里 0 表示背景，非零表示填充。示例将灰度值 ≥ 128 的像素填到 `TOP` 的 `67/20` 层，每像素边长 10 nm。用 KLayout 打开 `mona-lisa.oas` 即可查看。
 
-完整脚本会重新读取 OASIS，逐像素核对结果并保存右侧的 PNG。[完整脚本与说明](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [下载生成的 OASIS](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.oas) · [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+完整脚本会重新读取 OASIS，逐像素核对结果并保存二值 PNG。右侧是 KLayout 打开 `mona-lisa.oas` 的截图。[完整脚本与说明](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [下载生成的 OASIS](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.oas) · [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
 
 原图为达·芬奇作品的 C2RMF 摄影复制，属公有领域。[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
 
@@ -123,4 +149,4 @@ layout.write("mona-lisa.oas")
 
 ## 许可证与致谢 · License and acknowledgments
 
-项目使用 [Boost Software License 1.0](LICENSE)。感谢 Lucas H. Gabrielli 及 gdspy、gdstk 贡献者，也感谢 Matthias Köfferlein 和 KLayout 社区。The vector font derives from gdspy.Text, the Hobby spline implementation adapts gdspy’s equations, and the layer and region interfaces draw on KLayout. [Attribution](NOTICE) · [Third-party licenses](THIRD-PARTY-LICENSES.txt)
+项目使用 [MIT 许可证](LICENSE)。感谢 Lucas H. Gabrielli 及 gdspy、gdstk 贡献者，也感谢 Matthias Köfferlein 和 KLayout 社区。The vector font derives from gdspy.Text, the Hobby spline implementation adapts gdspy’s equations, and the layer and region interfaces draw on KLayout. [Attribution](NOTICE) · [Third-party licenses](THIRD-PARTY-LICENSES.txt)

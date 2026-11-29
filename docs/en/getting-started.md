@@ -87,6 +87,8 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 | Work with GDSII records directly | `GdsWriter`, `cell_bytes`, `element_bytes`, `get_gds_units`, `gdsii_hash` | Use record hashes for content checks and per-layer XOR for filled geometry. |
 | Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.3.1/layouttk/) |
 
+See [public layouts and agent workflows](https://layouttk.readthedocs.io/en/latest/public-layouts.html) for a four-inverter OASIS array and verified workflows on published layout files.
+
 ## Troubleshooting a first script
 
 - **An extraction looks empty.** Inspect `top_cells` and `layers` before selecting. `(7, 0)` and `(7, 1)` select different records. Ask the right parent for a recursive region. Text labels carry no filled area.

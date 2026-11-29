@@ -2,6 +2,21 @@
 
 Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.3.1/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.3.1/layouttk/guides/python_workflows/).
 
+## From KLayout Python or Ruby
+
+KLayout exposes the same database model through `klayout.db` in standalone Python and `RBA` in Ruby macros. Use the mapping below to translate file and geometry operations to layouttk Python or to a shell command. [KLayout scripting interfaces](https://www.klayout.de/doc-qt5/programming/index.html) · [KLayout database model](https://www.klayout.de/doc-qt5/programming/database_api.html)
+
+| Task | KLayout Python | KLayout Ruby | layouttk Python |
+| --- | --- | --- | --- |
+| Create a database | `kdb.Layout()` | `RBA::Layout.new` | `Layout()` |
+| Set a 1 nm DBU | `layout.dbu = 0.001` | `layout.dbu = 0.001` | `Layout(dbu_nm=1)` |
+| Read a layout | `layout.read(path)` | `layout.read(path)` | `Layout.read(path)` |
+| Create or get a cell | `layout.create_cell("TOP")`, `layout.cell("TOP")` | `layout.create_cell("TOP")`, `layout.cell("TOP")` | `layout.add_cell("TOP")`, `layout.cell("TOP")` |
+| Select layer and datatype | `layout.layer(7, 0)` | `layout.layer(7, 0)` | `Layer(7, 0)` |
+| Resolve filled geometry through hierarchy | `kdb.Region(cell.begin_shapes_rec(index))` | `RBA::Region.new(cell.begin_shapes_rec(index))` | `cell.region(Layer(7, 0))` |
+
+KLayout returns an internal index from `layout.layer` and expresses `dbu` in micrometres. layouttk passes the file's layer pair directly and expresses `dbu_nm` in nanometres. Both write a layout with `layout.write(path)`. As a first independent check, read the output with a second reader and compare the physical grid and placed geometry. [File-exchange example](https://docs.rs/layouttk/0.3.1/layouttk/guides/interoperability/) · [CLI and agent examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html)
+
 ## Files and coordinates
 
 | Call | Result and use |

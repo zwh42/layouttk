@@ -1,7 +1,7 @@
 layouttk
 Copyright (c) 2026 layouttk contributors
 
-layouttk is distributed under the Boost Software License 1.0 (SPDX: BSL-1.0).
+The original layouttk code and documentation are distributed under the MIT License.
 
 Acknowledgments
 Lucas H. Gabrielli and the contributors to gdspy and gdstk pioneered the
@@ -16,8 +16,13 @@ Their project names and credits identify their work and its influence.
 The vector glyphs in python/layouttk/_font.json derive from gdspy.Text, and
 src/paths/hobby.rs adapts the spline equations used in gdspy/hobby.py.
 Copyright (c) 2009 Lucas Heitzmann Gabrielli. Distributed under the Boost
-Software License 1.0, reproduced in LICENSE. Their files identify the sources.
+Software License 1.0, reproduced in licenses/BSL-1.0-gdspy.txt. Their files identify the sources.
 Licenses for Rust dependencies are in THIRD-PARTY-LICENSES.txt.
+
+Public layout test fixtures have their own upstream licenses and source records
+in tests/fixtures/public_layouts/. The openEBL MZI preview in docs/images/
+is derived from Lukas Chrostowski’s submission, Copyright (c) 2024 SiEPIC,
+under the MIT terms in tests/fixtures/public_layouts/licenses/SiEPIC-MIT.txt.
 
 We thank Matthias Koefferlein and the KLayout contributors for the public
 klayout.db database model, hierarchy queries, Region conventions and independent

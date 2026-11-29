@@ -29,6 +29,7 @@ coordinate units, API mappings and an exchange example.
    :maxdepth: 2
    :caption: User guide
 
+   public-layouts
    python-workflows
    interoperability
    silicon-photonics

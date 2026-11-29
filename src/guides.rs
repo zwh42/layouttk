@@ -7,6 +7,7 @@
 //!
 //! ## User guide
 //!
+//! - [Public layouts and agent workflows](public_layouts/) covers standard-cell generation, rasterization, and pattern boxes.
 //! - [Python workflows](python_workflows/) cover hierarchy, paths, geometry, and NumPy/PyTorch exchange.
 //! - [Polygon drafting](polygon_drafts/) explains snapping and grid choices.
 //! - [Binary images and layout windows](raster_images/) covers NumPy masks, OASIS, and PNG output.
@@ -37,6 +38,8 @@ pub mod getting_started {}
 pub mod interoperability {}
 #[doc = include_str!("../docs/en/polygon-drafts.md")]
 pub mod polygon_drafts {}
+#[doc = include_str!("../docs/en/public-layouts.md")]
+pub mod public_layouts {}
 #[doc = include_str!("../docs/en/python-api.md")]
 pub mod python_api {}
 #[doc = include_str!("../docs/en/python-workflows.md")]

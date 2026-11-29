@@ -9,8 +9,8 @@ description = "GDSII and OASIS layout toolkit for layer extraction, verification
 keywords = ["gdsii", "oasis", "eda", "semiconductor layout", "mask layout", "layer extraction", "layout verification", "window clipping", "silicon photonics"]
 readme = "README.en.md"
 requires-python = ">=3.11"
-license = "BSL-1.0"
-license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt", "licenses/RUST-STDLIB-*.html"]
+license = "MIT"
+license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt", "licenses/RUST-STDLIB-*.html", "licenses/BSL-1.0-gdspy.txt"]
 authors = [{ name = "layouttk contributors" }]
 classifiers = [
     "Programming Language :: Rust",
@@ -41,9 +41,14 @@ python-source = "python"
 include = [
     { path = "python/layouttk/_font.json", format = ["sdist", "wheel"] },
     { path = "tests/test_*.py", format = "sdist" },
+    { path = "tests/fixtures/public_layouts/**/*", format = "sdist" },
+    { path = "examples/public_layouts/*.py", format = "sdist" },
+    { path = "docs/images/openebl-mzi-1-0.png", format = "sdist" },
     { path = ".agents/skills/layouttk/assets/mona-lisa/*", format = "sdist" },
     { path = "docs/en/*.md", format = "sdist" },
     { path = "docs/zh-CN/command-line.md", format = "sdist" },
+    { path = "docs/zh-CN/public-layouts.md", format = "sdist" },
+    { path = "docs/zh-CN/python-api.md", format = "sdist" },
     { path = "docs/quick-start.zh-CN.md", format = "sdist" },
     { path = "scripts/benchmark_layouts.py", format = "sdist" },
     { path = "scripts/check_wheel.py", format = "sdist" },

@@ -4,7 +4,7 @@ Read, write, extract, and verify hierarchical GDSII and OASIS files with Python,
 
 [Project homepage](https://zwh42.github.io/layouttk/) · [English manual](https://layouttk.readthedocs.io/) · [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/) · [AI documentation index](https://zwh42.github.io/layouttk/llms.txt)
 
-[See the Mona Lisa go from a NumPy array to OASIS](#from-a-numpy-array-to-oasis--mona-lisa)
+[Generate OASIS and run agent examples on public layouts](#public-layouts-and-agent-examples) · [See the Mona Lisa go from a NumPy array to OASIS](#from-a-numpy-array-to-oasis--mona-lisa)
 
 ## Installation
 
@@ -99,11 +99,37 @@ Packed contours use CPU buffers with native-endian integer data. `copy=False` re
 
 Use `raster.add_mask()` to insert a two-dimensional NumPy image on a layer, `raster.to_mask()` to sample a placed window, and `raster.write_png()` to save that window. [Binary image tutorial](https://docs.rs/layouttk/0.3.1/layouttk/guides/raster_images/)
 
+## Public layouts and agent examples
+
+Run these commands from the repository root with both the layouttk Python package and CLI installed.
+
+**Generate OASIS.** Read layer `10/0` from an inverter in the ASU/Arm ASAP7 predictive 7 nm cell library and place four instances in an array. The resulting top cell is `INV_ROW`, with a 0.25 nm DBU. [ASAP7 cell library](https://github.com/The-OpenROAD-Project/asap7sc7p5t_28)
+
+```sh
+mkdir -p work
+gzip -dc tests/fixtures/public_layouts/asap7-stdcell.gds.gz > work/asap7.gds
+python examples/public_layouts/asap7_row.py work/asap7.gds work/asap7-row.oas
+layouttk inventory work/asap7-row.oas
+```
+
+**Render PNG and add bounding boxes.** The input is a Mach–Zehnder interferometer submitted to SiEPIC openEBL for fabrication. Ask Pi to render layer `1/0` as a 1210 × 820 PNG, or ask OpenCode to write a bounding rectangle for each of that layer's 108 placed shapes to the new layer `900/0`. [Original OASIS submission](https://github.com/SiEPIC/openEBL-2024-10/blob/090cd97ceaf7805570ad756166686133b5eefe04/submissions/EBeam_LukasChrostowski_MZI.oas)
+
+<img src="https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/openebl-mzi-1-0.png" width="605" alt="Layer 1/0 rendered by layouttk from the SiEPIC openEBL MZI OASIS layout">
+
+Configure a model for the agent, then run its command from the checkout root.
+
+```sh
+pi --skill .agents/skills/layouttk/SKILL.md -p '/skill:layouttk Use layouttk to render tests/fixtures/public_layouts/openebl-mzi.oas, cell EBeam_LukasChrostowski_MZI, layer 1/0, to work/mzi.png. Use window 0,0,605000,410000 DBU and 500 DBU per pixel. Create work if needed and confirm the PNG dimensions.'
+opencode run 'Load the layouttk skill. Use examples/public_layouts/pattern_boxes.py to add one bounding rectangle per placed shape on layer 1/0 of EBeam_LukasChrostowski_MZI in tests/fixtures/public_layouts/openebl-mzi.oas. Create work if needed. Write layer 900/0 in work/mzi-boxes.oas, read back the rectangles, and verify the source layer.'
+```
+
+[Examples and expected results](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Simplified Chinese](https://layouttk.readthedocs.io/en/latest/zh-CN/public-layouts.html) · [Fixture sources and licenses](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts) · [KLayout Python and Ruby mapping](https://layouttk.readthedocs.io/en/latest/python-api.html#from-klayout-python-or-ruby)
+
 ## From a NumPy array to OASIS · Mona Lisa
 
-| Source image | Binary mask read back from OASIS |
+| Source image | OASIS open in KLayout |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg" width="180" alt="Mona Lisa by Leonardo da Vinci"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-mask.png" width="180" alt="The black-and-white Mona Lisa read back from the OASIS layout"> |
+| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg" width="220" alt="Mona Lisa by Leonardo da Vinci"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="360" alt="KLayout with mona-lisa.oas open, displaying layer 67/20 in cell TOP"> |
 
 Run `python -m pip install "layouttk[image]"` in a terminal. Save the image as `mona-lisa.jpg` and run this Python code in the same folder. [Download the source image](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg)
 
@@ -124,7 +150,7 @@ layout.write("mona-lisa.oas")
 
 If you already have a 2D NumPy array, pass it to `raster.add_mask` as `mask`. Zero means background and any nonzero value means fill. The example fills grayscale values of 128 or higher on layer `67/20` of cell `TOP`. Each pixel is 10 nm square. Open `mona-lisa.oas` in KLayout to view the result.
 
-The full script reads the OASIS file back, verifies every pixel, and writes the PNG shown above. [Full script and instructions](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [Download the generated OASIS](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.oas) · [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+The full script reads the OASIS file back, verifies every pixel, and writes a binary PNG. The screenshot shows `mona-lisa.oas` open in KLayout. [Full script and instructions](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [Download the generated OASIS](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.oas) · [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
 
 The source image is a C2RMF reproduction of Leonardo da Vinci's public-domain painting. [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
 
@@ -174,4 +200,4 @@ The [upstream study and roadmap](https://docs.rs/layouttk/0.3.1/layouttk/guides/
 
 ## License and acknowledgments
 
-layouttk is released under the [Boost Software License 1.0](https://docs.rs/crate/layouttk/0.3.1/source/LICENSE). Its design draws on **Lucas H. Gabrielli’s gdspy and gdstk**, the contributors who built them, and the users who shared layout examples, bug reports and format expertise. The ASCII glyphs derive from gdspy.Text and the Hobby spline implementation adapts the equations in gdspy. We also thank Matthias Köfferlein and the KLayout contributors for their database API, region operations and independent file readers. Python layer identifiers, hierarchical queries and region operators draw on those conventions. See [gdspy](https://github.com/heitzmann/gdspy), [gdstk](https://github.com/heitzmann/gdstk), [KLayout database API](https://www.klayout.de/doc/programming/database_api.html), [KLayout Region](https://www.klayout.de/doc/code/class_Region.html), [project attribution](https://docs.rs/crate/layouttk/0.3.1/source/NOTICE), [third-party license texts](https://docs.rs/crate/layouttk/0.3.1/source/THIRD-PARTY-LICENSES.txt), and [Rust standard-library notices](https://docs.rs/crate/layouttk/0.3.1/source/licenses/RUST-STDLIB-1.100.1.html).
+layouttk is released under the [MIT License](https://github.com/zwh42/layouttk/blob/main/LICENSE). Its design draws on **Lucas H. Gabrielli’s gdspy and gdstk**, the contributors who built them, and the users who shared layout examples, bug reports and format expertise. The ASCII glyphs derive from gdspy.Text and the Hobby spline implementation adapts the equations in gdspy. We also thank Matthias Köfferlein and the KLayout contributors for their database API, region operations and independent file readers. Python layer identifiers, hierarchical queries and region operators draw on those conventions. See [gdspy](https://github.com/heitzmann/gdspy), [gdstk](https://github.com/heitzmann/gdstk), [KLayout database API](https://www.klayout.de/doc/programming/database_api.html), [KLayout Region](https://www.klayout.de/doc/code/class_Region.html), [project attribution](https://github.com/zwh42/layouttk/blob/main/NOTICE), [third-party license texts](https://docs.rs/crate/layouttk/0.3.1/source/THIRD-PARTY-LICENSES.txt), and [Rust standard-library notices](https://docs.rs/crate/layouttk/0.3.1/source/licenses/RUST-STDLIB-1.100.1.html).

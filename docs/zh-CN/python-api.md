@@ -2,6 +2,21 @@
 
 从 `layouttk` 导入公开类型和 `analysis`、`hierarchy`、`raster` 等模块。下文用 `layout` 指代 `Layout` 实例，`cell` 指代 `Cell` 句柄。坐标、宽度、阵列步距和窗口默认以整数 DBU 表示。支持分数坐标的绘图接口会明确说明。完整脚本见 [Python 工作流](python-workflows.md)。
 
+## 从 KLayout Python 或 Ruby 迁移
+
+KLayout 用独立 Python 模块 `klayout.db` 和 Ruby 宏命名空间 `RBA` 访问同一版图数据库。可以按下表把常用文件和几何操作迁移到 layouttk Python，或在终端调用 CLI。[KLayout 脚本接口](https://www.klayout.de/doc-qt5/programming/index.html) · [KLayout 数据库模型](https://www.klayout.de/doc-qt5/programming/database_api.html)
+
+| 操作 | KLayout Python | KLayout Ruby | layouttk Python |
+| --- | --- | --- | --- |
+| 创建版图数据库 | `kdb.Layout()` | `RBA::Layout.new` | `Layout()` |
+| 设置 1 nm 的 DBU | `layout.dbu = 0.001` | `layout.dbu = 0.001` | `Layout(dbu_nm=1)` |
+| 读取版图 | `layout.read(path)` | `layout.read(path)` | `Layout.read(path)` |
+| 创建或获取单元 | `layout.create_cell("TOP")`、`layout.cell("TOP")` | `layout.create_cell("TOP")`、`layout.cell("TOP")` | `layout.add_cell("TOP")`、`layout.cell("TOP")` |
+| 选择层号和用途号 | `layout.layer(7, 0)` | `layout.layer(7, 0)` | `Layer(7, 0)` |
+| 递归取得放置后的填充几何 | `kdb.Region(cell.begin_shapes_rec(index))` | `RBA::Region.new(cell.begin_shapes_rec(index))` | `cell.region(Layer(7, 0))` |
+
+KLayout 的 `layout.layer` 返回内部图层索引，`dbu` 用 µm 表示。layouttk 直接使用文件中的图层对，`dbu_nm` 用 nm 表示。两者都通过 `layout.write(path)` 写文件。交付时可用另一套读器核对物理网格和放置几何。[文件交换实例](interoperability.md) · [CLI 与 Agent 示例](public-layouts.md)
+
 ## 文件与坐标
 
 | 调用 | 用途 |

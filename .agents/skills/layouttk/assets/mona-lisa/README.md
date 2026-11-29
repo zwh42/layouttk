@@ -5,3 +5,5 @@
 Turn the JPEG into a 2D NumPy mask, write it to OASIS, and verify it pixel by pixel. Install `layouttk[image]` first for NumPy and Pillow. From an empty folder, run `python /path/to/mona-lisa/image_to_oasis.py`. The script reads the JPEG alongside the script and writes `mona-lisa.oas` and `mona-lisa-mask.png` to your current folder. It works offline once the packages are installed. To view the OASIS in KLayout, open cell `TOP` and layer `67/20`.
 
 输入图像 · Input image: Leonardo da Vinci, *Mona Lisa*. C2RMF reproduction, 330 × 492 thumbnail, marked public domain on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg).
+
+[在 KLayout 打开 mona-lisa.oas 的截图 · Screenshot of mona-lisa.oas open in KLayout](mona-lisa-klayout.png)

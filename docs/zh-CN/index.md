@@ -20,6 +20,7 @@ Rust API <https://docs.rs/layouttk/latest/layouttk/>
 :maxdepth: 2
 :caption: 工作流
 
+public-layouts
 python-workflows
 interoperability
 silicon-photonics
