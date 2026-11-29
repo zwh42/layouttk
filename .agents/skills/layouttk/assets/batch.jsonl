@@ -1,0 +1,3 @@
+{"id":"create","args":["create","sample.json","chip.oas"]}
+{"id":"extract","args":["extract","chip.oas","waveguide.gds","--top","TOP","--layer","67/20"]}
+{"id":"verify","args":["verify","chip.oas","waveguide.gds","--left-top","TOP","--right-top","TOP","--layer","67/20"]}
