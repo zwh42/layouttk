@@ -1,6 +1,13 @@
 # GDSII and OASIS command-line tools
 
-Install the CLI with `cargo install layouttk --locked`. Run `layouttk --help` for the commands and `layouttk create --help` for command-specific options. Use the [Python API](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_api/) for scripted geometry, analysis, and array exchange.
+Install the CLI with `cargo install layouttk --locked` or unpack the standalone archive for Linux x86_64, macOS arm64, or Windows x64. Standalone archives require no Python or Rust installation. Run `layouttk --help` for the commands and `layouttk create --help` for command-specific options. [Release downloads](https://github.com/zwh42/layouttk/releases/latest) · [Python API](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_api/)
+
+On Apple Silicon macOS or Linux x86_64, Homebrew can install the prebuilt CLI from the project tap.
+
+```sh
+brew tap zwh42/layouttk https://github.com/zwh42/layouttk
+brew install zwh42/layouttk/layouttk
+```
 
 ## Create a hierarchical layout
 

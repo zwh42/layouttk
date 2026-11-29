@@ -10,6 +10,13 @@ Install the Python package with `python -m pip install layouttk`. The `numpy` an
 
 Download a prebuilt wheel for Linux x86_64, macOS arm64, or Windows x64 and install it offline with `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl`. Core layout I/O and geometry require no third-party Python packages. [GitHub Release downloads](https://github.com/zwh42/layouttk/releases/latest)
 
+The same platforms have standalone CLI archives. Unpack one and run the executable with no Python or Rust installation. The project Homebrew tap installs the CLI on Apple Silicon macOS and Linux x86_64. [Standalone CLI and source archives](https://github.com/zwh42/layouttk/releases/latest)
+
+```sh
+brew tap zwh42/layouttk https://github.com/zwh42/layouttk
+brew install zwh42/layouttk/layouttk
+```
+
 Create your first mask and check its dimensions in KLayout with [Getting started](https://docs.rs/layouttk/0.2.0/layouttk/guides/getting_started/). For unit mappings and a gdstk-to-KLayout read-back example, see [file exchange with gdspy, gdstk and KLayout](https://layouttk.readthedocs.io/en/latest/interoperability.html).
 
 ## Build from source

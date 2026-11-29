@@ -1,6 +1,13 @@
 # GDSII 与 OASIS 命令行参考
 
-运行 `cargo install layouttk --locked` 安装 CLI，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。用 `layouttk --help` 查看命令，`layouttk create --help` 查看生成选项。本页的示例使用 0.2.0。
+从 GitHub Release 下载 Linux x86_64、macOS arm64 或 Windows x64 的独立发行包，解压后直接运行。也可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。用 `layouttk --help` 查看命令。以下示例使用 0.2.0。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
+
+Apple Silicon macOS 和 Linux x86_64 上可通过项目 Homebrew tap 安装预编译 CLI。
+
+```sh
+brew tap zwh42/layouttk https://github.com/zwh42/layouttk
+brew install zwh42/layouttk/layouttk
+```
 
 ## 从 JSON 生成层级版图
 
