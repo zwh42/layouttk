@@ -12,53 +12,112 @@ use super::{CliResult, print_report, read_json, write_file};
 #[derive(Subcommand)]
 pub(super) enum Command {
     /// Read physical user unit and database grid spacing without decoding geometry.
-    Units { input: PathBuf },
-    /// List raw cell offsets, lengths, and direct dependencies.
-    Index { input: PathBuf },
-    /// Hash GDSII content with SHA-1 after ignoring timestamps and trailing padding.
-    Hash { input: PathBuf },
-    /// Write the timestamp-independent byte stream used by the content hash.
-    Canonical { input: PathBuf, output: PathBuf },
-    /// Copy original cell records directly from a GDSII file.
-    RawCell {
+    #[command(
+        after_help = "Example: layouttk gds units chip.gds\nreport.unit_nm is the GDSII user unit in nanometres. report.dbu_nm is the size of one integer grid step in nanometres."
+    )]
+    Units {
+        /// GDSII file whose header will be read.
         input: PathBuf,
+    },
+    /// List raw cell offsets, lengths, and direct dependencies.
+    #[command(
+        after_help = "Example: layouttk gds index chip.gds\nRead report.cells for names, byte offsets, byte lengths and direct dependencies. Offsets start at the beginning of the input file."
+    )]
+    Index {
+        /// GDSII file to index.
+        input: PathBuf,
+    },
+    /// Hash GDSII content with SHA-1 after ignoring timestamps and trailing padding.
+    #[command(
+        after_help = "Example: layouttk gds hash chip.gds\nRead report.sha1. It compares canonical GDSII records, ignoring timestamps and final padding. For a full byte-for-byte download check, use the release SHA-256 checksum."
+    )]
+    Hash {
+        /// GDSII file whose canonical content will be hashed.
+        input: PathBuf,
+    },
+    /// Write the timestamp-independent byte stream used by the content hash.
+    #[command(
+        after_help = "Example: layouttk gds canonical chip.gds canonical.bin\nThe binary output is the input to the GDSII content hash. Use convert to write a normal layout."
+    )]
+    Canonical {
+        /// GDSII source file.
+        input: PathBuf,
+        /// File to write with the canonical record bytes.
         output: PathBuf,
+    },
+    /// Copy original cell records directly from a GDSII file.
+    #[command(
+        after_help = "Example: layouttk gds raw-cell chip.gds leaf.bin --cell LEAF\nThe result holds a raw structure and its original record bytes, without referenced cell definitions. Use gds assemble to build a library."
+    )]
+    RawCell {
+        /// GDSII source file.
+        input: PathBuf,
+        /// File to write with the original structure record bytes.
+        output: PathBuf,
+        /// Exact stored cell name.
         #[arg(long)]
         cell: String,
     },
     /// Encode a stored cell as GDSII structure records using the source layout grid.
+    #[command(
+        after_help = "Example: layouttk gds cell chip.oas leaf.bin --cell LEAF\nThis encodes one cell from either input format on its original grid. Use gds assemble to combine structure records into a GDSII library."
+    )]
     Cell {
+        /// GDSII or OASIS source layout.
         input: PathBuf,
+        /// File to write with the cell's GDSII structure records.
         output: PathBuf,
+        /// Exact stored cell name.
         #[arg(long)]
         cell: String,
+        /// Timestamp as six integers separated by commas.
         #[arg(long, value_parser = parse_timestamp, value_name = "YEAR,MONTH,DAY,HOUR,MINUTE,SECOND")]
         timestamp: Option<Timestamp>,
     },
     /// Encode one zero-based stored element as a standalone sequence of GDSII records.
+    #[command(
+        after_help = "Example: layouttk gds element chip.oas first.bin --cell TOP --index 0\nUse query elements without --placed to locate the index. The output contains only the element records."
+    )]
     Element {
+        /// GDSII or OASIS source layout.
         input: PathBuf,
+        /// File to write with the element's GDSII record bytes.
         output: PathBuf,
+        /// Exact stored cell name.
         #[arg(long)]
         cell: String,
+        /// Zero-based stored element index.
         #[arg(long)]
         index: usize,
     },
     /// Copy a GDSII file with replacement library and structure timestamps.
+    #[command(
+        after_help = "Example: layouttk gds timestamp chip.gds dated.gds --timestamp 2026,3,4,12,0,0\nUpdates the timestamp in the library header and all structures. Other bytes, including file padding, are copied. Verify the canonical content with gds hash."
+    )]
     Timestamp {
+        /// GDSII source file.
         input: PathBuf,
+        /// GDSII copy to write with the replacement timestamps.
         output: PathBuf,
+        /// Timestamp as six integers separated by commas.
         #[arg(long, value_parser = parse_timestamp, value_name = "YEAR,MONTH,DAY,HOUR,MINUTE,SECOND")]
         timestamp: Timestamp,
     },
     /// Assemble typed and raw GDSII cells into one library.
-    #[command(
-        after_help = r#"JSON: {"version":1,"name":"MASK","dbu_nm":1,"timestamp":[2026,1,1,0,0,0],"cells":[{"kind":"layout","file":"source.oas","cell":"TOP"},{"kind":"raw","file":"leaf.bin"}]}
-Each raw structure must already use the destination grid. Layout sources are checked against that grid."#
-    )]
+    #[command(after_help = r#"Example: layouttk gds assemble cells.json combined.gds
+JSON: {"version":1,"name":"MASK","dbu_nm":1,"timestamp":[2026,1,1,0,0,0],"cells":[{"kind":"layout","file":"source.oas","cell":"TOP"},{"kind":"raw","file":"leaf.bin"}]}
+Each cell source is one of:
+  layout: file (GDSII or OASIS), cell, optional timestamp
+  gds:    file (GDSII), cell (copy original structure bytes)
+  raw:    file (standalone GDSII structure bytes)
+Use the destination dbu_nm for raw structures. Grid spacing for gds and layout sources is checked.
+Optional unit_nm sets the user unit, default 1000 nm. Set allow_external to true to permit missing
+external cell definitions. Paths in the JSON are relative to the current directory."#)]
     Assemble {
+        /// Assembly JSON. Pass - for stdin.
         #[arg(value_name = "REQUEST.json|-")]
         spec: PathBuf,
+        /// GDSII library to write.
         output: PathBuf,
     },
 }

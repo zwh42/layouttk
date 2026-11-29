@@ -26,43 +26,64 @@ pub(super) enum Command {
     #[command(
         after_help = r#"Example: layouttk raster add-mask mask.json mask.oas --cell TOP --layer 7/0
 JSON: {"pixels":[[1,0,1],[0,1,0]],"dbu_nm":1,"pixel_size":4,"origin":[0,0]}
-Row 0 is the top row. origin is the lower-left corner. pixel_size is an integer in DBU."#
+Save the JSON in mask.json or pass - for stdin. Rows must have the same length. Zero and false are empty.
+Row 0 is the top row. origin is the lower-left corner in cell DBU (default [0,0]).
+pixel_size is one pixel's side in integer DBU (default 1). Supply dbu_nm for a new layout.
+With --input, the target cell must already exist and any supplied dbu_nm must match its grid."#
     )]
     AddMask {
+        /// JSON mask. Pass - to read it from stdin.
         #[arg(value_name = "MASK.json|-")]
         spec: PathBuf,
+        /// Layout to write. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Existing layout to add pixels to. Omit to create a new file.
         #[arg(long)]
         input: Option<PathBuf>,
+        /// Target cell name.
         #[arg(long)]
         cell: String,
+        /// Output shape layer/datatype pair.
         #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layer: Layer,
     },
     /// Sample placed material as a JSON image of true and false pixels.
+    #[command(
+        after_help = "Example: layouttk raster to-mask chip.oas --cell TOP --layer 7/0 --window=0,0,100,40 --pixel-size 5\nRead report.pixels, report.dbu_nm and report.pixel_size. Pixels are sampled at their centers. Row 0 is the top row. Both window dimensions must be multiples of the pixel size."
+    )]
     ToMask(Sample),
     /// Write the sampled window as a grayscale PNG with filled pixels white.
+    #[command(
+        after_help = "Example: layouttk raster png chip.oas roi.png --cell TOP --layer 7/0 --window=0,0,100,40 --pixel-size 5\nThis example writes a 20 by 8 pixel PNG. It samples pixel centers on the layout grid. Row 0 is the top row. Filled material is white, and empty pixels are black."
+    )]
     Png {
         #[command(flatten)]
         sample: Sample,
+        /// PNG destination. Open this file in an image viewer.
         output: PathBuf,
     },
 }
 
 #[derive(Args)]
 pub(super) struct Sample {
+    /// GDSII or OASIS source layout.
     input: PathBuf,
+    /// Cell whose coordinates define the sampling window.
     #[arg(long)]
     cell: String,
+    /// Shape layer/datatype pair to sample.
     #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
     layer: Layer,
+    /// Lower-left and upper-right corners in integer DBU of the selected cell.
     #[arg(long, value_parser = parse_window, value_name = "X0,Y0,X1,Y1", allow_hyphen_values = true)]
     window: Window,
     /// Side of each square pixel in DBU. Must divide both dimensions of the window.
     #[arg(long, default_value_t = 1)]
     pixel_size: u64,
+    /// Outline tolerance for paths and circles in DBU.
     #[arg(long, default_value_t = 0.25)]
     tolerance_dbu: f64,
+    /// Maximum expanded placements and records to sample.
     #[arg(long, default_value_t = DEFAULT_EXPANSION_LIMIT)]
     limit: usize,
 }

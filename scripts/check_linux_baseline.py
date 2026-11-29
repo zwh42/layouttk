@@ -56,6 +56,14 @@ if /layouttk --help | grep -F '  describe '; then
     /layouttk raster png /boolean.gds /preview.png --cell TOP --layer 7/0 --window=0,0,10,10
     test -s /preview.png
 fi
+if /layouttk --help | grep -F '  guide '; then
+    /layouttk create --help > /create-help.txt
+    grep -F 'dbu_nm' /create-help.txt
+    /layouttk guide --lang zh-CN > /cli-guide.md
+    grep -F 'layouttk describe --json query bounds' /cli-guide.md
+    /layouttk describe --json geometry offset > /method.json
+    grep -F '"name": "offset"' /method.json
+fi
 echo LAYOUTTK_BASELINE_OK
 poweroff -f
 """

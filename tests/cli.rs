@@ -598,10 +598,18 @@ fn geometry_commands_are_discoverable_and_accept_typed_stdin() {
             .iter()
             .find(|method| method["name"] == name)
             .unwrap();
+        let example = help["details"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .find_map(|line| line.strip_prefix("JSON: "))
+            .unwrap_or_else(|| panic!("missing JSON example for {name}"));
+        let example: Value =
+            serde_json::from_str(example).unwrap_or_else(|err| panic!("{name} example: {err}"));
+        let reused = parsed(json_stdin(root, &["geometry", name, "-"], &example));
         assert!(
-            help["details"]
-                .as_str()
-                .is_some_and(|line| !line.is_empty())
+            reused["report"].get("result").is_some(),
+            "missing {name} example result"
         );
         let output = json_stdin(root, &["geometry", name, "-"], &spec);
         assert!(
@@ -939,4 +947,103 @@ fn raster_and_preview_outputs_are_local_and_have_expected_orientation() {
         assert!(text.contains("&lt;tag&gt;&amp;"));
         assert!(!text.contains("<tag>"));
     }
+}
+
+#[test]
+fn the_offline_help_index_covers_commands_and_arguments() {
+    fn check(command: &Value, path: &str) {
+        assert!(
+            command["about"]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty()),
+            "{path}"
+        );
+        assert!(
+            command["details"]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty()),
+            "{path}"
+        );
+        for arg in command["arguments"].as_array().unwrap() {
+            assert!(
+                arg["help"].as_str().is_some_and(|s| !s.trim().is_empty()),
+                "{path} is missing help for {}",
+                arg["id"],
+            );
+        }
+        for child in command["commands"].as_array().unwrap() {
+            check(
+                child,
+                &format!("{path} {}", child["name"].as_str().unwrap()),
+            );
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let full = parsed(success(root, &["describe", "--json"]));
+    check(&full["report"]["cli"], "layouttk");
+    let one = parsed(success(root, &["describe", "--json", "query", "bounds"]));
+    let query = full["report"]["cli"]["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|command| command["name"] == "query")
+        .unwrap();
+    let bounds = query["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|command| command["name"] == "bounds")
+        .unwrap();
+    assert_eq!(&one["report"]["cli"], bounds);
+    let human = success(root, &["describe", "query", "bounds"]);
+    assert!(
+        String::from_utf8(human.stdout)
+            .unwrap()
+            .contains("layouttk query bounds chip.oas")
+    );
+
+    let bad = run(root, &["describe", "--json", "query", "nonexistent"]);
+    assert!(!bad.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bad.stdout).unwrap()["status"],
+        "error"
+    );
+
+    for (language, expected) in [
+        ("en", "Extract one layer from an existing layout"),
+        ("zh-CN", "从已有版图提取一层"),
+    ] {
+        let guide = success(root, &["guide", "--lang", language]);
+        let guide = String::from_utf8(guide.stdout).unwrap();
+        assert!(guide.contains(expected));
+        assert!(guide.contains("layouttk describe --json query bounds"));
+    }
+}
+
+#[test]
+fn examples_in_create_and_edit_help_can_be_used_as_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let request = |command| {
+        let detailed = String::from_utf8(success(root, &[command, "--help"]).stdout).unwrap();
+        let exemplar = detailed.lines().find(|line| line.starts_with('{')).unwrap();
+        let short = String::from_utf8(success(root, &[command, "-h"]).stdout).unwrap();
+        assert!(!short.contains(exemplar));
+        serde_json::from_str::<Value>(exemplar).unwrap()
+    };
+    let created = json_stdin(root, &["create", "-", "chip.oas"], &request("create"));
+    assert!(created.status.success(), "{:?}", created.stderr);
+    parsed(json_stdin(
+        root,
+        &["edit", "chip.oas", "-", "edited.oas"],
+        &request("edit"),
+    ));
+    let inventory = parsed(success(root, &["inventory", "edited.oas"]));
+    assert_eq!(inventory["report"]["top_cells"], json!(["DIE"]));
+    assert_eq!(
+        inventory["report"]["shape_layers"],
+        json!([{"number":17,"datatype":0}])
+    );
 }

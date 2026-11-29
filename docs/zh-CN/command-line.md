@@ -1,6 +1,6 @@
 # GDSII 与 OASIS 命令行参考
 
-下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。以下示例使用 0.3.0。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
+下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。以下示例使用 0.3.1。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
 
 ## 从已有版图提取一层
 
@@ -116,7 +116,9 @@ layouttk clip mask.oas clips.oas --top TOP --layer 67/20 \
 
 ## 按任务查命令
 
-运行 `layouttk --help` 查看本机版本支持的命令。用 `layouttk geometry --help` 查看几何方法，再用 `layouttk geometry offset --help` 查看扩张和收缩的参数。Agent 可用 `layouttk describe --json` 读取同一份本机目录。
+运行 `layouttk --help` 查看本机版本支持的命令。选定一个命令后，加 `--help` 查看要填写的字段、可复制的例子和结果说明。例如，`layouttk geometry offset --help` 会给出扩张或收缩图形所需的 JSON。只想快速回忆用法，可运行 `layouttk create -h` 或 `layouttk edit -h`。
+
+在内网运行 `layouttk guide --lang zh-CN` 可直接读本指南，英文版用 `layouttk guide --lang en`。Agent 可用 `layouttk describe --json` 读取本机命令目录，也可运行 `layouttk describe --json query bounds` 只取一条命令的参数和示例。
 
 | 你想做什么 | 用哪个命令 |
 | --- | --- |

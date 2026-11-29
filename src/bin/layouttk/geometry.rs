@@ -18,77 +18,104 @@ pub(super) struct Input {
 pub(super) enum Command {
     /// Combine polygon contours by union, intersection, difference or XOR.
     #[command(
-        after_help = r#"JSON: {"op":"difference","subject":[[[0,0],[10,0],[10,10],[0,10]]],"clip":[]}
-Points are [x,y] in integer DBU. Use counterclockwise outer rings and clockwise holes."#
+        after_help = r#"JSON: {"op":"difference","subject":[[[0,0],[10,0],[10,10],[0,10]]],"clip":[[[2,2],[8,2],[8,8],[2,8]]]}
+Choose union, intersection, difference (subject minus clip), or xor. clip defaults to an empty list.
+Points are [x,y] in integer DBU. Use counterclockwise outer rings and clockwise holes.
+report.result is a list of rings with the same winding convention."#
     )]
     Boolean(Input),
     /// Grow or shrink a filled region by a signed distance in DBU.
     #[command(
         after_help = r#"JSON: {"polygons":[[[0,0],[10,0],[10,10],[0,10]]],"distance":2,"join":"round"}
-Optional: join (miter, bevel, square, round), miter_limit, tolerance."#
+Positive distance grows and negative distance shrinks, in DBU.
+Optional: join (miter by default, bevel, square, or round), miter_limit (default 2),
+and tolerance (default 0.25 DBU). report.result is a list of rings."#
     )]
     Offset(Input),
     /// Split a region at sorted X or Y positions.
     #[command(
-        after_help = r#"JSON fields: polygons, positions (integer DBU array), axis ("x" or "y")."#
+        after_help = r#"JSON: {"polygons":[[[0,0],[10,0],[10,10],[0,10]]],"positions":[4,6],"axis":"x"}
+positions must be sorted integer DBU, along axis "x" or "y".
+report.result holds the strips in order, with one more strip than cut positions."#
     )]
     Slice(Input),
     /// Test points against a filled region.
     #[command(
-        after_help = "JSON fields: points, polygons, include_boundary (optional, defaults to true)."
+        after_help = r#"JSON: {"points":[[5,5],[15,5]],"polygons":[[[0,0],[10,0],[10,10],[0,10]]]}
+Coordinates are integer DBU. include_boundary defaults to true.
+report.result is a boolean per point, in input order."#
     )]
     Inside(Input),
     /// Split a region with holes into independent filled polygons.
     #[command(
-        after_help = "JSON fields: polygons, max_points (maximum number of vertices per polygon)."
+        after_help = r#"JSON: {"polygons":[[[0,0],[10,0],[10,10],[0,10]]],"max_points":3}
+max_points must be at least 3. Coordinates are integer DBU.
+report.result contains independently filled polygons suitable for inserting into a layout."#
     )]
     Fracture(Input),
     /// Construct an axis-aligned rectangle.
-    #[command(after_help = r#"JSON: {"corner1":[0,0],"corner2":[100,40]}"#)]
+    #[command(after_help = r#"JSON: {"corner1":[0,0],"corner2":[100,40]}
+Provide opposite corners in integer DBU. report.result is one counterclockwise ring."#)]
     Rectangle(Input),
     /// Sample an ellipse on the integer grid.
-    #[command(after_help = r#"JSON: {"center":[0,0],"radii":[50,30],"tolerance":0.25}"#)]
+    #[command(
+        after_help = r#"JSON: {"center":[0,0],"radii":[50,30],"tolerance":0.25}
+Radii are positive X and Y distances in DBU. tolerance defaults to 0.25 DBU.
+report.result is one ring rounded to the integer grid."#
+    )]
     Ellipse(Input),
     /// Make a solid or annular elliptical sector.
     #[command(
         after_help = r#"JSON: {"center":[0,0],"outer":[50,30],"inner":[40,20],"start_deg":0,"sweep_deg":90}
-Optional: tolerance (DBU), vertices (use instead of tolerance for a fixed sample count)."#
+outer and optional inner are [x_radius,y_radius] in DBU. Omit inner for solid material.
+Positive sweep angles go counterclockwise, up to 360 degrees. Use either tolerance
+(default 0.25 DBU) or vertices for a fixed sample count. report.result is a list of rings."#
     )]
     EllipticSector(Input),
     /// Construct a regular polygon by center, radius, and number of sides.
-    #[command(after_help = r#"JSON: {"center":[0,0],"radius":50,"sides":6,"angle_deg":0}"#)]
+    #[command(
+        after_help = r#"JSON: {"center":[0,0],"radius":50,"sides":6,"angle_deg":0}
+Use positive radius in DBU and at least three sides. angle_deg defaults to 0.
+report.result is one ring on the integer grid."#
+    )]
     RegularPolygon(Input),
     /// Round polygon corners using a shared radius or one radius per vertex.
     #[command(
-        after_help = "JSON fields: points, radius (number or array), tolerance (optional, in DBU)."
+        after_help = r#"JSON: {"points":[[0,0],[10,0],[10,10],[0,10]],"radius":2}
+Use a nonnegative radius in DBU or a radius per unclosed contour vertex.
+tolerance defaults to 0.25 DBU. report.result is a ring on the integer grid."#
     )]
     Fillet(Input),
     /// Reflect, rotate, magnify, or move a point list.
     #[command(
         after_help = r#"JSON: {"points":[[10,20]],"origin":[0,0],"translation":[5,0],"angle_deg":90}
-Optional: origin, translation, angle_deg, magnification, reflect_x."#
+Reflect about local X if reflect_x is true, magnify, rotate counterclockwise about origin,
+then translate. Coordinates are integer DBU. origin and translation default to [0,0],
+angle_deg to 0, magnification to 1, and reflect_x to false. report.result is a point list."#
     )]
     Transform(Input),
     /// Scale points by independent X and Y factors.
-    #[command(
-        after_help = "JSON fields: points, sx, sy, origin (optional [x,y], defaults to [0,0])."
-    )]
+    #[command(after_help = r#"JSON: {"points":[[2,3],[4,6]],"sx":2,"sy":0.5}
+Use integer DBU for points and origin. The origin defaults to [0,0].
+report.result contains the scaled points rounded to the grid."#)]
     Scale(Input),
     /// Reflect points across the line between two given points.
-    #[command(
-        after_help = "JSON fields: points, a (first point on line), b (second point on line)."
-    )]
+    #[command(after_help = r#"JSON: {"points":[[10,20]],"a":[0,0],"b":[0,45]}
+Use distinct points a and b on the mirror line. All coordinates are integer DBU.
+report.result contains the reflected points rounded to the grid."#)]
     Mirror(Input),
     /// Turn text into filled mask polygons using the built-in vector font.
     #[command(
         after_help = r#"JSON: {"text":"CHIP 1","size":90,"origin":[0,0],"angle_deg":0,"horizontal":true}
-size and origin use DBU. origin, angle_deg and horizontal are optional."#
+size is the nominal character height in DBU. origin defaults to [0,0], angle_deg to 0,
+and horizontal to true. Unsupported characters leave a blank. report.result is a list of rings."#
     )]
     PolygonText(Input),
     /// Sample a Bézier from continuous control points.
     #[command(
         after_help = r#"JSON: {"controls":[[0,0],[30,50],[100,0]],"tolerance":0.25}
-Result: ordered [parameter,[x,y]] pairs in continuous DBU."#
+Provide 2 to 256 control points in continuous DBU. tolerance defaults to 0.25 DBU.
+report.result is an ordered list of [parameter,[x,y]] samples from parameter 0 to 1."#
     )]
     Bezier(Input),
     /// Build a continuous centerline from line, Bézier, arc, and spline sections.
@@ -96,50 +123,64 @@ Result: ordered [parameter,[x,y]] pairs in continuous DBU."#
         after_help = r#"JSON: {"start":[0,0],"segments":[{"kind":"line","end":[40,0]},{"kind":"turn","radius":20,"angle_deg":90}]}
 Sections: line (end), bezier (controls), smooth_cubic (second,end), smooth_quadratic (end),
 arc (radii,initial_deg,final_deg,rotation_deg), turn (radius,angle_deg),
-interpolate (knots, options), sampled (points). Optional top-level tolerance (DBU).
-Returns points, endpoint, and heading_deg."#
+interpolate (knots, options), sampled (points). Arc rotation_deg defaults to 0.
+See geometry hobby --help for interpolation options. tolerance defaults to 0.25 DBU.
+report.result contains points and endpoint in continuous DBU, plus heading_deg."#
     )]
     Curve(Input),
     /// Compute the two Bézier control points for each span of a Hobby spline.
     #[command(after_help = r#"JSON: {"points":[[0,0],[20,30],[40,0]]}
 Optional options object: angles_deg (per point, null for automatic), tension_in, tension_out,
-initial_curl, final_curl, cycle. Angles and tension arrays include the first point."#)]
+initial_curl, final_curl, cycle. Angles and tension arrays include the first point.
+Angles default to automatic, tension and curl to 1, and cycle to false.
+report.result contains two continuous [x,y] Bézier controls per span."#)]
     Hobby(Input),
     /// Build filled polygons for several path tracks with separate layer and width profiles.
     #[command(
         after_help = r#"JSON: {"start":[0,0],"tracks":[{"layer":"7/0","width":2}],"sections":[{"samples":[[0,[0,0]],[1,[50,0]]],"ends":[[4,0]]}]}
 Each sample is [t,[x,y]]. Each section provides one of profiles (one [width,offset] pair per sample and track)
 or ends (one [ending_width,ending_offset] per track). Tracks accept width, offset, join, cap, tolerance and miter_limit.
-Optional robust: true. Returns stored polygon records suitable for edit add_element."#
+Samples must increase from t=0 to t=1. Widths and offsets are in continuous DBU.
+Set robust to true to resolve rail intersections at section joins. report.result contains
+stored polygon records suitable for edit add_element. See geometry stroke --help for styles."#
     )]
     BuildPath(Input),
     /// Sample an elliptical arc from its starting point.
     #[command(
-        after_help = "JSON fields: start, radii, initial_deg, final_deg, rotation_deg (optional), tolerance (optional). Returns [parameter,[x,y]] pairs."
+        after_help = r#"JSON: {"start":[10,0],"radii":[10,5],"initial_deg":0,"final_deg":90}
+Use positive X and Y radii in continuous DBU. The arc starts at start.
+rotation_deg defaults to 0 and tolerance to 0.25 DBU. report.result contains [parameter,[x,y]] samples."#
     )]
     Arc(Input),
     /// Sample and round a continuous bend between three points.
-    #[command(
-        after_help = "JSON fields: a, b, c, radius, tolerance (optional). Returns continuous points in DBU."
-    )]
+    #[command(after_help = r#"JSON: {"a":[0,0],"b":[20,0],"c":[20,20],"radius":5}
+The bend rounds the corner at b, between a and c. tolerance defaults to 0.25 DBU.
+report.result contains continuous [x,y] coordinates in DBU."#)]
     PathFillet(Input),
     /// Compute a laterally displaced path spine.
-    #[command(
-        after_help = "JSON fields: points (continuous [x,y] pairs), offsets (one numeric value per point)."
-    )]
+    #[command(after_help = r#"JSON: {"points":[[0,0],[10,0]],"offsets":[2,2]}
+Offsets are in continuous DBU, positive to the left of the spine.
+Provide one per vertex or two per segment. report.result is the displaced point list."#)]
     OffsetSpine(Input),
     /// Snap continuous coordinates to the integer grid.
-    #[command(after_help = r#"JSON: {"points":[[0.3,0.6],[10.1,20.5]]}"#)]
+    #[command(after_help = r#"JSON: {"points":[[0.3,0.6],[10.1,20.5]]}
+Input is continuous DBU. report.result has integer coordinates, with half-grid ties away from zero."#)]
     Snap(Input),
     /// Turn a variable-width path into a polygon.
     #[command(
         after_help = r#"JSON: {"points":[[0,0],[50,20],[100,20]],"widths":[3,6,6],"offsets":[0,0,2]}
-Optional: join (miter, natural, bevel, round, smooth), cap (flush, extended, round, smooth or {"custom":[begin,end]}), tolerance, miter_limit."#
+Widths and offsets are in continuous DBU, per vertex or two per segment. Positive offset goes left.
+join: natural (default), miter, bevel, round, or smooth.
+cap: flush (default), extended, round, smooth, or {"custom":[begin,end]}.
+tolerance defaults to 0.25 DBU and miter_limit to 2. report.result is one ring on the integer grid."#
     )]
     Stroke(Input),
     /// Turn sampled sections with separate width and offset profiles into a polygon.
     #[command(
-        after_help = "JSON fields: sections (each has points, widths, offsets), max_evals (optional). Style fields match stroke."
+        after_help = r#"JSON: {"sections":[{"points":[[0,0],[20,20]],"widths":[4,6],"offsets":[0,0]}]}
+Each section has points, widths and offsets in continuous DBU. Style fields match stroke.
+max_evals defaults to 8000000 intersection tests at each section boundary and side.
+report.result is one ring on the integer grid."#
     )]
     RobustStroke(Input),
 }

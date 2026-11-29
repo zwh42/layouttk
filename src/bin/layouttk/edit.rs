@@ -21,20 +21,26 @@ use super::{
 pub(super) enum Model {
     /// Export stored cells, geometry, and metadata as one JSON document on stdout.
     #[command(
-        after_help = "Example: layouttk model export chip.oas > chip.json\nThe document can be passed to layouttk model import."
+        after_help = "Example: layouttk model export chip.oas --output chip.json\nOmit --output to print the model JSON on stdout. The version-1 document is directly accepted by model import. The layout field keeps the original DBU in metres, cells, elements, repeats and typed properties."
     )]
     Export {
+        /// GDSII or OASIS layout to export.
         input: PathBuf,
         /// Write JSON to a file, atomically. Omit for stdout.
         #[arg(long)]
         output: Option<PathBuf>,
     },
     /// Write a layout from JSON created by model export, or from an equivalent document.
-    #[command(after_help = "Example: layouttk model import chip.json restored.oas")]
+    #[command(
+        after_help = "Example: layouttk model import chip.json restored.oas\nStart with JSON from model export. Unlike the short create format, this expects stored record fields with coordinates such as {\"x\":0,\"y\":0}. If validation or encoding fails, an existing output stays intact."
+    )]
     Import {
+        /// Model JSON from model export. Pass - for stdin.
         #[arg(value_name = "MODEL.json|-")]
         input: PathBuf,
+        /// Layout to write. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Exact grid refinement when encoding the output layout.
         #[arg(long, default_value_t = 1)]
         regrid_factor: u32,
     },
@@ -91,7 +97,10 @@ fn require_version(version: u32) -> CliResult<()> {
     }
 }
 
-pub(super) const HELP: &str = r#"Read one version-1 request from a JSON file or stdin. Example:
+pub(super) const EXAMPLE: &str = "Example: layouttk edit chip.oas edits.json edited.oas\nUse --help for the full JSON example and operation reference.";
+
+pub(super) const HELP: &str = r#"Example: layouttk edit chip.oas edits.json edited.oas
+Save this JSON in edits.json, or pass - as the edits filename and send it on stdin:
 {"version":1,"operations":[{"op":"rename_cell","old":"TOP","new":"DIE"},{"op":"remap_layers","layers":{"7/0":"17/0"}}]}
 
 Operations execute in order. Required fields are listed first; optional fields follow |.
@@ -122,10 +131,14 @@ Operations execute in order. Required fields are listed first; optional fields f
   resample: dbu_nm | nearest
   reinterpret_dbu: dbu_nm
 
-Origin is [x,y] in DBU. Transform contains angle_deg, magnification and reflect_x.
-Use model export to read the stored element, repetition and property structures.
+Origin is [x,y] in DBU and defaults to [0,0]. If provided, transform contains
+angle_deg, magnification and reflect_x. For a no-op transform use 0, 1 and false.
+Use model export to read stored element, repetition and property structures.
+query elements and query polygons show element indices and packed point arrays.
 Paths inside the edit request are relative to the current directory.
-The final file is replaced only after all edits and target-format checks succeed."#;
+The final file is replaced only after all edits and target-format checks succeed.
+Read report.file and report.operations, which has one result per requested edit.
+If an edit fails, the diagnostic names its zero-based index in operations."#;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

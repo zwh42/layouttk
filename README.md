@@ -36,7 +36,7 @@ layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接
 
 Python 提供 Linux x86_64、macOS arm64 和 Windows x64 的 wheel。可从 GitHub Release 下载对应文件，用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。核心版图读写和几何操作无需第三方 Python 包。Rust 源码构建需要 Rust 1.95 或更高版本。[下载 wheel](https://github.com/zwh42/layouttk/releases/latest)
 
-独立 CLI 同样支持这三个平台，解压即可运行。包内包含简体中文、英文命令行指南和 Agent Skill。内网 Agent 可运行 `layouttk describe --json` 查询本机支持的操作。Linux x86_64 下载项是静态 musl baseline，兼容无 AVX/AVX2 的 CPU，已在 Linux 3.2 内核上验证。Apple Silicon macOS 和 Linux x86_64 用户可通过项目 Homebrew tap 安装。
+独立 CLI 同样支持这三个平台，解压即可运行。包内包含简体中文、英文命令行指南和 Agent Skill。运行 `layouttk guide --lang zh-CN` 可直接读内置中文指南。内网 Agent 可运行 `layouttk describe --json query bounds` 读取单条命令的参数和示例。Linux x86_64 下载项是静态 musl baseline，兼容无 AVX/AVX2 的 CPU，已在 Linux 3.2 内核上验证。Apple Silicon macOS 和 Linux x86_64 用户可通过项目 Homebrew tap 安装。
 
 ```sh
 brew tap zwh42/layouttk https://github.com/zwh42/layouttk

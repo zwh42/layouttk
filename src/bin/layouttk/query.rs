@@ -11,6 +11,7 @@ use super::{CliResult, geometry::polygons, parse_layer, parse_window, print_repo
 
 #[derive(Args)]
 pub(super) struct Cell {
+    /// GDSII or OASIS layout to read.
     input: PathBuf,
     /// Exact name of the cell to inspect.
     #[arg(long)]
@@ -27,7 +28,7 @@ impl Cell {
 pub(super) struct Placement {
     #[command(flatten)]
     cell: Cell,
-    /// Stop descending at this many reference levels. Omit to resolve all levels.
+    /// Stop descending at this many reference levels. See below for the command's default.
     #[arg(long)]
     depth: Option<usize>,
     /// Maximum placements and records to expand.
@@ -83,6 +84,9 @@ impl RecordKind {
 #[derive(Subcommand)]
 pub(super) enum Command {
     /// List the cells that a cell references.
+    #[command(
+        after_help = "Example: layouttk query dependencies chip.oas --cell TOP\nRead report.result for the list of unique dependency names. The default follows indirect references. Add --direct for just the cells referenced by TOP itself."
+    )]
     Dependencies {
         #[command(flatten)]
         cell: Cell,
@@ -91,9 +95,13 @@ pub(super) enum Command {
         direct: bool,
     },
     /// List layer/type pairs at the selected hierarchy depth.
+    #[command(
+        after_help = "Example: layouttk query layers chip.oas --cell TOP --shapes\nRead report.result for layer pairs with number and datatype fields. Text layers use texttype in the datatype field. With neither flag, the list includes both shapes and labels."
+    )]
     Layers {
         #[command(flatten)]
         cell: Cell,
+        /// Number of reference levels to follow. Use 0 for the selected cell or omit for all levels.
         #[arg(long)]
         depth: Option<usize>,
         /// Report text layers only.
@@ -104,59 +112,80 @@ pub(super) enum Command {
         shapes: bool,
     },
     /// Return bounding corners in integer DBU, or null for empty geometry.
-    #[command(after_help = "Example: layouttk query bounds chip.oas --cell TOP")]
+    #[command(
+        after_help = "Example: layouttk query bounds chip.oas --cell TOP\nreport.result is [[x_min,y_min],[x_max,y_max]] or null. Coordinates are integer DBU in the selected cell. Multiply by report.dbu_nm for nanometres. Text has no bounds here. Omit --depth for all levels."
+    )]
     Bounds(Placement),
     /// Sum area per layer in square DBU, counting overlapping shapes separately.
+    #[command(
+        after_help = "Example: layouttk query area chip.oas --cell TOP\nEach report.result row has layer and area_dbu2. Multiply area by dbu_nm squared for square nanometres. Text contributes no area. Overlapping shapes each contribute their own area. Omit --depth for all levels."
+    )]
     Area(Placement),
     /// Return stored elements, or expand placements into the selected cell's coordinates.
+    #[command(
+        after_help = "Example: layouttk query elements chip.oas --cell TOP --kind label --placed\nRead report.result.records for rows with index and element. Without --placed, indices are zero-based stored record positions and can be used with edit. With --placed, indices are positions in the expanded result before filtering and should not be used as stored indices."
+    )]
     Elements {
         #[command(flatten)]
         cell: Cell,
+        /// Resolve references and repetitions into the selected cell's coordinates.
         #[arg(long)]
         placed: bool,
+        /// Stop at this reference depth with --placed. Omit for all levels.
         #[arg(long, requires = "placed")]
         depth: Option<usize>,
+        /// Maximum expanded placements and records with --placed.
         #[arg(long, default_value_t = DEFAULT_EXPANSION_LIMIT)]
         limit: usize,
+        /// Return only this record type. Shape includes polygons, paths and circles.
         #[arg(long, value_enum)]
         kind: Option<RecordKind>,
+        /// Return records with this layer/type pair. Omit for all pairs.
         #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layer: Option<Layer>,
     },
     /// Return a packed polygon array for one layer.
     #[command(
-        after_help = "Example: layouttk query polygons chip.oas --cell TOP --layer 7/0 --placed
-The report contains vertices ([x,y] pairs) and indptr (ring offsets)."
+        after_help = "Example: layouttk query polygons chip.oas --cell TOP --layer 7/0 --placed\nThe report contains vertices ([x,y] DBU pairs), indptr (ring offsets) and dbu_nm. Ring i uses vertices[indptr[i]:indptr[i+1]]. Without --placed, only polygons directly stored in the selected cell are returned. Pass vertices and indptr to edit add_packed_polygons to insert the result."
     )]
     Polygons {
         #[command(flatten)]
         cell: Cell,
+        /// Select exactly one shape layer/datatype pair.
         #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layer: Layer,
         /// Union placed shapes and split holes into independently filled polygons.
         #[arg(long)]
         placed: bool,
+        /// Maximum expanded placements and records with --placed.
         #[arg(long, requires = "placed", default_value_t = DEFAULT_EXPANSION_LIMIT)]
         limit: usize,
+        /// Outline tolerance for paths and circles in DBU with --placed.
         #[arg(long, requires = "placed", default_value_t = 0.25)]
         tolerance_dbu: f64,
+        /// Maximum vertices per polygon after splitting, with --placed.
         #[arg(long, requires = "placed", default_value_t = 199)]
         max_points: usize,
     },
     /// Return bounding polygons for remaining references at the chosen depth.
+    #[command(
+        after_help = "Example: layouttk query reference-boxes chip.oas --cell TOP --depth 0\nDepth 0 is the default and shows references stored directly in the selected cell. Each report.result row gives the referenced cell name and its placed bounding corners in integer DBU."
+    )]
     ReferenceBoxes {
         #[command(flatten)]
         placement: Placement,
     },
     /// Return whole placed shape outlines with positive area inside a window.
     #[command(
-        after_help = "Example: layouttk query window chip.oas --cell TOP --layer 7/0 --window=0,0,100,40\nThe polygons keep their original placed coordinates. Use clip to cut them to the window."
+        after_help = "Example: layouttk query window chip.oas --cell TOP --layer 7/0 --window=0,0,100,40\nOmit --depth because window queries resolve all placements. report.result contains whole outlines as arrays of [x,y] points in the selected cell. Use clip to trim them to the window and write a layout file."
     )]
     Window {
         #[command(flatten)]
         placement: Placement,
+        /// Shape layer/datatype pair to return.
         #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layer: Layer,
+        /// Lower-left and upper-right corners in integer DBU of the selected cell.
         #[arg(long, value_parser = parse_window, allow_hyphen_values = true, value_name = "X0,Y0,X1,Y1")]
         window: Window,
     },

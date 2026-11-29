@@ -1,6 +1,6 @@
 # GDSII and OASIS command-line tools
 
-Download and unpack the command-line archive for Linux x86_64, macOS arm64, or Windows x64. It runs without installing Python or Rust. On an internal network, use the archive your team has imported. The examples use layouttk 0.3.0. [Release downloads](https://github.com/zwh42/layouttk/releases/latest)
+Download and unpack the command-line archive for Linux x86_64, macOS arm64, or Windows x64. It runs without installing Python or Rust. On an internal network, use the archive your team has imported. The examples use layouttk 0.3.1. [Release downloads](https://github.com/zwh42/layouttk/releases/latest)
 
 ## Extract one layer from an existing layout
 
@@ -88,7 +88,7 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.3.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.3.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.3.0/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.3.1/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.3.1/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.3.1/layouttk/guides/raster_images/).
 
 ## Inventory and verify a handoff
 
@@ -116,7 +116,9 @@ Use `--output-vertex-limit` to limit the total stored output across windows. The
 
 ## Find a command for your task
 
-Run `layouttk --help` for the command groups in your installed version. For example, `layouttk geometry --help` lists the geometry methods, and `layouttk geometry offset --help` describes the fields for growing or shrinking shapes. `layouttk describe --json` gives an agent the same command index locally.
+Run `layouttk --help` for the commands in your installed version. For a particular task, run the command with `--help` to see what to enter, a copyable example, and what the result means. For example, `layouttk geometry offset --help` shows the JSON for growing or shrinking shapes. Use `layouttk create -h` or `layouttk edit -h` for a short reminder.
+
+On an internal network, run `layouttk guide --lang en` for this guide or `layouttk guide --lang zh-CN` for Simplified Chinese. An agent can run `layouttk describe --json` for the command index, or `layouttk describe --json query bounds` for just one command’s options and example.
 
 | What you want to do | Command |
 | --- | --- |

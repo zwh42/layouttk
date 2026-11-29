@@ -18,7 +18,7 @@ Each release rebuilds and installs its own wheels on three GitHub-hosted platfor
 
 ## Reproduce a wheel check
 
-Download the wheel for your platform and the matching source distribution from the [PyPI file list](https://pypi.org/project/layouttk/0.3.0/#files). Unpack the source distribution for the tests and guides. Create an empty virtual environment, activate it, and run the following from the unpacked source root. Set the wheel pathname to the file you downloaded.
+Download the wheel for your platform and the matching source distribution from the [PyPI file list](https://pypi.org/project/layouttk/0.3.1/#files). Unpack the source distribution for the tests and guides. Create an empty virtual environment, activate it, and run the following from the unpacked source root. Set the wheel pathname to the file you downloaded.
 
 ```sh
 python -m pip install --no-index --no-deps --force-reinstall "$wheel"

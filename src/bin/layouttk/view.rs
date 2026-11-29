@@ -9,14 +9,20 @@ use super::{CliResult, parse_layer, selection, write_file};
 
 #[derive(Args)]
 pub(super) struct Drawing {
+    /// GDSII or OASIS layout to draw.
     input: PathBuf,
+    /// File to write. Use .svg for drawings and fragments, or .html for a preview.
     output: PathBuf,
+    /// Cell whose placed shapes and labels are drawn.
     #[arg(long)]
     cell: String,
+    /// Draw a layer/type pair. Repeat for several pairs or omit for all layers.
     #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
     layer: Vec<Layer>,
+    /// Maximum expanded placements and records to draw.
     #[arg(long, default_value_t = DEFAULT_EXPANSION_LIMIT)]
     limit: usize,
+    /// Outline tolerance for curves in the drawing, in DBU.
     #[arg(long, default_value_t = 0.25)]
     tolerance_dbu: f64,
 }
@@ -24,7 +30,9 @@ pub(super) struct Drawing {
 #[derive(Subcommand)]
 pub(super) enum Command {
     /// Export a standalone SVG drawing of the selected placed geometry.
-    #[command(after_help = "Example: layouttk view svg chip.oas chip.svg --cell TOP --layer 7/0")]
+    #[command(
+        after_help = "Example: layouttk view svg chip.oas chip.svg --cell TOP --layer 7/0\nOpen chip.svg in a browser or SVG viewer. The drawing uses a fitted view box based on the placed shapes and labels. Successful writes are quiet."
+    )]
     Svg(Drawing),
     /// Export a self-contained HTML preview with layer controls for a browser.
     #[command(
@@ -32,9 +40,13 @@ pub(super) enum Command {
     )]
     Html(Drawing),
     /// Export an embeddable SVG group, optionally for one stored element.
+    #[command(
+        after_help = "Example: layouttk view fragment chip.oas label.svg --cell TOP --element 2\nThe file contains a group to insert into an existing SVG. It keeps the cell's coordinate origin and flips the Y axis for SVG. Use query elements to find the stored element index."
+    )]
     Fragment {
         #[command(flatten)]
         drawing: Drawing,
+        /// Zero-based stored element index. Omit to draw the whole selected cell.
         #[arg(long)]
         element: Option<usize>,
     },

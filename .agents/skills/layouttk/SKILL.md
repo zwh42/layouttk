@@ -5,7 +5,7 @@ description: Generate, inspect, edit, extract, clip, compare, or convert GDSII a
 
 # layouttk
 
-Start with `layouttk --version` and `layouttk --help`. `layouttk describe --json`, when available, lists commands, options, defaults and local examples. Use `layouttk <command> --help` or `layouttk <group> <method> --help` to confirm the arguments supported by the installed binary. The command-line guides are `docs/en/command-line.md` and `docs/zh-CN/command-line.md` in the extracted archive or source checkout.
+Start with `layouttk --version` and `layouttk --help`. Use `layouttk <command> --help` or `layouttk <group> <method> --help` for arguments, a working example and the result format. Use `layouttk describe --json` for the local command index, or `layouttk describe --json query bounds` to retrieve only one command’s documentation when supported. Read an embedded guide with `layouttk guide --lang en` or `layouttk guide --lang zh-CN`. The corresponding Markdown is in `docs/en/command-line.md` and `docs/zh-CN/command-line.md` in the archive or source checkout.
 
 ## Work with files
 

@@ -28,7 +28,7 @@ mod view;
 #[command(
     version,
     about = "Create, inspect, edit, compare and convert GDSII and OASIS layouts",
-    after_help = "Start with layouttk inventory chip.oas to find the top cell and layer pairs.\nUse layouttk <command> --help for examples, or layouttk describe --json for the local command index."
+    after_help = "Examples:\n  layouttk inventory chip.oas\n  layouttk extract chip.oas metal.gds --top TOP --layer 7/0\n  layouttk clip chip.oas roi.oas --top TOP --layer 7/0 --window=0,0,100,40\n\nRead top_cells and shape_layers from inventory before choosing a cell and layer.\n7/0 means layer 7, datatype 0. DBU is one grid step. Multiply coordinates by dbu_nm to get nanometres.\n\nUse layouttk <command> --help for examples and options.\nUse layouttk guide --lang zh-CN for the built-in Chinese guide, or guide --lang en for English.\nUse layouttk describe --json for the complete command index, or describe --json query bounds for one command."
 )]
 struct Cli {
     /// Budget in bytes for retained OASIS data, independent of compressed file size.
@@ -41,69 +41,100 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Create a layout from a versioned JSON specification. Use - to read stdin.
-    #[command(
-        after_help = "Example JSON for layouttk create input.json chip.oas:\n{\"version\":1,\"name\":\"MASK\",\"dbu_nm\":1,\"cells\":[{\"name\":\"TOP\",\"elements\":[{\"kind\":\"rectangle\",\"layer\":[7,0],\"corner1\":[0,0],\"corner2\":[100,40]}]}]}"
-    )]
+    #[command(after_help = create::EXAMPLE, after_long_help = create::HELP)]
     Create {
+        /// JSON layout specification. Pass - to read it from stdin.
         #[arg(value_name = "SPEC.json|-")]
         spec: PathBuf,
+        /// Layout to write. Use a .gds or .oas suffix.
         output: PathBuf,
         /// Exact integer grid refinement. 2 halves the physical DBU and doubles all coordinates.
         #[arg(long, default_value_t = 1)]
         regrid_factor: u32,
     },
     /// Print library metadata, top cells, layers and stored element counts as JSON.
-    Inspect { input: PathBuf },
-    /// Scan a file for cell definitions, dependencies, layer pairs and repetition counts.
-    #[command(after_help = "Example: layouttk inventory chip.oas --top TOP --layer 7/0")]
-    Inventory {
+    #[command(
+        after_help = "Example: layouttk inspect chip.oas\nStdout is JSON with top_cells, layers, cell_count, element_counts and dbu_meters (metres per grid step). Counts are stored records, so one compact array counts once. Use inventory for per-cell and repetition counts."
+    )]
+    Inspect {
+        /// GDSII or OASIS file to inspect.
         input: PathBuf,
+    },
+    /// Scan a file for cell definitions, dependencies, layer pairs and repetition counts.
+    #[command(
+        after_help = "Examples: layouttk inventory chip.oas\n          layouttk inventory chip.oas --top TOP --layer 7/0\nRead report.top_cells, report.shape_layers, report.text_layers and report.dbu_nm first. Shape layers have number and datatype. Text layers use texttype in the datatype field. Per-cell counts describe stored records and local repetitions. They do not expand every placement from the top cell."
+    )]
+    Inventory {
+        /// GDSII or OASIS file to scan.
+        input: PathBuf,
+        /// Include only this cell and its dependencies. Omit to scan every cell.
         #[arg(long)]
         top: Option<String>,
+        /// Select a layer/type pair such as 7/0. Repeat to keep several pairs.
         #[arg(long = "layer", value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layers: Vec<Layer>,
     },
     /// Verify stored records and placed layer geometry of two files on the same grid.
     #[command(
-        after_help = "Example: layouttk verify source.gds copy.oas --left-top TOP --right-top TOP\nRead the JSON status: equal returns exit 0, different or a processing error returns exit 1."
+        after_help = "Example: layouttk verify source.gds copy.oas --left-top TOP --right-top TOP\nInputs must use matching grids. If needed, use resample first.\nRead report.geometry_equal for placed material and report.stored_equal for stored cells, placements, text and properties. Use report.cell_differences and report.layer_differences to locate changes. Status equal returns exit 0. Status different or a processing error returns exit 1."
     )]
     Verify {
+        /// First layout file, typically the reference.
         left: PathBuf,
+        /// Second layout file, typically the candidate.
         right: PathBuf,
+        /// Cell to compare in LEFT. Omit if LEFT has exactly one top cell.
         #[arg(long)]
         left_top: Option<String>,
+        /// Cell to compare in RIGHT. Omit if RIGHT has exactly one top cell.
         #[arg(long)]
         right_top: Option<String>,
+        /// Compare only this layer/type pair. Repeat to select several pairs.
         #[arg(long = "layer", value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layers: Vec<Layer>,
+        /// Maximum expanded placements and elements per input.
         #[arg(long, default_value_t = layouttk::hierarchy::DEFAULT_EXPANSION_LIMIT)]
         limit: usize,
+        /// Outline tolerance for paths and circles in DBU. This is not an XOR area threshold.
         #[arg(long, default_value_t = 0.25)]
         tolerance_dbu: f64,
     },
     /// Scan a file twice and write one flat geometry cell per requested window.
     #[command(
-        after_help = "Example: layouttk clip chip.oas roi.oas --top TOP --layer 7/0 --window=0,0,1000,800\nWindow coordinates are integer grid steps (DBU) in the selected top cell."
+        after_help = "Example: layouttk clip chip.oas roi.oas --top TOP --layer 7/0 --window=0,0,1000,800\nRepeat --window for multiple windows. Each produces a cell named WIN_1, WIN_2 and so on, including empty windows. The JSON report maps windows to cells. Output is flat filled polygons in the original top-cell coordinates. For labels, properties and hierarchy, use extract to preserve the selected layer records."
     )]
     Clip {
+        /// GDSII or OASIS input file. The command scans it twice.
         input: PathBuf,
+        /// Layout to write. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Cell whose coordinate system defines all windows.
         #[arg(long)]
         top: String,
+        /// Lower-left and upper-right corners in integer DBU. Use --window=-10,0,100,40 for negatives.
         #[arg(long = "window", value_parser = parse_window, value_name = "X0,Y0,X1,Y1", required = true, allow_hyphen_values = true)]
         windows: Vec<Window>,
+        /// Keep a layer/datatype pair. Repeat to select several pairs. Omit to keep all shape layers.
         #[arg(long = "layer", value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layers: Vec<Layer>,
+        /// Maximum number of placements to expand.
         #[arg(long, default_value_t = layouttk::hierarchy::DEFAULT_EXPANSION_LIMIT)]
         placement_limit: usize,
+        /// Maximum total polygon vertices written across all windows.
         #[arg(long, default_value_t = 4_000_000)]
         output_vertex_limit: usize,
+        /// Outline tolerance for paths and circles in DBU.
         #[arg(long, default_value_t = 0.25)]
         tolerance_dbu: f64,
     },
     /// Check that a target format can encode the source, without creating an output.
+    #[command(
+        after_help = "Example: layouttk check chip.oas --to gds --json\nRead can_write and diagnostics. Each diagnostic identifies a field and can identify a cell, element or layer. Exit 0 means the target can be written. Exit 1 means an error occurred. Without --json, success is quiet and the first error goes to stderr."
+    )]
     Check {
+        /// GDSII or OASIS file to check.
         input: PathBuf,
+        /// Output format to check, gds for GDSII or oas for OASIS.
         #[arg(long, value_name = "gds|oas")]
         to: layouttk::Format,
         /// Print all destination constraints and metadata normalizations as JSON.
@@ -114,70 +145,107 @@ enum Command {
         regrid_factor: u32,
     },
     /// Read and rewrite a layout. The output suffix selects the format.
+    #[command(
+        after_help = "Example: layouttk convert chip.oas chip.gds\nRun layouttk check chip.oas --to gds --json to see conversion diagnostics first. Successful conversion writes OUTPUT and is quiet. If encoding fails, an existing OUTPUT stays intact."
+    )]
     Convert {
+        /// GDSII or OASIS file to read.
         input: PathBuf,
+        /// Destination layout. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Exact grid refinement. 2 halves the physical DBU and doubles coordinates.
         #[arg(long, default_value_t = 1)]
         regrid_factor: u32,
     },
     /// Select layers during read and optionally retain one cell with its dependencies.
     #[command(
-        after_help = "Example: layouttk extract chip.oas metal.gds --top TOP --layer 7/0\nRepeat --layer to keep more than one layer/datatype pair."
+        after_help = "Example: layouttk extract chip.oas metal.gds --top TOP --layer 7/0\nFirst run layouttk inventory chip.oas to find cell names and layer pairs. Repeat --layer to keep several pairs. Kept cells retain their hierarchy and representable properties, and some definitions may be empty. Successful extraction is quiet. Run layouttk inventory metal.gds to check the result."
     )]
     Extract {
+        /// GDSII or OASIS file to read.
         input: PathBuf,
+        /// Layout to write. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Keep this cell and its dependencies. Omit to keep every definition.
         #[arg(long)]
         top: Option<String>,
+        /// Keep a layer/type pair. Repeat to keep several pairs. Omit to keep all layers.
         #[arg(long = "layer", value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layers: Vec<Layer>,
+        /// Exact grid refinement. 2 halves the physical DBU and doubles coordinates.
         #[arg(long, default_value_t = 1)]
         regrid_factor: u32,
     },
     /// Calculate polygon and path geometry from JSON without opening a layout file.
-    #[command(subcommand)]
+    #[command(
+        subcommand,
+        after_help = "Run layouttk geometry <method> --help for its JSON example, fields and result. Save the example JSON in a file and pass its filename, or pass - and send JSON on stdin. Read report.result on success. A ring is a list of [x,y] points with an implicit closing edge. For filled regions, use counterclockwise outer rings and clockwise holes. Lengths use grid steps (DBU). Continuous DBU accept fractional values."
+    )]
     Geometry(geometry::Command),
     /// Compute a Boolean operation on two placed layers and write the result.
     #[command(
-        after_help = "Example: layouttk boolean a.oas b.oas result.gds --op difference --left-top TOP --right-top TOP --left-layer 7/0 --right-layer 8/0 --output-layer 7/0"
+        after_help = "Example: layouttk boolean a.oas b.oas result.gds --op difference --left-top TOP --right-top TOP --left-layer 7/0 --right-layer 8/0 --output-layer 7/0\nInputs must have the same grid. Both layers are resolved into their respective top-cell coordinates. Difference subtracts RIGHT from LEFT. The result is a flat TOP cell, with holes split into independently filled polygons. Empty results are valid and contain an empty TOP cell. Read report.file and report.polygons."
     )]
     Boolean {
+        /// Layout supplying the first layer.
         left: PathBuf,
+        /// Layout supplying the second layer. It may be the same file as LEFT.
         right: PathBuf,
+        /// Layout to write. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Choose union, intersection, difference, or xor.
         #[arg(long)]
         op: layouttk::geometry::BooleanOp,
+        /// Cell whose placed shapes supply the first layer.
         #[arg(long)]
         left_top: String,
+        /// Cell whose placed shapes supply the second layer.
         #[arg(long)]
         right_top: String,
+        /// Shape layer/datatype to use from LEFT.
         #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         left_layer: Layer,
+        /// Shape layer/datatype to use from RIGHT.
         #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         right_layer: Layer,
+        /// Layer/datatype for the resulting polygons in TOP.
         #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         output_layer: Layer,
+        /// Outline tolerance for paths and circles in DBU.
         #[arg(long, default_value_t = 0.25)]
         tolerance_dbu: f64,
+        /// Maximum expanded placements and elements per input.
         #[arg(long, default_value_t = layouttk::hierarchy::DEFAULT_EXPANSION_LIMIT)]
         limit: usize,
     },
     /// Get placed shapes, bounds, areas, labels, or cell information as JSON.
-    #[command(subcommand)]
+    #[command(
+        subcommand,
+        after_help = "Example: layouttk query bounds chip.oas --cell TOP\nFind an exact cell name with layouttk inventory. Run layouttk query <method> --help for the result fields, units and a command example."
+    )]
     Query(query::Command),
     /// Apply a versioned set of cell, layer, or element edits in one file write.
-    #[command(after_help = edit::HELP)]
+    #[command(after_help = edit::EXAMPLE, after_long_help = edit::HELP)]
     Edit {
+        /// GDSII or OASIS file to edit.
         input: PathBuf,
+        /// JSON list of operations. Pass - to read it from stdin.
         #[arg(value_name = "EDITS.json|-")]
         spec: PathBuf,
+        /// Layout to write after all edits succeed. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Exact grid refinement when encoding the edited layout.
         #[arg(long, default_value_t = 1)]
         regrid_factor: u32,
     },
     /// Re-express the layout on a new grid while preserving physical dimensions.
+    #[command(
+        after_help = "Example: layouttk resample chip.oas fine.oas --dbu-nm 0.5\nThe default exact mode fails if any dimension falls between points on the target grid. Use --rounding nearest to allow rounding. It rounds half-grid ties away from zero. The output file is written only after validation succeeds."
+    )]
     Resample {
+        /// GDSII or OASIS file on the original grid.
         input: PathBuf,
+        /// Layout to write on the target grid. Use a .gds or .oas suffix.
         output: PathBuf,
         /// Physical size of one new grid step in nanometres.
         #[arg(long)]
@@ -187,32 +255,72 @@ enum Command {
         rounding: Rounding,
     },
     /// Change the physical size of a grid step, keeping stored coordinates unchanged.
+    #[command(
+        after_help = "Example: layouttk reinterpret-dbu chip.oas scaled.oas --dbu-nm 2\nA length of 100 DBU stays 100 DBU. On a 2 nm grid it measures 200 nm. Use resample to preserve physical dimensions while changing the stored coordinates."
+    )]
     ReinterpretDbu {
+        /// GDSII or OASIS file to rescale.
         input: PathBuf,
+        /// Layout to write with the new units. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Physical size of one new grid step in nanometres.
         #[arg(long)]
         dbu_nm: f64,
     },
     /// Inspect GDSII units and records, hash content, or work with raw cells.
-    #[command(subcommand)]
+    #[command(
+        subcommand,
+        after_help = "Example: layouttk gds index chip.gds\nUse layouttk gds <method> --help for the input format, output and options. Use inventory for GDSII or OASIS layout content."
+    )]
     Gds(gds::Command),
     /// Exchange binary masks with layout layers, or export a window as PNG.
-    #[command(subcommand)]
+    #[command(
+        subcommand,
+        after_help = "Example: layouttk raster png chip.oas roi.png --cell TOP --layer 7/0 --window=0,0,100,40 --pixel-size 5\nRow 0 is the top row. Use layouttk raster <method> --help for pixel sizes and examples."
+    )]
     Raster(raster::Command),
     /// Export layer drawings as SVG or a self-contained HTML preview.
-    #[command(subcommand)]
+    #[command(
+        subcommand,
+        after_help = "Example: layouttk view html chip.oas preview.html --cell TOP\nOpen the result in a browser on the same machine. It uses no network assets."
+    )]
     View(view::Command),
     /// Export or import the stored model as versioned JSON, including properties.
+    #[command(
+        after_help = "Example: layouttk model export chip.oas --output chip.json\n         layouttk model import chip.json restored.oas\nThe JSON includes stored records, properties and repetitions. Use create for a shorter input format for simple layouts."
+    )]
     Model {
         #[command(subcommand)]
         command: edit::Model,
     },
     /// List the commands and parameters supported by this binary.
+    #[command(
+        after_help = "Examples: layouttk describe --json\n          layouttk describe --json geometry offset\nWith no command path, the JSON contains the full command tree. Supplying a path returns only that command or group and its arguments. Without --json, this prints help text."
+    )]
     Describe {
         /// Print the command index as JSON on stdout.
         #[arg(long)]
         json: bool,
+        /// Optional command path, for example query bounds.
+        #[arg(value_name = "COMMAND")]
+        command: Vec<String>,
     },
+    /// Print the built-in command-line guide in English or Simplified Chinese.
+    #[command(
+        after_help = "Example: layouttk guide --lang zh-CN\nStdout is a Markdown guide with examples for extracting, checking and processing layouts. It is built into the binary."
+    )]
+    Guide {
+        /// Language of the guide.
+        #[arg(long, value_enum, default_value = "en")]
+        lang: Language,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Language {
+    En,
+    #[value(name = "zh-CN", aliases = ["zh-cn", "zh"])]
+    ZhCn,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -247,7 +355,7 @@ fn command_index(command: &clap::Command) -> serde_json::Value {
     serde_json::json!({
         "name": command.get_name(),
         "about": command.get_about().map(ToString::to_string),
-        "details": command.get_after_help().map(ToString::to_string),
+        "details": command.get_after_long_help().or_else(|| command.get_after_help()).map(ToString::to_string),
         "arguments": command.get_arguments().map(|arg| serde_json::json!({
             "id": arg.get_id().as_str(),
             "long": arg.get_long(),
@@ -255,6 +363,7 @@ fn command_index(command: &clap::Command) -> serde_json::Value {
             "position": arg.get_index(),
             "required": arg.is_required_set(),
             "help": arg.get_help().map(ToString::to_string),
+            "value_names": arg.get_value_names().into_iter().flatten().map(|name| name.as_str()).collect::<Vec<_>>(),
             "defaults": arg.get_default_values().iter().map(|v| v.to_string_lossy()).collect::<Vec<_>>(),
             "takes_values": arg.get_action().takes_values(),
             "repeatable": matches!(arg.get_action(), clap::ArgAction::Append | clap::ArgAction::Count),
@@ -262,6 +371,29 @@ fn command_index(command: &clap::Command) -> serde_json::Value {
         })).collect::<Vec<_>>(),
         "commands": command.get_subcommands().filter(|sub| sub.get_name() != "help").map(command_index).collect::<Vec<_>>(),
     })
+}
+
+fn describe(json: bool, path: &[String]) -> CliResult<()> {
+    let mut root = Cli::command();
+    root.build();
+    let mut command = &mut root;
+    for (index, name) in path.iter().enumerate() {
+        command = command.find_subcommand_mut(name).ok_or_else(|| {
+            format!(
+                "unknown command path {:?}. Use layouttk --help",
+                path[..=index].join(" ")
+            )
+        })?;
+    }
+    if json {
+        print_report(
+            "ok",
+            serde_json::json!({"version": env!("CARGO_PKG_VERSION"), "cli": command_index(command)}),
+        )?;
+    } else {
+        command.print_long_help()?;
+    }
+    Ok(())
 }
 
 fn parse_layer(value: &str) -> Result<Layer, String> {
@@ -560,15 +692,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Command::Raster(command) => command.run(options)?,
         Command::View(command) => command.run(options)?,
         Command::Model { command } => command.run(options)?,
-        Command::Describe { json: true } => {
-            let mut clap = Cli::command();
-            clap.build();
-            print_report(
-                "ok",
-                serde_json::json!({"version": env!("CARGO_PKG_VERSION"), "cli": command_index(&clap)}),
-            )?;
+        Command::Describe { json, command } => describe(json, &command)?,
+        Command::Guide { lang } => {
+            let guide = match lang {
+                Language::En => include_str!("../../docs/en/command-line.md"),
+                Language::ZhCn => include_str!("../../docs/zh-CN/command-line.md"),
+            };
+            io::stdout().lock().write_all(guide.as_bytes())?;
         }
-        Command::Describe { json: false } => Cli::command().print_long_help()?,
     }
     Ok(())
 }
@@ -587,6 +718,7 @@ fn main() -> ExitCode {
             | Command::Model { .. }
             | Command::Raster(_)
             | Command::View(_)
+            | Command::Describe { json: true, .. }
     );
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
