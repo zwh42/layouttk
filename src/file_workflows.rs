@@ -230,7 +230,8 @@ fn selected_top(layout: &Layout, top: Option<&str>) -> Result<String> {
     }
 }
 
-fn placed_rings(
+/// Outline filled shapes in the root coordinates, preserving each shape's fill under reflection.
+pub fn placed_rings(
     layout: &Layout,
     top: &str,
     limit: usize,

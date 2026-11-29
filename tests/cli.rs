@@ -468,3 +468,475 @@ fn file_inventory_verification_and_clip_reports() {
     assert_eq!(json["status"], "error");
     assert_eq!(valid, std::fs::read(root.join("clip.gds")).unwrap());
 }
+
+fn json_stdin(dir: &Path, args: &[&str], request: &Value) -> Output {
+    let mut process = Command::new(env!("CARGO_BIN_EXE_layouttk"))
+        .current_dir(dir)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    serde_json::to_writer(process.stdin.take().unwrap(), request).unwrap();
+    process.wait_with_output().unwrap()
+}
+
+fn parsed(output: Output) -> Value {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn split_layout(dir: &Path) {
+    let output = json_stdin(
+        dir,
+        &["create", "-", "chip.oas"],
+        &json!({
+            "version": 1, "name": "CHIP", "dbu_nm": 1,
+            "cells": [
+                {"name": "TOP", "elements": [
+                    {"kind": "reference", "target": "LEAF", "origin": [0,0]},
+                    {"kind": "rectangle", "layer": [8,0], "corner1": [2,2], "corner2": [8,8]},
+                    {"kind": "text", "layer": [7,3], "origin": [0,0], "text": "<tag>&"}
+                ]},
+                {"name": "LEAF", "elements": [
+                    {"kind": "rectangle", "layer": [7,0], "corner1": [0,0], "corner2": [10,10]}
+                ]}
+            ]
+        }),
+    );
+    assert!(output.status.success(), "{:?}", output.stderr);
+}
+
+#[test]
+fn geometry_commands_are_discoverable_and_accept_typed_stdin() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let box_ring = json!([[0, 0], [10, 0], [10, 10], [0, 10]]);
+    let cases = [
+        (
+            "boolean",
+            json!({"op": "xor", "subject": [box_ring], "clip": [box_ring]}),
+        ),
+        (
+            "offset",
+            json!({"polygons":[box_ring],"distance":2,"join":"round"}),
+        ),
+        (
+            "slice",
+            json!({"polygons":[box_ring],"positions":[4,6],"axis":"x"}),
+        ),
+        (
+            "inside",
+            json!({"points":[[0,5],[20,20]],"polygons":[box_ring],"include_boundary":false}),
+        ),
+        ("fracture", json!({"polygons":[box_ring],"max_points":3})),
+        ("rectangle", json!({"corner1":[0,0],"corner2":[10,10]})),
+        ("ellipse", json!({"center":[0,0],"radii":[10,5]})),
+        (
+            "elliptic-sector",
+            json!({"center":[0,0],"outer":[20,30],"inner":[10,15],"start_deg":0,"sweep_deg":90}),
+        ),
+        (
+            "regular-polygon",
+            json!({"center":[0,0],"radius":10,"sides":5}),
+        ),
+        ("fillet", json!({"points":box_ring,"radius":[2,2,2,2]})),
+        (
+            "transform",
+            json!({"points":[[10,20]],"translation":[5,0],"angle_deg":90}),
+        ),
+        ("scale", json!({"points":[[10,20]],"sx":2,"sy":3})),
+        ("mirror", json!({"points":[[10,20]],"a":[0,0],"b":[0,45]})),
+        ("polygon-text", json!({"text":"A\tB","size":90})),
+        ("bezier", json!({"controls":[[0,0],[20,30],[40,0]]})),
+        (
+            "curve",
+            json!({"start":[0,0],"segments":[{"kind":"line","end":[40,0]},{"kind":"turn","radius":20,"angle_deg":90}]}),
+        ),
+        ("hobby", json!({"points":[[0,0],[20,30],[40,0]]})),
+        (
+            "build-path",
+            json!({"start":[0,0],"tracks":[{"layer":"7/0","width":2}],"sections":[{"samples":[[0,[0,0]],[1,[50,0]]],"ends":[[4,0]]}]}),
+        ),
+        (
+            "arc",
+            json!({"start":[10,0],"radii":[10,10],"initial_deg":0,"final_deg":90}),
+        ),
+        (
+            "path-fillet",
+            json!({"a":[0,0],"b":[20,0],"c":[20,20],"radius":5}),
+        ),
+        (
+            "offset-spine",
+            json!({"points":[[0,0],[10,0]],"offsets":[2,2]}),
+        ),
+        ("snap", json!({"points":[[0.3,0.6],[10.1,20.5]]})),
+        (
+            "stroke",
+            json!({"points":[[0,0],[20,20]],"widths":[4,6],"offsets":[0,0],"cap":{"custom":[1,2]}}),
+        ),
+        (
+            "robust-stroke",
+            json!({"sections":[{"points":[[0,0],[20,20]],"widths":[4,6],"offsets":[0,0]}]}),
+        ),
+    ];
+    let list = parsed(success(root, &["describe", "--json"]));
+    let declared = list["report"]["cli"]["commands"].as_array().unwrap();
+    let geometry = declared
+        .iter()
+        .find(|cmd| cmd["name"] == "geometry")
+        .unwrap();
+    let methods = geometry["commands"].as_array().unwrap();
+    assert_eq!(methods.len(), cases.len());
+    for (name, spec) in cases {
+        let help = methods
+            .iter()
+            .find(|method| method["name"] == name)
+            .unwrap();
+        assert!(
+            help["details"]
+                .as_str()
+                .is_some_and(|line| !line.is_empty())
+        );
+        let output = json_stdin(root, &["geometry", name, "-"], &spec);
+        assert!(
+            output.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let data = parsed(output);
+        assert_eq!(data["schema_version"], 1);
+        let result = &data["report"]["result"];
+        assert!(!result.is_null(), "{name}");
+        match name {
+            "boolean" => assert_eq!(result, &json!([])),
+            "inside" => assert_eq!(result, &json!([false, false])),
+            "transform" => assert_eq!(result, &json!([[-15, 10]])),
+            "snap" => assert_eq!(result, &json!([[0, 1], [10, 21]])),
+            _ => {}
+        }
+    }
+    let invalid = json_stdin(
+        root,
+        &["geometry", "rectangle", "-"],
+        &json!({"corner1":[0,0],"typo":true}),
+    );
+    assert!(!invalid.status.success());
+    let error: Value = serde_json::from_slice(&invalid.stdout).unwrap();
+    assert_eq!(error["status"], "error");
+}
+
+#[test]
+fn file_geometry_queries_and_edits_preserve_layout_semantics() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    split_layout(root);
+    let common = ["chip.oas", "--cell", "TOP"];
+    let query = |method| {
+        let mut args = vec!["query", method];
+        args.extend(common);
+        parsed(success(root, &args))
+    };
+    assert_eq!(query("dependencies")["report"]["result"], json!(["LEAF"]));
+    assert_eq!(
+        query("bounds")["report"]["result"],
+        json!([[0, 0], [10, 10]])
+    );
+    assert_eq!(query("area")["report"]["result"][0]["area_dbu2"], 100.0);
+    assert_eq!(
+        query("layers")["report"]["result"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(
+        query("reference-boxes")["report"]["result"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let text = parsed(success(
+        root,
+        &[
+            "query", "elements", "chip.oas", "--cell", "TOP", "--kind", "label",
+        ],
+    ));
+    assert_eq!(text["report"]["result"]["records"][0]["index"], 2);
+    let window = parsed(success(
+        root,
+        &[
+            "query",
+            "window",
+            "chip.oas",
+            "--cell",
+            "TOP",
+            "--layer",
+            "7/0",
+            "--window=3,3,4,4",
+        ],
+    ));
+    assert_eq!(window["report"]["result"][0].as_array().unwrap().len(), 4);
+
+    success(
+        root,
+        &[
+            "boolean",
+            "chip.oas",
+            "chip.oas",
+            "ring.gds",
+            "--op",
+            "difference",
+            "--left-top",
+            "TOP",
+            "--right-top",
+            "TOP",
+            "--left-layer",
+            "7/0",
+            "--right-layer",
+            "8/0",
+            "--output-layer",
+            "9/0",
+        ],
+    );
+    let ring = layouttk::read(root.join("ring.gds"), None).unwrap();
+    let area = ring.area_by_layer("TOP", None, 100, 0.25).unwrap();
+    assert_eq!(
+        area[&Layer {
+            number: 9,
+            datatype: 0
+        }],
+        64.0
+    );
+
+    let pack = parsed(success(
+        root,
+        &[
+            "query", "polygons", "ring.gds", "--cell", "TOP", "--layer", "9/0", "--placed",
+        ],
+    ));
+    let patch = json!({"version":1,"operations":[
+        {"op":"rename_cell","old":"LEAF","new":"RENAMED"},
+        {"op":"remap_layers","layers":{"7/0":"5/0"}},
+        {"op":"add_packed_polygons","cell":"TOP","layer":"9/0","vertices":pack["report"]["vertices"],"indptr":pack["report"]["indptr"]},
+        {"op":"set_element_properties","cell":"RENAMED","index":0,"properties":[
+            {"name":"dose","name_reference":null,"standard":false,"values":[{"Unsigned":5}]}
+        ]}
+    ]});
+    let report = parsed(json_stdin(
+        root,
+        &["edit", "chip.oas", "-", "changed.oas"],
+        &patch,
+    ));
+    assert_eq!(report["report"]["operations"][1]["elements"], 1);
+    let edited = layouttk::read(root.join("changed.oas"), None).unwrap();
+    assert_eq!(edited.dependencies("TOP", true).unwrap(), ["RENAMED"]);
+    assert_eq!(
+        edited.area_by_layer("TOP", None, 100, 0.25).unwrap()[&Layer {
+            number: 9,
+            datatype: 0
+        }],
+        64.0
+    );
+    let record = edited
+        .cells
+        .iter()
+        .find(|c| c.name == "RENAMED")
+        .unwrap()
+        .elements
+        .first()
+        .unwrap();
+    assert_eq!(
+        record.properties()[0].values,
+        [layouttk::PropertyValue::Unsigned(5)]
+    );
+
+    success(
+        root,
+        &["model", "export", "changed.oas", "--output", "model.json"],
+    );
+    success(root, &["model", "import", "model.json", "restored.oas"]);
+    assert_eq!(
+        edited,
+        layouttk::read(root.join("restored.oas"), None).unwrap()
+    );
+
+    let before = std::fs::read(root.join("changed.oas")).unwrap();
+    let failure = json_stdin(
+        root,
+        &["edit", "changed.oas", "-", "changed.oas"],
+        &json!({"version":1,"operations":[
+            {"op":"rename_cell","old":"TOP","new":"DIE"},
+            {"op":"remove_elements","cell":"DIE","indices":[100000]}
+        ]}),
+    );
+    assert!(!failure.status.success());
+    assert!(String::from_utf8_lossy(&failure.stderr).contains("operations[1]"));
+    assert_eq!(std::fs::read(root.join("changed.oas")).unwrap(), before);
+
+    success(
+        root,
+        &["resample", "chip.oas", "fine.oas", "--dbu-nm", "0.5"],
+    );
+    let fine = layouttk::read(root.join("fine.oas"), None).unwrap();
+    assert_eq!(fine.dbu_meters, 0.5e-9);
+    assert_eq!(
+        fine.bounds_in("TOP", None, 100, 0.25).unwrap().unwrap().1.x,
+        20
+    );
+    success(
+        root,
+        &["reinterpret-dbu", "chip.oas", "larger.oas", "--dbu-nm", "2"],
+    );
+    let larger = layouttk::read(root.join("larger.oas"), None).unwrap();
+    assert_eq!(larger.dbu_meters, 2e-9);
+    assert_eq!(
+        larger
+            .bounds_in("TOP", None, 100, 0.25)
+            .unwrap()
+            .unwrap()
+            .1
+            .x,
+        10
+    );
+}
+
+#[test]
+fn gds_records_keep_original_cell_bytes_and_content_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    split_layout(root);
+    success(root, &["convert", "chip.oas", "chip.gds"]);
+    let units = parsed(success(root, &["gds", "units", "chip.gds"]));
+    assert!((units["report"]["dbu_nm"].as_f64().unwrap() - 1.).abs() < 1e-12);
+    let index = parsed(success(root, &["gds", "index", "chip.gds"]));
+    assert_eq!(index["report"]["cells"][1]["dependencies"], json!(["LEAF"]));
+    success(
+        root,
+        &["gds", "raw-cell", "chip.gds", "leaf.bin", "--cell", "LEAF"],
+    );
+    let encoded = std::fs::read(root.join("leaf.bin")).unwrap();
+    let file = std::fs::File::open(root.join("chip.gds")).unwrap();
+    let original = layouttk::gds_tools::get_binary_cells(file).unwrap();
+    assert_eq!(encoded, original["LEAF"]);
+    success(root, &["gds", "canonical", "chip.gds", "canonical.bin"]);
+    success(
+        root,
+        &["gds", "cell", "chip.oas", "top.bin", "--cell", "TOP"],
+    );
+    success(
+        root,
+        &[
+            "gds",
+            "element",
+            "chip.oas",
+            "first.bin",
+            "--cell",
+            "TOP",
+            "--index",
+            "0",
+        ],
+    );
+    success(
+        root,
+        &[
+            "gds",
+            "timestamp",
+            "chip.gds",
+            "dated.gds",
+            "--timestamp",
+            "2026,3,4,12,0,0",
+        ],
+    );
+    let hash = |file| parsed(success(root, &["gds", "hash", file]))["report"]["sha1"].clone();
+    assert_eq!(hash("chip.gds"), hash("dated.gds"));
+    let packed = json_stdin(
+        root,
+        &["gds", "assemble", "-", "merged.gds"],
+        &json!({
+            "version":1, "name":"MERGED", "dbu_nm":1, "timestamp":[2026,3,4,12,0,0],
+            "cells":[{"kind":"gds","file":"chip.gds","cell":"TOP"},{"kind":"raw","file":"leaf.bin"}]
+        }),
+    );
+    assert!(packed.status.success(), "{:?}", packed.stderr);
+    let merged = layouttk::gds_tools::get_binary_cells(
+        std::fs::File::open(root.join("merged.gds")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(original, merged);
+}
+
+#[test]
+fn raster_and_preview_outputs_are_local_and_have_expected_orientation() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let pixels = json!([[true, false, true], [false, true, false]]);
+    let added = json_stdin(
+        root,
+        &[
+            "raster", "add-mask", "-", "mask.oas", "--cell", "TOP", "--layer", "7/0",
+        ],
+        &json!({"pixels": pixels, "dbu_nm":1, "origin":[-4,-2], "pixel_size":3}),
+    );
+    assert!(added.status.success(), "{:?}", added.stderr);
+    let window = [
+        "mask.oas",
+        "--cell",
+        "TOP",
+        "--layer",
+        "7/0",
+        "--window=-4,-2,5,4",
+        "--pixel-size",
+        "3",
+    ];
+    let mut args = vec!["raster", "to-mask"];
+    args.extend(window);
+    assert_eq!(parsed(success(root, &args))["report"]["pixels"], pixels);
+    let mut args = vec!["raster", "png", "mask.oas", "mask.png"];
+    args.extend(&window[1..]);
+    success(root, &args);
+    let image = std::fs::read(root.join("mask.png")).unwrap();
+    assert_eq!(&image[..8], b"\x89PNG\r\n\x1a\n");
+    let length = u32::from_be_bytes(image[33..37].try_into().unwrap()) as usize;
+    assert_eq!(&image[37..41], b"IDAT");
+    let mut data = Vec::new();
+    flate2::read::ZlibDecoder::new(&image[41..41 + length])
+        .read_to_end(&mut data)
+        .unwrap();
+    assert_eq!(data, [0, 255, 0, 255, 0, 0, 255, 0]);
+
+    split_layout(root);
+    success(
+        root,
+        &["view", "svg", "chip.oas", "chip.svg", "--cell", "TOP"],
+    );
+    success(
+        root,
+        &["view", "html", "chip.oas", "chip.html", "--cell", "TOP"],
+    );
+    success(
+        root,
+        &[
+            "view",
+            "fragment",
+            "chip.oas",
+            "label.svg",
+            "--cell",
+            "TOP",
+            "--element",
+            "2",
+        ],
+    );
+    for path in ["chip.svg", "chip.html", "label.svg"] {
+        let text = std::fs::read_to_string(root.join(path)).unwrap();
+        assert!(text.contains("&lt;tag&gt;&amp;"));
+        assert!(!text.contains("<tag>"));
+    }
+}

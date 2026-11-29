@@ -1,6 +1,24 @@
 # GDSII and OASIS command-line tools
 
-Install the CLI with `cargo install layouttk --locked` or unpack the standalone archive for Linux x86_64, macOS arm64, or Windows x64. Standalone archives require no Python or Rust installation. Run `layouttk --help` for the commands and `layouttk create --help` for command-specific options. [Release downloads](https://github.com/zwh42/layouttk/releases/latest) · [Python API](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_api/)
+Download and unpack the command-line archive for Linux x86_64, macOS arm64, or Windows x64. It runs without installing Python or Rust. On an internal network, use the archive your team has imported. The examples use layouttk 0.3.0. [Release downloads](https://github.com/zwh42/layouttk/releases/latest)
+
+## Extract one layer from an existing layout
+
+1. If your team has already installed `layouttk`, open a terminal in the folder containing your layout and use the commands below as written. If you unpacked the archive yourself, copy your layout file into the unpacked folder and open a terminal there. Start each command with `./layouttk` on Linux or macOS, or `.\layouttk.exe` in Windows PowerShell.
+2. Run `layouttk --version` to check that it starts. Then run `layouttk inventory chip.oas`, replacing `chip.oas` with your filename. Put filenames that contain spaces in double quotes. In the results, `top_cells` lists top cells and `shape_layers` lists layers containing shapes. Each layer has a `number` and a `datatype`.
+3. Run the command below. Replace `TOP` and `7/0` with the top cell and layer pair you want. `metal.gds` is the output file. Choose a filename that is free to use.
+
+   ```sh
+   layouttk extract chip.oas metal.gds --top TOP --layer 7/0
+   ```
+
+4. Look for `metal.gds` in the same folder. Run `layouttk inventory metal.gds` to check its layer, or open it in KLayout to check the shapes. If you cannot find the output, check the filename, top cell and layer against the inventory.
+
+Run `layouttk --help` for other commands or `layouttk extract --help` for options for this command.
+
+## Other ways to install
+
+With Rust installed, you can run `cargo install layouttk --locked`.
 
 On Apple Silicon macOS or Linux x86_64, Homebrew can install the prebuilt CLI from the project tap.
 
@@ -54,7 +72,7 @@ Provide one positive grid spacing. Use `dbu_nm` for nanometres per DBU. Version-
 | `text` | `layer` with texttype as its second item, `origin`, `text` | |
 | `reference` | `target`, `origin` | `angle_deg` (default `0`), `reflect_x` (default `false`), `magnification` (default `1`), `array` |
 
-An `array` contains `columns`, `rows`, `column_step`, and `row_step`. Steps are vectors in the containing cell's coordinates. A path has flush ends. Use Python for custom caps, text styles, typed properties, and other repetition types.
+An `array` contains `columns`, `rows`, `column_step`, and `row_step`. Steps are vectors in the containing cell's coordinates. A path in this short format has flush ends. Use `model export` to see the full stored record structure, including end styles, label styles, typed properties, and other repetitions.
 
 ## Inspect, extract, and convert
 
@@ -70,7 +88,7 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.2.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.2.0/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.3.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.3.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.3.0/layouttk/guides/raster_images/).
 
 ## Inventory and verify a handoff
 
@@ -95,3 +113,40 @@ layouttk clip mask.oas clips.oas --top TOP --layer 67/20 \
 Corners are ordered `x0,y0,x1,y1` in root DBU. A seekable source is scanned twice. The first pass retains the graph and the second keeps clipped output. Output is one atomically replaced file with independent, flat polygon cells `WIN_1`, `WIN_2`, and so on. Original coordinates are preserved. Empty and repeated windows retain their positions in the JSON report. Polygon output represents filled material. Paths and circles are outlined, arrays are expanded up to `--placement-limit`, and labels and source properties are omitted.
 
 Use `--output-vertex-limit` to limit the total stored output across windows. The source still needs space for graph, name tables and decoder buffers. Very large compact arrays may exceed the placement limit, even for a small window. Use the in-memory `analysis.clip_windows` for already loaded layouts and `extract` for hierarchy-preserving layer selection.
+
+## Find a command for your task
+
+Run `layouttk --help` for the command groups in your installed version. For example, `layouttk geometry --help` lists the geometry methods, and `layouttk geometry offset --help` describes the fields for growing or shrinking shapes. `layouttk describe --json` gives an agent the same command index locally.
+
+| What you want to do | Command |
+| --- | --- |
+| Combine two layers or cut one from another | `boolean` for two layout files. Use `--op union`, `intersection`, `difference`, or `xor`. |
+| Draw polygons, generate curves and tracks, or calculate on coordinates | `geometry` with one method and a JSON request. Use `-` as the filename to read from standard input. |
+| Find the size, area, layers, references, or labels in a cell | `query bounds`, `area`, `layers`, `dependencies`, `reference-boxes`, or `elements --kind label`. |
+| Get whole shapes that overlap a window or exchange packed polygon arrays | `query window` keeps the full outlines. `query polygons` returns `vertices` and `indptr`. Use `clip` to trim shapes at the edge of the window. |
+| Rename, import, or flatten cells, map layers, or change properties and repetitions | `edit` takes an ordered list of changes. Run `layouttk edit --help` for all operation names and fields. |
+| Save or restore the full set of stored records | `model export` and `model import` exchange versioned JSON, including typed properties and compact repetitions. |
+| Change grid spacing | `resample` keeps physical size. `reinterpret-dbu` changes physical size and keeps the coordinate numbers. Both take `--dbu-nm`. |
+| Build a layout from a black-and-white mask or view a layout window as pixels | `raster add-mask`, `raster to-mask`, or `raster png`. Row 0 is the top of the image. |
+| Share a drawing that opens in a browser | `view svg`, `view html`, or `view fragment`. The HTML preview includes layer toggles. |
+| Check GDSII units or compare content across timestamp changes | `gds units`, `gds index`, `gds hash`, and `gds timestamp`. Use `gds --help` for binary cell and record operations. |
+
+### Combine two layers and open the result
+
+This subtracts layer `8/0` in `b.oas` from layer `7/0` in `a.oas` and writes one flat `TOP` cell on layer `7/0` in `result.gds`. Set the top cell and layer pair separately for each input. The two files must use the same grid. The output contains filled polygons.
+
+```sh
+layouttk boolean a.oas b.oas result.gds --op difference --left-top TOP --right-top TOP --left-layer 7/0 --right-layer 8/0 --output-layer 7/0
+layouttk inventory result.gds
+layouttk view html result.gds result.html --cell TOP
+```
+
+Open `result.gds` in KLayout or `result.html` in a browser. If the subtraction leaves no material, `TOP` still exists and the result has zero polygons.
+
+### Automation reference
+
+`geometry`, `query`, `raster to-mask` and other report commands use a `schema_version`, `status` and `report` envelope. `model export` emits the versioned model document itself. File commands that finish with empty stdout signal success with exit code 0. Read stderr for diagnostics and check the exit code. New commands return `status: error` for processing failures. Argument parser errors can be plain text.
+
+Most point lists are `[x,y]` pairs. `model` and `query elements` use the structured record representation, with coordinates as objects and explicit property value types. `query polygons --placed` packs unioned material as independent filled polygons. `edit` can insert the packed result using `add_packed_polygons`; each ring starts at an entry in `indptr`, the first entry is zero and the last is the vertex count. Model JSON and polygon arrays are file exchange formats. NumPy, PyTorch, DLPack object sharing, and user-supplied function callbacks are in-process Python or Rust APIs. Sampled coordinates and profiles can be passed to CLI geometry methods.
+
+The built-in preview expands placements up to `--limit`. SVG is a drawing of placed geometry and labels. The raster commands sample pixel centers in the chosen cell coordinates and require the window dimensions to be multiples of `--pixel-size`. Large requests are subject to expansion and image budgets. Use `clip` to extract an area first if you only need a small part of a large file.

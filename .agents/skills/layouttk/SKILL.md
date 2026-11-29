@@ -1,11 +1,11 @@
 ---
 name: layouttk
-description: Generate, inspect, extract, convert, or verify GDSII and OASIS layouts with layouttk. Use for hierarchy-aware layer selection, NumPy or PyTorch polygon exchange, and converting between binary images and layout layers.
+description: Generate, inspect, edit, extract, clip, compare, or convert GDSII and OASIS layouts with layouttk. Use its local CLI for polygon operations, binary masks, previews, and layout handoff.
 ---
 
 # layouttk
 
-Use `layouttk --help` to discover the local CLI. In a source checkout, `cargo run --locked -- <subcommand>` runs the checked-out CLI. For scripted construction, geometry comparison, windows, or array manipulation, use `import layouttk` with the `layouttk[numpy]` or `layouttk[torch]` extra when needed.
+Start with `layouttk --version` and `layouttk --help`. `layouttk describe --json`, when available, lists commands, options, defaults and local examples. Use `layouttk <command> --help` or `layouttk <group> <method> --help` to confirm the arguments supported by the installed binary. The command-line guides are `docs/en/command-line.md` and `docs/zh-CN/command-line.md` in the extracted archive or source checkout.
 
 ## Work with files
 
@@ -21,6 +21,15 @@ Use `layouttk --help` to discover the local CLI. In a source checkout, `cargo ru
 {"version":1,"name":"MASK","dbu_nm":1,"cells":[{"name":"TOP","elements":[{"kind":"rectangle","layer":[67,20],"corner1":[0,0],"corner2":[100,40]}]}]}
 ```
 
+## Analyze and edit from the CLI
+
+- Use `layouttk boolean a.gds b.oas result.oas --op difference --left-top TOP --right-top TOP --left-layer 67/20 --right-layer 67/20 --output-layer 67/20`. Both inputs need the same grid. The output `TOP` contains the resulting filled polygons.
+- Use `layouttk geometry --help` for calculations on JSON coordinates and `layouttk geometry <method> --help` for input examples. Pass `-` as the request filename to use stdin.
+- Use `layouttk query bounds chip.oas --cell TOP` for placed bounds, `query elements` for records and `query polygons --placed` for packed material with `vertices` and `indptr`. Use `inventory` to find the cell and layer first.
+- Use `layouttk edit --help` for cell, layer and element operations. `layouttk model export chip.oas` shows stored element, repetition and property records. Edits run in order and replace the target only after successful validation and encoding.
+- Use `layouttk raster --help` for binary image exchange and PNG output, `layouttk view --help` for SVG or HTML, and `layouttk gds --help` for GDSII units, raw records and hashes. Choose actual commands shown by the installed version.
+- Read the report status and check generated files with `inventory`, `verify`, or an independent reader. File-writing commands that finish with empty stdout still report success through the exit code.
+
 ## Work with geometry in Python
 
 - Use `Layout.read(path, layers=[Layer(67, 20)], top="TOP")` for selective input. Coordinates are integer DBU. Carry the input `dbu_meters` to any output layout built from its coordinates.
@@ -29,4 +38,4 @@ Use `layouttk --help` to discover the local CLI. In a source checkout, `cargo ru
 - For binary images, use `raster.add_mask(layout, cell, layer, mask, pixel_size=...)` and `raster.to_mask(layout, cell, layer, window, pixel_size=...)`. Row 0 is the top row. The write origin is the image's lower-left corner in cell-local DBU. The read window is expressed in root DBU and its dimensions must divide evenly by the pixel size. `raster.write_png()` uses the optional `layouttk[image]` extra.
 - Read back the output and verify the intended layer, top cell and geometry. For fidelity checks use `analysis.compare_layouts()` to inspect geometry, structure, labels, and properties. A successful read alone only verifies that the file can be decoded.
 
-Read the [CLI generation reference](../../../docs/agent-workflows.zh-CN.md#从-json-生成版图) for the full version-1 input, or the [Python API reference](../../../docs/en/python-api.md) for more operations.
+The local CLI guide documents the version-1 input. Use `docs/en/python-api.md` or `docs/zh-CN/python-api.md` for in-process Python APIs.

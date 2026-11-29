@@ -17,6 +17,9 @@ layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接
 | 按层提取，保留依赖 | `layouttk extract --layer …` |
 | 核对放置几何、层级与属性 | `layouttk verify` |
 | 从文件裁出指定窗口 | `layouttk clip` 或 `Layout.clip_file()` |
+| 合并、相交或相减两层 | `layouttk boolean` |
+| 改图层、单元、属性或重复 | `layouttk edit` |
+| 生成 PNG、SVG 或离线 HTML | `layouttk raster` 或 `layouttk view` |
 | 在 Python 中做布尔或数组分析 | `Region`、`PolygonBatch` 和 `raster` |
 
 ## 安装 · Installation
@@ -33,7 +36,7 @@ layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接
 
 Python 提供 Linux x86_64、macOS arm64 和 Windows x64 的 wheel。可从 GitHub Release 下载对应文件，用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。核心版图读写和几何操作无需第三方 Python 包。Rust 源码构建需要 Rust 1.95 或更高版本。[下载 wheel](https://github.com/zwh42/layouttk/releases/latest)
 
-独立 CLI 同样支持这三个平台，解压即可运行。Linux x86_64 下载项是静态 musl baseline，兼容无 AVX/AVX2 的 CPU，已在 Linux 3.2 内核上验证。Apple Silicon macOS 和 Linux x86_64 用户可通过项目 Homebrew tap 安装。
+独立 CLI 同样支持这三个平台，解压即可运行。包内包含简体中文、英文命令行指南和 Agent Skill。内网 Agent 可运行 `layouttk describe --json` 查询本机支持的操作。Linux x86_64 下载项是静态 musl baseline，兼容无 AVX/AVX2 的 CPU，已在 Linux 3.2 内核上验证。Apple Silicon macOS 和 Linux x86_64 用户可通过项目 Homebrew tap 安装。
 
 ```sh
 brew tap zwh42/layouttk https://github.com/zwh42/layouttk
@@ -42,7 +45,7 @@ brew install zwh42/layouttk/layouttk
 
 ## 快速上手 · Quick start
 
-第一次使用可从[中文入门](docs/quick-start.zh-CN.md)开始，一步步生成版图并在 KLayout 中核对尺寸。[English tutorial](docs/en/getting-started.md)
+第一次使用，从已有版图提取一层，或者先生成一份用于学习的版图。两种流程都能在 KLayout 中检查输出。[中文入门](docs/quick-start.zh-CN.md) · [English tutorial](docs/en/getting-started.md)
 
 查看一个 OASIS 文件，从 `CHIP` 提取 `67/20` 层及所需层级，再检查目标格式能否保留数据。
 

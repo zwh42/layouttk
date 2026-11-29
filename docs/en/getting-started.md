@@ -1,23 +1,25 @@
-# Create GDSII and OASIS layouts in Python
+# Get started with GDSII and OASIS in layouttk
 
-This tutorial makes a small mask, saves it in both GDSII and OASIS, and checks the result. It needs no sample file, display server or optional Python dependency.
+## Start with a layout you already have
+
+To extract a layer from a GDSII or OASIS file, you need the filename, the top cell name and the layer pair. Download and unpack the command-line version for your system, then follow the extraction steps. Once installed, the tool can process files on an internal network. [Release downloads](https://github.com/zwh42/layouttk/releases/latest) · [Extract a layer step by step](https://docs.rs/layouttk/0.3.0/layouttk/guides/command_line/)
+
+If your team has set up a coding agent, you can ask it to “Extract layer `7/0` from top cell `TOP` in `chip.oas`. Save it as `metal.gds` and check the layer in the output file.”
 
 ## Install the library
 
-Use GIL-enabled CPython 3.11 or newer. Wheels are available for Linux x86-64 (glibc 2.28+), Apple Silicon macOS and 64-bit x86 Windows. In a virtual environment run the following commands.
+To generate a small test layout, use a standard Python 3.11 or newer installation. Open a terminal in your working folder and run the following commands. The second command prints the installed version.
 
 ```sh
 python -m pip install layouttk
 python -c "import layouttk; print(layouttk.__version__)"
 ```
 
-For array exchange, install `python -m pip install "layouttk[numpy]"` or `python -m pip install "layouttk[torch]"`. For an independent reader, install `python -m pip install klayout gdstk`. The command-line executable is installed separately via `cargo install layouttk --locked`. Rust applications can use `cargo add layouttk`.
+Installation packages are available for Linux x86-64 (glibc 2.28+), Apple Silicon macOS and 64-bit x86 Windows. The test uses the standard, GIL-enabled build of CPython. For NumPy and PyTorch examples, see the [Python workflows](https://docs.rs/layouttk/0.3.0/layouttk/guides/python_workflows/).
 
 ## Create your first layout
 
-A **layout** owns named cell definitions. A **layer** is a pair of file numbers. Here `(7, 0)` means physical layer 7, datatype 0. A **reference** places one cell inside another. Coordinates in a cell are local to its definition.
-
-Save this example as `first_mask.py` and run `python first_mask.py` in an empty directory. It writes `mask.gds` and `mask.oas`. If either filename already exists, choose another directory.
+Save this example as `first_mask.py` and run `python first_mask.py` in an empty folder. It writes `mask.gds` and `mask.oas`. Both files contain one rectangle on layer `7/0`, which means layer 7, datatype 0.
 
 ```python
 from layouttk import Layer, Layout, Region
@@ -39,11 +41,11 @@ for filename in ("mask.gds", "mask.oas"):
 print("PAD: 1.0 × 0.5 µm; TOP: one placed pad")
 ```
 
-The DBU in this example is one nanometre. The rectangle measures 1 × 0.5 µm and has an area of 500,000 square DBU, or 0.5 µm². The exclusive-or (XOR) of two identical regions is empty. The coordinate check also catches a shape of the right area placed at the wrong location.
+Each grid step in this example is one nanometre. The rectangle measures 1 × 0.5 µm. The script opens both files again and checks the rectangle’s shape and position.
 
 ## Inspect the result
 
-Open either file in KLayout and select `TOP`. The lower-left corner should be at (2, 3) µm. In Python, read `layout.cell_names` for definitions, `layout.top_cells` for roots, and `layout.cell("TOP").elements()` for directly stored records. Here the top cell stores one reference. Its rectangle lives in `PAD`. A recursive region query applies the placement and returns the filled material in the top cell's coordinate system.
+Open either output file in KLayout. Select the top cell `TOP` and layer `7/0`. The rectangle’s lower-left corner should be at (2, 3) µm. The `PAD` cell defines the rectangle, and `TOP` places it at that position.
 
 With the CLI installed, run these commands in the directory containing the example output.
 
@@ -83,7 +85,7 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 | Exchange memory or arrays | `Layout.to_bytes`, `Layout.from_bytes`, `PolygonBatch` | Pass the file format when producing bytes. Packed polygon data needs vertices and ring boundaries. |
 | See or share a result | `write_viewer` for offline HTML, `write_svg` or `svg_fragment` for a drawing | Choose a cell and control hierarchy depth on large designs. |
 | Work with GDSII records directly | `GdsWriter`, `cell_bytes`, `element_bytes`, `get_gds_units`, `gdsii_hash` | Use record hashes for content checks and per-layer XOR for filled geometry. |
-| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.2.0/layouttk/) |
+| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.3.0/layouttk/) |
 
 ## Troubleshooting a first script
 
@@ -93,4 +95,4 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 - **A NumPy array or tensor cannot be shared.** Check CPU placement, integer dtype, contiguity and writability. Request `copy=True` when conversion or a device transfer is intended.
 - **A selected array is too large to expand.** Inspect references, layer pairs and compact bounds first. A call to `region` needs the placed contours. A layer filter can reduce the retained shapes before that operation.
 
-Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.2.0/layouttk/guides/polygon_drafts/) or [file exchange with gdspy, gdstk and KLayout](https://docs.rs/layouttk/0.2.0/layouttk/guides/interoperability/).
+Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.3.0/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.3.0/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.3.0/layouttk/guides/polygon_drafts/) or [file exchange with gdspy, gdstk and KLayout](https://docs.rs/layouttk/0.3.0/layouttk/guides/interoperability/).

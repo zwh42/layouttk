@@ -1,6 +1,24 @@
 # GDSII 与 OASIS 命令行参考
 
-从 GitHub Release 下载 Linux x86_64、macOS arm64 或 Windows x64 的独立发行包，解压后直接运行。也可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。用 `layouttk --help` 查看命令。以下示例使用 0.2.0。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
+下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。以下示例使用 0.3.0。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
+
+## 从已有版图提取一层
+
+1. 如果管理员已安装 `layouttk`，就在保存版图的文件夹里打开终端，直接使用下面的命令。自行解压时，可把版图文件的副本放进解压后的文件夹并在那里打开终端。此时每条命令开头用 `./layouttk`（Linux 或 macOS）或 `.\layouttk.exe`（Windows PowerShell）。
+2. 运行 `layouttk --version`，确认显示版本号。运行 `layouttk inventory chip.oas` 查看版图，把 `chip.oas` 换成你的文件名。文件名有空格时用双引号括起来。结果中的 `top_cells` 列出顶层单元，`shape_layers` 列出有图形的层。`number` 为层号，`datatype` 为用途号。
+3. 运行下面的命令。把 `TOP` 和 `7/0` 换成你要的顶层单元和层号组合。`metal.gds` 是新文件，请选一个尚未使用的文件名。
+
+   ```sh
+   layouttk extract chip.oas metal.gds --top TOP --layer 7/0
+   ```
+
+4. 在同一文件夹找到 `metal.gds`。用 `layouttk inventory metal.gds` 核对层号，或用 KLayout 打开确认保留了所需图形。如果找不到输出，先检查文件名、顶层单元和层号是否与文件清单一致。
+
+用 `layouttk --help` 查看其他命令，或用 `layouttk extract --help` 查看本命令的选项。
+
+## 其他安装方式
+
+可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 
 Apple Silicon macOS 和 Linux x86_64 上可通过项目 Homebrew tap 安装预编译 CLI。
 
@@ -54,7 +72,7 @@ layouttk inspect mask.oas
 | `text` | `layer`（第二项为 texttype）、`origin`、`text` | |
 | `reference` | `target`、`origin` | `angle_deg` 默认 0，`reflect_x` 默认 false，`magnification` 默认 1，可提供 `array` |
 
-规则阵列包含 `columns`、`rows`、`column_step` 和 `row_step`。两个步距向量均使用父单元坐标。CLI 生成的路径使用平齐端点。复杂端帽、文字样式和属性可通过 [Python API](python-api.md) 设置。
+规则阵列包含 `columns`、`rows`、`column_step` 和 `row_step`。两个步距向量均使用父单元坐标。这种简写生成的路径使用平齐端点。用 `model export` 可查看完整记录格式，包括端帽、文字样式、属性和不规则重复。
 
 ## 查看、提取与转换
 
@@ -95,3 +113,40 @@ layouttk clip mask.oas clips.oas --top TOP --layer 67/20 \
 窗口按 `x0,y0,x1,y1` 指定，单位为根坐标中的整数 DBU。可寻址输入扫描两遍，首遍保留引用图，次遍仅累积裁剪输出。输出为原子写入的一份文件，每个窗口对应独立的平坦多边形单元 `WIN_1`、`WIN_2` 等。保持原坐标。空窗和重复窗按输入顺序写入 JSON 报告。输出表示填充材料，路径、圆转换为轮廓，阵列在 `--placement-limit` 范围内展开，省略文字与源属性。
 
 用 `--output-vertex-limit` 限定所有窗口的顶点总数。输入仍需为引用图、名称表和解码缓冲留出内存。极大的紧凑阵列即使窗口很小也可能触发展开限制。已经在内存中的版图可使用 `analysis.clip_windows`，需要保留层级时可使用 `extract` 选择图层。
+
+## 按任务查命令
+
+运行 `layouttk --help` 查看本机版本支持的命令。用 `layouttk geometry --help` 查看几何方法，再用 `layouttk geometry offset --help` 查看扩张和收缩的参数。Agent 可用 `layouttk describe --json` 读取同一份本机目录。
+
+| 你想做什么 | 用哪个命令 |
+| --- | --- |
+| 合并两层、找出交集、挖去一层或计算差异 | 用 `boolean` 处理两份版图。通过 `--op` 选择 `union`、`intersection`、`difference` 或 `xor`。 |
+| 用坐标绘制多边形、生成曲线或构造多轨路径 | 用 `geometry` 加方法名和 JSON 文件。文件名可用 `-`，从终端标准输入读取。 |
+| 看单元的范围、面积、图层、引用或标签 | 用 `query bounds`、`area`、`layers`、`dependencies`、`reference-boxes` 或 `elements --kind label`。 |
+| 找到碰到窗口的整块图形，或导出多边形数组 | `query window` 保留完整轮廓，`query polygons` 返回顶点数组。要把窗口外的部分裁掉，用 `clip`。 |
+| 重命名、导入或展平单元，调整层号、属性或重复 | `edit` 按顺序执行一组编辑。运行 `layouttk edit --help` 查看操作名和填写方法。 |
+| 导出或恢复完整的存储记录 | `model export` 和 `model import` 用带版本号的 JSON 交换数据，包括属性类型和紧凑重复。 |
+| 改变坐标网格 | `resample` 保持实际尺寸，`reinterpret-dbu` 保持坐标数字并改变实际尺寸。两者都用 `--dbu-nm`。 |
+| 把黑白图变成版图，或把版图窗口变成图片 | `raster add-mask`、`raster to-mask` 或 `raster png`。图片第 0 行在最上面。 |
+| 生成可在浏览器打开的预览 | `view svg`、`view html` 或 `view fragment`。HTML 可开关图层。 |
+| 读取 GDSII 单位或核对文件内容 | `gds units`、`gds index`、`gds hash` 和 `gds timestamp`。用 `gds --help` 查看原始单元和记录操作。 |
+
+### 从一层中挖去另一层
+
+下面从 `a.oas` 的 `7/0` 层中减去 `b.oas` 的 `8/0` 层，结果写入 `result.gds` 的 `TOP` 单元和 `7/0` 层。把文件名、顶层单元名和图层号改成你的设置。两份文件要使用相同的网格，结果是放置后的多边形。
+
+```sh
+layouttk boolean a.oas b.oas result.gds --op difference --left-top TOP --right-top TOP --left-layer 7/0 --right-layer 8/0 --output-layer 7/0
+layouttk inventory result.gds
+layouttk view html result.gds result.html --cell TOP
+```
+
+用 KLayout 打开 `result.gds`，或在浏览器里打开 `result.html`。如果两层相减后没有图形，`TOP` 仍然存在，多边形数量为零。
+
+### 自动化参考
+
+`geometry`、`query`、`raster to-mask` 等报告命令返回包含 `schema_version`、`status` 和 `report` 的 JSON。`model export` 直接输出带版本号的模型。有些命令只写文件，成功时标准输出为空，退出码为 0。处理失败时新增命令返回 `status: error`，并将诊断写入标准错误。命令参数写错时，参数解析器可能只输出文字诊断。
+
+多数坐标用 `[x,y]` 表示。`model` 和 `query elements` 返回完整记录，坐标用含 `x`、`y` 的对象表示，属性包含值类型。`query polygons --placed` 把放置后合并的材料拆成独立填充的多边形。`edit` 的 `add_packed_polygons` 可用 `vertices` 和 `indptr` 写回。`indptr` 记录每个轮廓的起始位置，第一项为 0，最后一项为顶点总数。NumPy、PyTorch、DLPack 的内存共享及用户函数回调属于 Python 或 Rust 进程内接口。采样后的坐标和宽度可传给命令行几何方法。
+
+预览和图像命令的 `--limit` 控制展开规模。栅格化按像素中心采样，窗口宽高须能被 `--pixel-size` 整除。对于大文件，若只想查看一个小区域，可先用 `clip` 生成裁片。

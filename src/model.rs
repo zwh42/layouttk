@@ -1,20 +1,23 @@
 use crate::{Error, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Layer {
     pub number: u32,
     pub datatype: u32,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Point {
     pub x: i64,
     pub y: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Transform {
     /// Reflection about the x axis is applied before rotation.
     pub angle_deg: f64,
@@ -46,7 +49,8 @@ impl Default for Transform {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TextStyle {
     /// GDSII PRESENTATION bits (font and anchor).
     pub presentation: u16,
@@ -57,7 +61,8 @@ pub struct TextStyle {
     pub transform: Transform,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Array {
     pub columns: u32,
     pub rows: u32,
@@ -67,7 +72,7 @@ pub struct Array {
 }
 
 /// Offsets are in the parent coordinate system, relative to the implicit first position.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Repetition {
     Regular(Array),
     Offsets(Vec<Point>),
@@ -89,7 +94,7 @@ impl Repetition {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum PropertyValue {
     Unsigned(u64),
     Signed(i64),
@@ -110,7 +115,8 @@ pub enum PropertyValue {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Property {
     pub name: String,
     /// Explicit OASIS PROPNAME identity when equal bytes have distinct bindings.
@@ -135,7 +141,7 @@ impl Property {
 }
 
 /// OASIS string table entry that owns one or more properties.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum TableEntry {
     /// CELLNAME metadata for a name without a CELL declaration.
     CellName(String),
@@ -144,7 +150,8 @@ pub enum TableEntry {
     PropertyString(Vec<u8>),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TableProperties {
     pub entry: TableEntry,
     /// An explicit identity in this entry's own table. None binds uses by value.
@@ -152,7 +159,7 @@ pub struct TableProperties {
     pub properties: Vec<Property>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Interval {
     All,
     AtMost(u32),
@@ -161,7 +168,8 @@ pub enum Interval {
     Range(u32, u32),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LayerName {
     pub name: String,
     pub text: bool,
@@ -170,7 +178,7 @@ pub struct LayerName {
     pub properties: Vec<Property>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PathEnds {
     Flush,
     Round,
@@ -178,9 +186,9 @@ pub enum PathEnds {
     Explicit { begin: i64, end: i64 },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Element {
     /// Ordered metadata for one stored element, including an entire placement or shape repetition.
     Attributed {
@@ -380,7 +388,8 @@ impl Element {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Cell {
     pub name: String,
     pub elements: Vec<Element>,
@@ -388,7 +397,8 @@ pub struct Cell {
     pub name_properties: Vec<Property>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Layout {
     pub name: String,
     pub dbu_meters: f64,

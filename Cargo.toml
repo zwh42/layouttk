@@ -1,6 +1,6 @@
 [package]
 name = "layouttk"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.95"
 description = "GDSII and OASIS layout toolkit for layer extraction, verification, and window clipping"
@@ -10,7 +10,7 @@ homepage = "https://zwh42.github.io/layouttk/"
 readme = "README.en.md"
 keywords = ["gdsii", "oasis", "eda", "layout", "semiconductor"]
 categories = ["science", "command-line-utilities", "parser-implementations"]
-include = ["/src/**", "/tests/*.rs", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.en.md"]
+include = ["/src/**", "/tests/*.rs", "/python/layouttk/_font.json", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.en.md"]
 
 [lib]
 crate-type = ["lib", "cdylib"]

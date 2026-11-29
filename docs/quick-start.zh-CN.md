@@ -1,6 +1,14 @@
 # 第一次用 layouttk 处理版图
 
-你只需要 Python 3.11 或更高版本。下面的脚本自己创建输入文件，运行后可以直接用 KLayout 打开输出。在空目录中执行 `python -m pip install layouttk`，然后将示例保存为 `first_mask.py`，运行 `python first_mask.py`。
+## 手上已有版图
+
+用命令行工具从 GDSII 或 OASIS 文件中提取一层，只需知道文件名、顶层单元名和图层号。下载并解压对应系统的发行包，然后按命令行指南操作。安装后的提取和检查可在内网完成。[下载发行包](https://github.com/zwh42/layouttk/releases/latest) · [按步骤提取一层](zh-CN/command-line.md)
+
+如果使用已配置好的 Coding Agent，可以直接说「从 `chip.oas` 的顶层 `TOP` 提取 `7/0`，另存为 `metal.gds`，并检查输出文件中的图层。」
+
+## 用 Python 生成一个测试版图
+
+准备 Python 3.11 或更新版本。在空目录中打开终端，运行 `python -m pip install layouttk`。把下面的代码保存为 `first_mask.py`，然后运行 `python first_mask.py`。
 
 ```python
 from layouttk import Layer, Layout, Region
@@ -18,9 +26,11 @@ for filename in ("pad.gds", "pad.oas"):
     assert not (restored.cell("TOP").region(metal) ^ expected)
 ```
 
-打开 `pad.gds` 或 `pad.oas`，选择顶层 `TOP` 和层 `7/0`。你应该看到一个宽 1 µm、高 0.5 µm 的矩形，左下角在 (2, 3) µm。`PAD` 定义形状，`TOP` 存储一次放置。脚本最后验证对称差为空，同时核对形状和位置。
+运行成功后，当前目录会出现 `pad.gds` 和 `pad.oas`。用 KLayout 打开其中任意一个文件，选择顶层 `TOP` 和图层 `7/0`。应看到一个宽 1 µm、高 0.5 µm 的矩形，左下角在 (2, 3) µm。脚本会重新打开两个文件，核对矩形的形状和位置。
 
-安装命令行工具 `cargo install layouttk --locked` 后，在同一目录查看、提取和转换刚生成的版图。
+## 用命令行检查测试版图
+
+准备好命令行工具后，在保存测试版图的文件夹里运行以下命令。它们会列出 `pad.oas` 的内容、提取 `7/0`、转换并核对输出，最后把指定窗口另存为 `roi.oas`。窗口坐标以文件中的网格为单位，在这个例子里一格是 1 nm。[安装和运行命令行工具](zh-CN/command-line.md)
 
 ```sh
 layouttk inventory pad.oas

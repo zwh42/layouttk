@@ -47,6 +47,15 @@ grep -F '"geometry_equal": true' /verification.json
 grep -F '"polygons": 1' /clip.json
 /layouttk inventory /clip.gds --top WIN_1 > /inventory.json
 grep -F '"stored_shapes": 1' /inventory.json
+if /layouttk --help | grep -F '  describe '; then
+    /layouttk describe --json > /commands.json
+    grep -F '"name": "geometry"' /commands.json
+    /layouttk boolean /selected.oas /clip.gds /boolean.gds --op difference --left-top TOP --right-top WIN_1 --left-layer 7/0 --right-layer 7/0 --output-layer 7/0
+    /layouttk query bounds /boolean.gds --cell TOP > /bounds.json
+    grep -F '"status": "ok"' /bounds.json
+    /layouttk raster png /boolean.gds /preview.png --cell TOP --layer 7/0 --window=0,0,10,10
+    test -s /preview.png
+fi
 echo LAYOUTTK_BASELINE_OK
 poweroff -f
 """

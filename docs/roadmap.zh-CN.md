@@ -2,6 +2,10 @@
 
 2026-11-29 · 基线为 layouttk 0.1.2，源码核对基点为 `82770d8`
 
+CLI 以下载后在内网长期运行、由 Agent 宿主连接内部模型为主要部署场景。优先补齐可导入内网的版本化归档、本机帮助、双语示例和 Skill，并把公网出口关闭后的工作流纳入发行验收。详见[主流 CLI 的发布方式与离线调用](offline-cli-research.zh-CN.md)，实测基于 layouttk 0.2.0 的公开发行包。
+
+简体中文和英文入门以版图工程师手头的任务为起点。先写清要准备哪些文件、复制哪条命令、要替换哪些值，以及怎样核对结果。抽层、裁片与核验的首个示例应能直接跟做。术语在首次用到时解释，参数和 API 细节留在参考手册。
+
 **先让脚本查清版图内容、转换损失和版本差异，再让用户从内存装不下的版图中导出指定窗口。** 现有筛层已能显著降低保留少数图层的内存开销。同一密集层内取少量窗口依然需要改变文件处理方式。首批用户选掩模数据、芯片集成和仿真分析工程师，以裁片交付、版本核验和 ROI 数组作为任务完成的标志。[21 GB 筛层原帖](https://github.com/heitzmann/gdstk/issues/280) · [500 GB 裁片原帖](https://www.klayout.de/forum/discussion/2861/reading-huge-oasis-oom) · [命令行比较需求](https://www.klayout.de/forum/discussion/2274/how-to-use-klayout-command-line-to-compare-two-gds) · [物理像素窗口需求](https://www.klayout.de/forum/discussion/2625/how-can-i-convert-pix-buffer-into-a-numpy-array-format)
 
 ## 检索范围与证据用法

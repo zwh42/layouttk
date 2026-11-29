@@ -13,7 +13,7 @@ gdspy: https://github.com/heitzmann/gdspy
 gdstk: https://github.com/heitzmann/gdstk
 Both upstream projects are distributed under the Boost Software License 1.0.
 Their project names and credits identify their work and its influence.
-The vector glyphs in python/layouttk/_font.py derive from gdspy.Text, and
+The vector glyphs in python/layouttk/_font.json derive from gdspy.Text, and
 src/paths/hobby.rs adapts the spline equations used in gdspy/hobby.py.
 Copyright (c) 2009 Lucas Heitzmann Gabrielli. Distributed under the Boost
 Software License 1.0, reproduced in LICENSE. Their files identify the sources.

@@ -21,6 +21,11 @@ impl Window {
         Ok(Self { lower, upper })
     }
 
+    /// Return the lower-left and upper-right corners in DBU.
+    pub fn corners(self) -> (Point, Point) {
+        (self.lower, self.upper)
+    }
+
     fn bounds(ring: &Ring) -> Option<Self> {
         let first = *ring.first()?;
         let mut bounds = Self {
