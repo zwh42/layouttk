@@ -11,6 +11,8 @@
 
 layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接从文件提取多个图层、核对交付版本，或从大文件裁出指定窗口。CLI 与 Python 共用 Rust 内核，适用于无显示环境。
 
+[看《蒙娜丽莎》如何从 NumPy 数组变成 OASIS 版图](#从-numpy-数组生成-oasis--mona-lisa)
+
 | 任务 | 入口 |
 | --- | --- |
 | 看清文件中的单元、图层和阵列 | `layouttk inventory` |
@@ -74,6 +76,35 @@ restored = Layout.read("chip.oas")
 assert restored.cell("TOP").region(metal).area == 4000
 ```
 
+## 从 NumPy 数组生成 OASIS · Mona Lisa
+
+| 《蒙娜丽莎》原图 | 从 OASIS 读回的二值图 |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg" width="180" alt="达·芬奇的《蒙娜丽莎》"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-mask.png" width="180" alt="从 OASIS 版图读回的黑白蒙娜丽莎"> |
+
+在终端运行 `python -m pip install "layouttk[image]"`，把原图保存为 `mona-lisa.jpg`，然后在同一目录运行下面的 Python 代码。[下载原图](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg)
+
+```python
+import numpy as np
+from PIL import Image
+
+from layouttk import Layer, Layout, raster
+
+with Image.open("mona-lisa.jpg") as image:
+    mask = np.asarray(image.convert("L")) >= 128
+
+layout = Layout("MONA_LISA", dbu_nm=1)
+layout.add_cell("TOP")
+raster.add_mask(layout, "TOP", Layer(67, 20), mask, pixel_size=10)
+layout.write("mona-lisa.oas")
+```
+
+已有二维 NumPy 数组时，可直接把它作为 `mask` 传给 `raster.add_mask`。数组里 0 表示背景，非零表示填充。示例将灰度值 ≥ 128 的像素填到 `TOP` 的 `67/20` 层，每像素边长 10 nm。用 KLayout 打开 `mona-lisa.oas` 即可查看。
+
+完整脚本会重新读取 OASIS，逐像素核对结果并保存右侧的 PNG。[完整脚本与说明](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [下载生成的 OASIS](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.oas) · [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+
+原图为达·芬奇作品的 C2RMF 摄影复制，属公有领域。[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
+
 ## 文档 · Documentation
 
 | 主题 / Topic | 简体中文 · 仓库文档 | English · Public guides |
@@ -88,7 +119,7 @@ assert restored.cell("TOP").region(metal).area == 4000
 
 接口和示例见[中文 Python API](docs/zh-CN/python-api.md)、[Python 工作流](docs/zh-CN/python-workflows.md)和[多边形草图与整数网格](docs/zh-CN/polygon-drafts.md)。
 
-[Read the Docs](https://layouttk.readthedocs.io/) 提供可搜索的教程和 Python API 参考。[docs.rs](https://docs.rs/layouttk/latest/layouttk/) 提供与 crate 版本匹配的 Rust API。中文的 [JSON 生成与图像工作流](docs/agent-workflows.zh-CN.md) 包含《蒙娜丽莎》示例。AI 和自动化工具可以从 [文档索引](https://zwh42.github.io/layouttk/llms.txt) 或仓库内的 [layouttk skill](.agents/skills/layouttk/SKILL.md) 开始。
+[Read the Docs](https://layouttk.readthedocs.io/) 提供可搜索的教程和 Python API 参考。[docs.rs](https://docs.rs/layouttk/latest/layouttk/) 提供与 crate 版本匹配的 Rust API。AI 和自动化工具可以从 [文档索引](https://zwh42.github.io/layouttk/llms.txt) 或仓库内的 [layouttk skill](.agents/skills/layouttk/SKILL.md) 开始。
 
 ## 许可证与致谢 · License and acknowledgments
 

@@ -41,6 +41,7 @@ python-source = "python"
 include = [
     { path = "python/layouttk/_font.json", format = ["sdist", "wheel"] },
     { path = "tests/test_*.py", format = "sdist" },
+    { path = ".agents/skills/layouttk/assets/mona-lisa/*", format = "sdist" },
     { path = "docs/en/*.md", format = "sdist" },
     { path = "docs/zh-CN/command-line.md", format = "sdist" },
     { path = "docs/quick-start.zh-CN.md", format = "sdist" },

@@ -14,3 +14,4 @@ description: Process GDSII and OASIS locally. Use for checking top cells and lay
 
 - Follow the [简体中文](references/workflows.zh-CN.md) or [English](references/workflows.en.md) examples for layer delivery, clipping a photonics window, and locating a delivery mismatch. Run them with [sample.json](assets/sample.json) and [shift.json](assets/shift.json).
 - [Python geometry and array workflows](references/python.md) covers NumPy, PyTorch and image-mask exchange.
+- [Mona Lisa](assets/mona-lisa/README.md) includes a local JPEG, a Python script, and verified OASIS and PNG outputs for image-to-layout conversion.

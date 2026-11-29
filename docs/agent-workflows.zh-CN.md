@@ -86,7 +86,7 @@ assert Layout.read("shifted.oas").cell("TOP").region(metal).area == region.area
 
 ## 从二值图像生成 OASIS，再导出窗口
 
-用 `python -m pip install 'layouttk[image]>=0.2.0'` 安装。以下示例可使用《蒙娜丽莎》的 330 × 492 像素缩略图，将下载的 JPEG 保存为 `mona-lisa.jpg`。[Wikimedia Commons 图像来源](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
+用 `python -m pip install "layouttk[image]"` 安装。将实例包内的 330 × 492 像素《蒙娜丽莎》原图 `mona-lisa.jpg` 放到当前目录。下例在首页示例的基础上也核对并导出一个局部窗口。[原图与完整脚本](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa)
 
 ```python
 import numpy as np
@@ -95,7 +95,7 @@ from layouttk import Layer, Layout, raster
 
 with Image.open("mona-lisa.jpg") as image:
     gray = np.asarray(image.convert("L"))
-mask = gray < 128
+mask = gray >= 128
 height, width = mask.shape
 layer = Layer(67, 20)
 pitch = 10  # 10 DBU, or 10 nm on this grid

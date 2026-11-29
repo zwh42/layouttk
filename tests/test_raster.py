@@ -1,8 +1,46 @@
+import runpy
+from pathlib import Path
+
 import pytest
 
 from layouttk import Layer, Layout, raster
 
 np = pytest.importorskip("numpy")
+
+
+def test_mona_lisa_example_and_published_outputs(tmp_path, monkeypatch):
+    import klayout.db as kdb
+    from PIL import Image
+
+    root = Path(__file__).resolve().parents[1]
+    example = root / ".agents/skills/layouttk/assets/mona-lisa"
+    monkeypatch.chdir(tmp_path)
+    runpy.run_path(str(example / "image_to_oasis.py"), run_name="__main__")
+    with Image.open(example / "mona-lisa.jpg") as image:
+        mask = np.asarray(image.convert("L")) >= 128
+    assert mask.shape == (492, 330)
+
+    # Derive the reference from horizontal runs and verify it in a separate reader.
+    expected = kdb.Region()
+    for row, pixels in enumerate(mask):
+        edges = np.flatnonzero(np.diff(np.r_[False, pixels, False]))
+        y = (mask.shape[0] - 1 - row) * 10
+        for left, right in edges.reshape(-1, 2):
+            expected.insert(kdb.Box(int(left) * 10, y, int(right) * 10, y + 10))
+
+    for folder in (tmp_path, example):
+        independent = kdb.Layout()
+        independent.read(str(folder / "mona-lisa.oas"))
+        assert independent.dbu == pytest.approx(0.001)
+        assert [cell.name for cell in independent.top_cells()] == ["TOP"]
+        assert [(layer.layer, layer.datatype) for layer in independent.layer_infos()] == [
+            (67, 20)
+        ]
+        layer = independent.find_layer(67, 20)
+        actual = kdb.Region(independent.cell("TOP").begin_shapes_rec(layer))
+        assert (actual ^ expected).is_empty()
+        with Image.open(folder / "mona-lisa-mask.png") as image:
+            np.testing.assert_array_equal(np.asarray(image), mask.astype(np.uint8) * 255)
 
 
 def test_mask_oasis_window_and_independent_geometry(tmp_path):

@@ -4,6 +4,8 @@ Read, write, extract, and verify hierarchical GDSII and OASIS files with Python,
 
 [Project homepage](https://zwh42.github.io/layouttk/) · [English manual](https://layouttk.readthedocs.io/) · [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/) · [AI documentation index](https://zwh42.github.io/layouttk/llms.txt)
 
+[See the Mona Lisa go from a NumPy array to OASIS](#from-a-numpy-array-to-oasis--mona-lisa)
+
 ## Installation
 
 Install the Python package with `python -m pip install layouttk`. The `numpy` and `torch` extras install the optional array dependencies. The `image` extra adds NumPy and Pillow for PNG output. Install the command-line tool with `cargo install layouttk --locked`, or add the Rust library to a Cargo project with `cargo add layouttk`.
@@ -96,6 +98,35 @@ assert vertices.shape == (3, 2) and boundaries.tolist() == [0, 3]
 Packed contours use CPU buffers with native-endian integer data. `copy=False` requests sharing between supported arrays. Insertion copies coordinates into the Rust layout. An exported batch owns its buffers and remains usable after the layout is released. Writable CPU tensors can share storage through `PolygonBatch.from_torch`, `to_torch` or DLPack. To work on a PyTorch device, use `batch.to_torch(device="mps", copy=True)` or specify a CUDA device, then bring the two result tensors back with `PolygonBatch.from_torch(points, starts, copy=True)`. Boolean results may include holes. Use `fracture()` to produce independent filled polygons for layout insertion. The buffer exchange follows the published [NumPy DLPack](https://numpy.org/doc/stable/reference/generated/numpy.from_dlpack.html) and [PyTorch DLPack](https://docs.pytorch.org/docs/stable/generated/torch.from_dlpack.html) conventions.
 
 Use `raster.add_mask()` to insert a two-dimensional NumPy image on a layer, `raster.to_mask()` to sample a placed window, and `raster.write_png()` to save that window. [Binary image tutorial](https://docs.rs/layouttk/0.3.1/layouttk/guides/raster_images/)
+
+## From a NumPy array to OASIS · Mona Lisa
+
+| Source image | Binary mask read back from OASIS |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg" width="180" alt="Mona Lisa by Leonardo da Vinci"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-mask.png" width="180" alt="The black-and-white Mona Lisa read back from the OASIS layout"> |
+
+Run `python -m pip install "layouttk[image]"` in a terminal. Save the image as `mona-lisa.jpg` and run this Python code in the same folder. [Download the source image](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg)
+
+```python
+import numpy as np
+from PIL import Image
+
+from layouttk import Layer, Layout, raster
+
+with Image.open("mona-lisa.jpg") as image:
+    mask = np.asarray(image.convert("L")) >= 128
+
+layout = Layout("MONA_LISA", dbu_nm=1)
+layout.add_cell("TOP")
+raster.add_mask(layout, "TOP", Layer(67, 20), mask, pixel_size=10)
+layout.write("mona-lisa.oas")
+```
+
+If you already have a 2D NumPy array, pass it to `raster.add_mask` as `mask`. Zero means background and any nonzero value means fill. The example fills grayscale values of 128 or higher on layer `67/20` of cell `TOP`. Each pixel is 10 nm square. Open `mona-lisa.oas` in KLayout to view the result.
+
+The full script reads the OASIS file back, verifies every pixel, and writes the PNG shown above. [Full script and instructions](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [Download the generated OASIS](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.oas) · [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+
+The source image is a C2RMF reproduction of Leonardo da Vinci's public-domain painting. [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
 
 ## Rust
 

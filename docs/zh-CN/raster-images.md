@@ -30,6 +30,8 @@ raster.write_png(restored, "TOP", layer, window, "mask-window.png", pixel_size=p
 
 栅格化按像素中心和半开扫描线规则取样，重叠图形按填充材料求并。文字标签没有填充面积。路径和圆的轮廓受 `tolerance` 影响。PNG 中白色是材料，黑色是背景。一个像素的物理长度为 `pixel_size * layout.dbu_meters` 米。
 
-对于照片，可先用 Pillow 的 `Image.open(...).convert("L")` 转为灰度，再通过 NumPy 比较得到掩膜。完整窗口可取 `((0, 0), (列数 * pitch, 行数 * pitch))`。验证裁剪时，应保持像素网格对齐后再和原掩膜比较。
+## 把《蒙娜丽莎》变成 OASIS 版图
+
+安装 `layouttk[image]`，把原图放在脚本旁边，运行 `python image_to_oasis.py`。脚本用 NumPy 将灰度值 ≥ 128 的像素写到 `TOP` 的 `67/20` 层，再读回 `mona-lisa.oas`，逐像素核对全部 330 × 492 个像素并保存二值 PNG。依赖安装后可断网运行。[Python 脚本、原图和输出](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
 
 矢量几何与数组之间的坐标、数据类型和所有权约定见 [Python API](python-api.md)。

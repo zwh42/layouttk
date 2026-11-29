@@ -30,8 +30,8 @@ Each pixel in this example is 10 nm square. The mask's row zero is at the top of
 
 Rasterization tests the center of each pixel with a half-open scanline rule. It evaluates placed material and combines filled shapes by union. Text labels do not contribute material. Path and circle outlines use the specified `tolerance`. PNG output uses white for material and black for background. A scale bar uses `pixel_size * layout.dbu_meters` metres per pixel.
 
-## Use a photographic source
+## Turn the Mona Lisa into an OASIS layout
 
-Download the 330-pixel-wide thumbnail of *Mona Lisa* as `mona-lisa.jpg`. Replace the `gray` assignment above with a Pillow grayscale conversion, `gray = np.asarray(Image.open("mona-lisa.jpg").convert("L"))`, after importing `Image` from `PIL`. Use `((0, 0), (gray.shape[1] * pitch, gray.shape[0] * pitch))` for the full window. Compare the full raster with `mask`, or map a NumPy slice to the same lower-left DBU coordinates. The source is a faithful reproduction of a public-domain work. [Wikimedia Commons source](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
+Install `layouttk[image]` and run `python image_to_oasis.py` with the source JPEG beside the script. It fills pixels at grayscale 128 or higher and writes `mona-lisa.oas` to layer `67/20` of `TOP`. It then verifies all 330 × 492 pixels and saves a binary PNG from the OASIS file. All steps run offline after installation. [Python script, source image and outputs](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [Offline examples ZIP](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
 
 Use `PolygonBatch.from_layout()` when you need stored local vertices. Use `PolygonBatch.from_region()` for vector geometry from placed or clipped material. See signatures and ownership details in the [Python API reference](https://docs.rs/layouttk/0.3.1/layouttk/guides/python_api/).
