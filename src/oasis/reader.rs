@@ -289,7 +289,7 @@ enum Binding {
     Target(usize, usize),
     Label(usize, usize),
 }
-struct Parser<'a> {
+struct Parser<'a, 'f, 'cb> {
     cells: Vec<Cell>,
     current: Option<usize>,
     m: Modals,
@@ -305,10 +305,15 @@ struct Parser<'a> {
     pending: Vec<PendingProperty>,
     scope: Scope,
     layers: Option<&'a BTreeSet<Layer>>,
+    filter: &'f mut crate::ElementFilter<'cb>,
     remaining: usize,
 }
-impl<'a> Parser<'a> {
-    fn new(layers: Option<&'a BTreeSet<Layer>>, max_retained_bytes: usize) -> Self {
+impl<'a, 'f, 'cb> Parser<'a, 'f, 'cb> {
+    fn new(
+        layers: Option<&'a BTreeSet<Layer>>,
+        max_retained_bytes: usize,
+        filter: &'f mut crate::ElementFilter<'cb>,
+    ) -> Self {
         Self {
             cells: vec![],
             current: None,
@@ -325,6 +330,7 @@ impl<'a> Parser<'a> {
             table_properties: vec![],
             scope: Scope::File,
             layers,
+            filter,
             remaining: max_retained_bytes,
         }
     }
@@ -370,8 +376,14 @@ impl<'a> Parser<'a> {
         if id == 14 {
             self.observed.literal(0, self.at);
         }
-        let previous_len = if matches!(id, 17..=27) {
-            Some(self.cells[self.cell()?].elements.len())
+        let previous = if matches!(id, 17..=27) {
+            let c = self.cell()?;
+            Some((
+                c,
+                self.cells[c].elements.len(),
+                self.remaining,
+                self.bindings.len(),
+            ))
         } else {
             None
         };
@@ -421,8 +433,16 @@ impl<'a> Parser<'a> {
                 )));
             }
         }
-        if let Some(i) = previous_len {
-            let c = self.cell()?;
+        if let Some((c, i, remaining, bindings)) = previous {
+            if let Some(element) = self.cells[c].elements.get(i)
+                && !(self.filter)(c, element)?
+            {
+                element.validate()?;
+                // A dropped geometry record still updates the modal state.
+                self.cells[c].elements.pop();
+                self.bindings.truncate(bindings);
+                self.remaining = remaining;
+            }
             self.scope = if self.cells[c].elements.len() > i {
                 Scope::Element(c, i)
             } else {
@@ -929,10 +949,20 @@ impl<R: Read> Read for Checked<R> {
         Ok(n)
     }
 }
+#[cfg(test)]
 pub(crate) fn read<R: Read>(
     r: R,
     layers: Option<&BTreeSet<Layer>>,
     max_retained_bytes: usize,
+) -> Result<Layout> {
+    read_filtered(r, layers, max_retained_bytes, &mut |_, _| Ok(true))
+}
+
+pub(crate) fn read_filtered<R: Read>(
+    r: R,
+    layers: Option<&BTreeSet<Layer>>,
+    max_retained_bytes: usize,
+    filter: &mut crate::ElementFilter<'_>,
 ) -> Result<Layout> {
     let checked = Checked {
         inner: r,
@@ -969,7 +999,7 @@ pub(crate) fn read<R: Read>(
         }
         .annotate(e)
     })?;
-    let mut parser = Parser::new(layers, max_retained_bytes);
+    let mut parser = Parser::new(layers, max_retained_bytes, filter);
     let (validation, directory) = loop {
         let at = Location {
             file: file.pos,

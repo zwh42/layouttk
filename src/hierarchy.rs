@@ -1,6 +1,7 @@
 //! Queries and edits on cell definitions and placed geometry.
 //! Array vectors are expressed in the containing cell, before outer transforms.
 mod tables;
+pub(crate) mod windows;
 
 use crate::{
     Cell, Element, Error, Layer, Layout, PathEnds, Point, Repetition, Result, TextStyle, Transform,

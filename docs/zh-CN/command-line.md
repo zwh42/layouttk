@@ -1,6 +1,6 @@
 # GDSII 与 OASIS 命令行参考
 
-运行 `cargo install layouttk --locked` 安装 CLI，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。用 `layouttk --help` 查看命令，`layouttk create --help` 查看生成选项。这里的 JSON 生成命令自 0.1.2 起可用。
+运行 `cargo install layouttk --locked` 安装 CLI，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。用 `layouttk --help` 查看命令，`layouttk create --help` 查看生成选项。本页的示例使用 0.2.0。
 
 ## 从 JSON 生成层级版图
 
@@ -10,7 +10,7 @@
 {
   "version": 1,
   "name": "MASK",
-  "dbu_meters": 1e-9,
+  "dbu_nm": 1,
   "cells": [
     {"name": "TOP", "elements": [
       {"kind": "reference", "target": "PAD", "origin": [300, -100]}
@@ -29,6 +29,8 @@ layouttk inspect mask.oas
 ```
 
 `create` 可读取文件，也可用 `-` 从标准输入读取。输出文件的扩展名决定格式。引用可以指向同一请求中稍后定义的单元。省略 `elements` 会创建空单元。GDSII 用 `name` 存库名，OASIS 读回时使用 `LIBRARY`。
+
+网格间距必须为正。用 `dbu_nm` 指定每个 DBU 的纳米数。版本 1 的 `dbu_meters` 写法仍可使用，两个字段只能填一个。
 
 | 元素 `kind` | 必填字段 | 可选字段 |
 | --- | --- | --- |
@@ -56,3 +58,27 @@ layouttk convert metal.gds metal.oas
 - `create`、`extract` 和 `convert` 在成功编码后替换目标文件。将奇数 DBU 全宽的平齐路径写入 OASIS 时，可用 `--regrid-factor 2` 加细网格并保留物理宽度。
 
 `--oas-budget-bytes` 设置 OASIS 读入时的保留数据预算。交付前可用 [KLayout 独立读回](interoperability.md)，同时核对图层、尺寸、层级和属性。
+
+## 列出文件清单与核验交付
+
+```sh
+layouttk inventory mask.oas --top TOP --layer 67/20
+layouttk verify mask.gds mask.oas --left-top TOP --right-top TOP --layer 67/20
+```
+
+`inventory` 在解码时统计形状和文字，只保留引用关系等必要数据。省略 `--top` 时列出全部定义和未解析名称。指定根时，列出它及其依赖。形状层与文字层分别报告，重复计数是每个单元定义的局部数量。
+
+`verify` 在兼容的物理网格上比较两个根及其依赖。存储记录按单元名和类型匹配，并比较同类记录的顺序。放置后的材料另外做逐层 XOR。命名或记录表示改变时，存储结果可能不同，放置材料仍可相等。跨网格比较前需显式重采样。用 `--tolerance-dbu` 控制路径和圆的轮廓离散化，用 `--limit` 限制放置展开。
+
+两个命令都输出包含 `schema_version`、`status` 和 `report` 的 JSON。核验相同时状态为 `equal`。发现差异为 `different`，执行出错为 `error`，后两种返回非零退出码。命令参数错误由 CLI 解析器报告。
+
+## 从大文件裁出窗口
+
+```sh
+layouttk clip mask.oas clips.oas --top TOP --layer 67/20 \
+  --window=300,-100,350,-60 --window=650,0,700,200
+```
+
+窗口按 `x0,y0,x1,y1` 指定，单位为根坐标中的整数 DBU。可寻址输入扫描两遍，首遍保留引用图，次遍仅累积裁剪输出。输出为原子写入的一份文件，每个窗口对应独立的平坦多边形单元 `WIN_1`、`WIN_2` 等。保持原坐标。空窗和重复窗按输入顺序写入 JSON 报告。输出表示填充材料，路径、圆转换为轮廓，阵列在 `--placement-limit` 范围内展开，省略文字与源属性。
+
+用 `--output-vertex-limit` 限定所有窗口的顶点总数。输入仍需为引用图、名称表和解码缓冲留出内存。极大的紧凑阵列即使窗口很小也可能触发展开限制。已经在内存中的版图可使用 `analysis.clip_windows`，需要保留层级时可使用 `extract` 选择图层。

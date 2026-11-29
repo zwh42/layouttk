@@ -31,6 +31,7 @@ coordinate units, API mappings and an exchange example.
 
    python-workflows
    interoperability
+   silicon-photonics
    polygon-drafts
    raster-images
    gdspy-coverage

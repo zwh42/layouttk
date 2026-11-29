@@ -11,6 +11,7 @@
 //! - [Polygon drafting](polygon_drafts/) explains snapping and grid choices.
 //! - [Binary images and layout windows](raster_images/) covers NumPy masks, OASIS, and PNG output.
 //! - [Exchange files with gdspy, gdstk and KLayout](interoperability/) maps units and checks placed geometry.
+//! - [Silicon photonics layout and handoff](silicon_photonics/) covers port metadata, curves, and simulation windows.
 //! - [Migrate from gdspy](gdspy_coverage/) maps drawing, I/O, and inspection workflows.
 //!
 //! ## Reference and development
@@ -46,3 +47,6 @@ pub mod raster_images {}
 pub mod releasing {}
 #[doc = include_str!("../docs/en/upstream-research-and-roadmap.md")]
 pub mod upstream_research_and_roadmap {}
+
+#[doc = include_str!("../docs/en/silicon-photonics.md")]
+pub mod silicon_photonics {}

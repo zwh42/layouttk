@@ -27,7 +27,7 @@ def contact(layout, width, enclosure):
     return cell
 
 
-layout = Layout("CONTACT_TEST", dbu_meters=1e-9)
+layout = Layout("CONTACT_TEST", dbu_nm=1)
 top = layout.add_cell("TOP")
 tile = contact(layout, 200, 100)
 top.add_reference(tile, (50, 80), columns=3, rows=2,
@@ -53,7 +53,7 @@ from layouttk import Layer, Layout, hierarchy, write_viewer
 
 core = Layer(1, 0)
 ports = Layer(66, 0)
-layout = Layout("PHOTONICS", dbu_meters=1e-9)
+layout = Layout("PHOTONICS", dbu_nm=1)
 taper = layout.add_cell("TAPER")
 taper.add_polygon([(0, -225), (10_000, -450), (10_000, 450), (0, 225)], layer=core)
 layout.add_text(taper.name, ports, (0, 0), "IN", angle_deg=180)
@@ -82,7 +82,7 @@ from layouttk import Layer, Layout, Region
 
 metal = Layer(67, 20)
 annotation = Layer(99, 7)
-source = Layout("SOURCE", dbu_meters=1e-9)
+source = Layout("SOURCE", dbu_nm=1)
 wire = source.add_cell("WIRE")
 wire.add_region(Region.box((0, 0), (1000, 120)), layer=metal)
 marks = source.add_cell("MARKS")
@@ -113,7 +113,7 @@ import klayout.db as kdb
 from layouttk import Layer, Layout, Region
 
 metal, trimmed = Layer(7, 0), Layer(8, 0)
-layout = Layout("REGION_TEST", dbu_meters=1e-9)
+layout = Layout("REGION_TEST", dbu_nm=1)
 leaf = layout.add_cell("RECT")
 leaf.add_region(Region.box((0, 0), (200, 100)), layer=metal)
 top = layout.add_cell("TOP")
@@ -153,7 +153,7 @@ assert points.device.type == "cpu" and points.dtype == torch.int64
 points[starts[1]:starts[2]] += torch.tensor([10, -5])
 assert vertices[4].tolist() == [110, -5]
 
-layout = Layout(dbu_meters=1e-9)
+layout = Layout(dbu_nm=1)
 top = layout.add_cell("TOP")
 layer = Layer(7, 3)
 PolygonBatch.from_torch(points, starts).add_to(layout, top.name, layer)
@@ -186,7 +186,7 @@ This OASIS label-free contact pattern has three placements. The offset list supp
 from layouttk import Layer, Layout, Property, Region
 
 cut = Layer(5, 0)
-mask = Layout(dbu_meters=1e-9)
+mask = Layout(dbu_nm=1)
 pad = mask.add_cell("PAD")
 pad.add_region(Region.box((0, 0), (10, 10)), layer=cut)
 pad.set_properties([Property.gds(7, b"via")], element=0)
@@ -214,7 +214,7 @@ A 3 nm wide path on a 1 nm grid needs an OASIS half-width of 1.5 grid units. Ref
 from math import isclose
 from layouttk import Layout
 
-mask = Layout(dbu_meters=1e-9)
+mask = Layout(dbu_nm=1)
 mask.add_cell("TOP")
 mask.add_path("TOP", (7, 11), [(-5, 7), (9, 7)], 3)
 errors = [d for d in mask.diagnostics("oas") if d["severity"] == "error"]
@@ -235,7 +235,7 @@ Give each track a physical layer and width. Convert the paths to filled contours
 ```python
 from layouttk import FlexPath, Layer, Layout, Region, analysis
 
-mask = Layout(dbu_meters=1e-9)
+mask = Layout(dbu_nm=1)
 top = mask.add_cell("ROUTE")
 route = FlexPath([(0, 0), (300, 0), (300, 300)], [40, 80], [-50, 80],
                  joins="miter", layer=[1, 7], datatype=[2, 3])

@@ -14,7 +14,7 @@ gray = np.array([[40, 40, 40, 220], [40, 220, 40, 220], [40, 40, 40, 220]])
 mask = gray < 128
 layer = Layer(67, 20)
 pitch = 10
-layout = Layout("MASK", dbu_meters=1e-9)
+layout = Layout("MASK", dbu_nm=1)
 layout.add_cell("TOP")
 raster.add_mask(layout, "TOP", layer, mask, pixel_size=pitch)
 layout.write("mask.oas")
@@ -34,4 +34,4 @@ Rasterization tests the center of each pixel with a half-open scanline rule. It 
 
 Download the 330-pixel-wide thumbnail of *Mona Lisa* as `mona-lisa.jpg`. Replace the `gray` assignment above with a Pillow grayscale conversion, `gray = np.asarray(Image.open("mona-lisa.jpg").convert("L"))`, after importing `Image` from `PIL`. Use `((0, 0), (gray.shape[1] * pitch, gray.shape[0] * pitch))` for the full window. Compare the full raster with `mask`, or map a NumPy slice to the same lower-left DBU coordinates. The source is a faithful reproduction of a public-domain work. [Wikimedia Commons source](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
 
-Use `PolygonBatch.from_layout()` when you need stored local vertices. Use `PolygonBatch.from_region()` for vector geometry from placed or clipped material. See signatures and ownership details in the [Python API reference](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_api/).
+Use `PolygonBatch.from_layout()` when you need stored local vertices. Use `PolygonBatch.from_region()` for vector geometry from placed or clipped material. See signatures and ownership details in the [Python API reference](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_api/).

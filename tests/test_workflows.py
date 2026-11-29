@@ -5,14 +5,18 @@ from pathlib import Path
 
 import pytest
 
-GUIDES = Path(__file__).resolve().parents[1] / "docs" / "en"
+DOCS = Path(__file__).resolve().parents[1] / "docs"
 
 
 def documented_examples():
     for filename in (
-        "getting-started.md", "python-workflows.md", "polygon-drafts.md", "raster-images.md"
+        "en/getting-started.md",
+        "en/python-workflows.md",
+        "en/polygon-drafts.md",
+        "en/raster-images.md",
+        "quick-start.zh-CN.md",
     ):
-        path = GUIDES / filename
+        path = DOCS / filename
         sections = re.split(r"(?m)^#{1,2} (.+)\n", path.read_text(encoding="utf-8"))
         for title, body in zip(sections[1::2], sections[2::2]):
             blocks = re.findall(r"^```python\n(.*?)^```$", body, re.MULTILINE | re.DOTALL)

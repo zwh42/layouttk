@@ -1,5 +1,7 @@
 # 谁在用版图数据，他们需要解决什么
 
+> 这里保留 2026-11-28 的初轮调研。扩大到 KLayout GitHub 和论坛后的样本、0.1.2 能力核对及当前优先级见[社区需求调研与产品路线图](roadmap.zh-CN.md)。
+
 调研日期为 2026-11-28。**首个值得交付的工作流，是从一份有层级的版图选出目标 cell 和图层，在指定网格上保存，再由另一套工具核验。** 光子器件设计者要拿它做器件截面，芯片集成团队要确认宏单元齐全，掩模数据工程师常常只需要一个区域。三者共用读取、引用解析和精度处理，对输出的要求各有不同。[Tidy3D 导入示例](https://docs.flexcompute.com/projects/tidy3d/en/v2.12.0/faq/docs/faq/how-do-i-import-a-structure-from-a-gdsii-file.html) · [芯片集成实录](https://github.com/iic-jku/IIC-OSIC-TOOLS/issues/80) · [多窗口切片需求](https://www.klayout.de/forum/discussion/2861/reading-huge-oasis-oom)
 
 ## 样本与判读方法

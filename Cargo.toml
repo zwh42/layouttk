@@ -1,11 +1,12 @@
 [package]
 name = "layouttk"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
-description = "Integer-grid GDSII and OASIS layout processing with hierarchy-aware extraction"
+description = "GDSII and OASIS layout toolkit for layer extraction, verification, and window clipping"
 license = "BSL-1.0"
 repository = "https://github.com/zwh42/layouttk"
+homepage = "https://zwh42.github.io/layouttk/"
 readme = "README.en.md"
 keywords = ["gdsii", "oasis", "eda", "layout", "semiconductor"]
 categories = ["science", "command-line-utilities", "parser-implementations"]

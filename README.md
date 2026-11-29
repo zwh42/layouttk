@@ -1,5 +1,5 @@
 <h1 align="center">layouttk</h1>
-<p align="center"><strong>GDSII 与 OASIS 版图处理工具</strong><br>Hierarchical layout processing for Rust and Python</p>
+<p align="center"><strong>用 Python、Rust 和 CLI 处理 GDSII / OASIS</strong><br>Layer extraction, layout verification, and window clipping</p>
 <p align="center">
   <a href="https://pypi.org/project/layouttk/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/layouttk?logo=pypi&amp;logoColor=white"></a>
   <a href="https://crates.io/crates/layouttk"><img alt="crates.io version" src="https://img.shields.io/crates/v/layouttk?logo=rust"></a>
@@ -9,11 +9,15 @@
 </p>
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://zwh42.github.io/layouttk/">项目主页</a> · <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/">中文文档</a> · <a href="https://layouttk.readthedocs.io/">English docs</a></p>
 
-layouttk 在整数数据库网格（DBU）上读写 GDSII 和 OASIS。提取一个宏单元时，可以保留它引用的子单元，只读取需要的图层。工具由同一个 Rust 内核提供，可从 Python、Rust 或命令行调用。
+layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接从文件提取多个图层、核对交付版本，或从大文件裁出指定窗口。CLI 与 Python 共用 Rust 内核，适用于无显示环境。
 
-Use layouttk to extract a cell and its dependencies, preserve layout properties and arrays, or compare geometry layer by layer. The Python interface also exchanges packed polygon coordinates with NumPy and PyTorch.
-
-从 gdspy 或 gdstk 接入时，可以通过 GDSII 或 OASIS 交换版图，再用 KLayout 独立核对尺寸和放置后的分层几何。[gdspy、gdstk 与 KLayout 互操作指南](docs/zh-CN/interoperability.md)
+| 任务 | 入口 |
+| --- | --- |
+| 看清文件中的单元、图层和阵列 | `layouttk inventory` |
+| 按层提取，保留依赖 | `layouttk extract --layer …` |
+| 核对放置几何、层级与属性 | `layouttk verify` |
+| 从文件裁出指定窗口 | `layouttk clip` 或 `Layout.clip_file()` |
+| 在 Python 中做布尔或数组分析 | `Region`、`PolygonBatch` 和 `raster` |
 
 ## 安装 · Installation
 
@@ -35,9 +39,10 @@ Python 提供 Linux x86_64、macOS arm64 和 Windows x64 的 wheel。Rust 源码
 查看一个 OASIS 文件，从 `CHIP` 提取 `67/20` 层及所需层级，再检查目标格式能否保留数据。
 
 ```sh
-layouttk inspect chip.oas
-layouttk extract chip.oas metal.oas --top CHIP --layer 67/20
-layouttk check metal.oas --to gds
+layouttk inventory chip.oas --top CHIP
+layouttk extract chip.oas metal.oas --top CHIP --layer 67/20 --layer 68/20
+layouttk check metal.oas --to gds --json
+layouttk clip chip.oas roi.oas --top CHIP --layer 67/20 --window=0,0,1000,800
 ```
 
 The Python example creates a 100 × 40 DBU rectangle, places it in a parent cell, and checks its placed area after an OASIS round trip.
@@ -46,7 +51,7 @@ The Python example creates a 100 × 40 DBU rectangle, places it in a parent cell
 from layouttk import Layer, Layout, Region
 
 metal = Layer(67, 20)
-chip = Layout("MASK", dbu_meters=1e-9)
+chip = Layout("MASK", dbu_nm=1)
 contact = chip.add_cell("CONTACT")
 contact.add_region(Region.box((0, 0), (100, 40)), layer=metal)
 chip.add_cell("TOP").add_reference(contact, (300, -100))
@@ -64,6 +69,7 @@ assert restored.cell("TOP").region(metal).area == 4000
 | 设计与路线图 / Design and roadmap | [上游调研与路线图](docs/upstream-research-and-roadmap.md) | [Upstream research and roadmap](https://docs.rs/layouttk/latest/layouttk/guides/upstream_research_and_roadmap/) |
 | 用户需求 / Requirements | [社区案例与验收条件](docs/community-needs.md) | [Community requirements](https://docs.rs/layouttk/latest/layouttk/guides/community_needs/) |
 | 脚本迁移 / Migration | [gdspy 功能对照](docs/gdspy-coverage.md) | [gdspy migration guide](https://docs.rs/layouttk/latest/layouttk/guides/gdspy_coverage/) |
+| 硅光 / Silicon photonics | [端口、曲线与仿真交付](docs/zh-CN/silicon-photonics.md) | [Silicon photonics workflows](https://docs.rs/layouttk/latest/layouttk/guides/silicon_photonics/) |
 | 性能 / Performance | [大文件筛层基准](docs/benchmarks.md) | [Benchmark results](https://docs.rs/layouttk/latest/layouttk/guides/benchmarks/) |
 | 构建与发布 / Distribution | [三平台验证](docs/ci.md) · [发布流程](docs/releasing.md) | [Wheel verification](https://docs.rs/layouttk/latest/layouttk/guides/ci/) · [Release process](https://docs.rs/layouttk/latest/layouttk/guides/releasing/) |
 

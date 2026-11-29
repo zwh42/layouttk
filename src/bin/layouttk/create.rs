@@ -7,7 +7,8 @@ use std::io::Read;
 struct LayoutSpec {
     version: u32,
     name: String,
-    dbu_meters: f64,
+    dbu_nm: Option<f64>,
+    dbu_meters: Option<f64>,
     cells: Vec<CellSpec>,
 }
 
@@ -159,7 +160,12 @@ pub(super) fn read(reader: impl Read) -> Result<Layout, Box<dyn std::error::Erro
     if spec.version != 1 {
         return Err(format!("unsupported layout specification version {}", spec.version).into());
     }
-    let mut layout = Layout::new(spec.name, spec.dbu_meters)?;
+    let dbu_meters = match (spec.dbu_nm, spec.dbu_meters) {
+        (Some(nm), None) => nm / 1e9,
+        (None, Some(meters)) => meters,
+        _ => return Err("layout specification requires either dbu_nm or dbu_meters".into()),
+    };
+    let mut layout = Layout::new(spec.name, dbu_meters)?;
     for cell in spec.cells {
         let definition = layout.add_cell(cell.name)?;
         definition.elements = cell

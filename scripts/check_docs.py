@@ -1,13 +1,45 @@
-"""Validate the versioned documentation links used by both public package pages."""
+"""Validate versioned package documentation and the public homepage examples."""
 
 import argparse
 import re
 import time
 import tomllib
+from html import unescape
 from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+
+
+def check_homepage():
+    homepage = tomllib.loads(Path("Cargo.toml").read_text())["package"]["homepage"]
+    guide = Path("docs/quick-start.zh-CN.md")
+    markdown = guide.read_text(encoding="utf-8")
+    expected = {}
+    for language in ("python", "sh"):
+        examples = re.findall(
+            rf"^```{language}\n(.*?)^```$", markdown, re.MULTILINE | re.DOTALL
+        )
+        if len(examples) != 1:
+            raise ValueError(f"Expected one {language} example in {guide}")
+        expected[language] = examples[0].strip()
+    for page in (homepage, homepage + "en/"):
+        request = Request(page, headers={"User-Agent": "layouttk-release-docs-check"})
+        with urlopen(request, timeout=30) as response:
+            html = response.read().decode("utf-8")
+        blocks = re.findall(
+            r"<pre\b[^>]*>\s*<code\b[^>]*>(.*?)</code>\s*</pre>", html, re.DOTALL
+        )
+        published = {unescape(re.sub(r"<[^>]+>", "", block)).strip() for block in blocks}
+        for language, code in expected.items():
+            if code not in published:
+                raise ValueError(f"The {language} example at {page} differs from {guide}")
+        if f'rel="canonical" href="{page}"' not in html:
+            raise ValueError(f"Canonical URL missing at {page}")
+        for language, link in (("en", homepage + "en/"), ("zh-CN", homepage)):
+            if f'hreflang="{language}" href="{link}"' not in html:
+                raise ValueError(f"Missing {language} alternate at {page}")
+        print(f"Verified the Python and CLI examples and language links at {page}")
 
 
 def publication_links():
@@ -74,9 +106,22 @@ def validate(url, version, online):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--online", action="store_true", help="verify live pages on docs.rs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--online", action="store_true", help="verify live pages on docs.rs")
+    mode.add_argument("--homepage", action="store_true", help="verify the live GitHub Pages examples")
     parser.add_argument("--wait", type=int, default=0, help="seconds to allow for docs.rs to build")
     args = parser.parse_args()
+    if args.homepage:
+        deadline = time.monotonic() + args.wait
+        while True:
+            try:
+                check_homepage()
+                return
+            except (URLError, TimeoutError, ValueError) as exc:
+                if time.monotonic() >= deadline:
+                    raise
+                print(f"Waiting for the project homepage: {exc}", flush=True)
+                time.sleep(20)
     urls, version = publication_links()
     deadline = time.monotonic() + args.wait
     for url in urls:

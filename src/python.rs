@@ -43,8 +43,16 @@ pub(crate) struct PyLayout {
 #[pymethods]
 impl PyLayout {
     #[new]
-    #[pyo3(signature=(name="LIBRARY", *, dbu_meters=1e-9))]
-    fn new(name: &str, dbu_meters: f64) -> PyResult<Self> {
+    #[pyo3(signature=(name="LIBRARY", *, dbu_nm=None, dbu_meters=None))]
+    fn new(name: &str, dbu_nm: Option<f64>, dbu_meters: Option<f64>) -> PyResult<Self> {
+        let dbu_meters = match (dbu_nm, dbu_meters) {
+            (Some(_), Some(_)) => {
+                return Err(PyValueError::new_err("choose either dbu_nm or dbu_meters"));
+            }
+            (Some(nm), None) => nm / 1e9,
+            (None, Some(meters)) => meters,
+            (None, None) => 1e-9,
+        };
         Ok(Self {
             inner: Layout::new(name, dbu_meters)?,
         })
@@ -73,6 +81,41 @@ impl PyLayout {
             }
             Ok(layout)
         })?;
+        Ok(Self { inner })
+    }
+
+    /// Read file windows as independent cells of filled material in root DBU.
+    #[staticmethod]
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature=(path, top, windows, *, layers=None, oas_budget_bytes=crate::DEFAULT_OAS_BUDGET, placement_limit=crate::hierarchy::DEFAULT_EXPANSION_LIMIT, output_vertex_limit=4_000_000, tolerance_dbu=0.25))]
+    fn clip_file(
+        py: Python<'_>,
+        path: PathBuf,
+        top: &str,
+        windows: Vec<(XY, XY)>,
+        layers: Option<Vec<Tag>>,
+        oas_budget_bytes: usize,
+        placement_limit: usize,
+        output_vertex_limit: usize,
+        tolerance_dbu: f64,
+    ) -> PyResult<Self> {
+        use crate::file_workflows::{ClipOptions, Window, clip_file};
+        let windows = windows
+            .into_iter()
+            .map(|(lower, upper)| Window::new(point(lower), point(upper)))
+            .collect::<crate::Result<Vec<_>>>()?;
+        let selection: Option<BTreeSet<_>> =
+            layers.map(|tags| tags.into_iter().map(layer).collect());
+        let options = ClipOptions {
+            read: crate::ReadOptions {
+                layers: selection.as_ref(),
+                oas_budget_bytes,
+            },
+            placement_limit,
+            output_vertex_limit,
+            tolerance_dbu,
+        };
+        let inner = py.detach(|| clip_file(path, top, &windows, options))?;
         Ok(Self { inner })
     }
 
@@ -189,6 +232,11 @@ impl PyLayout {
     #[getter]
     fn dbu_meters(&self) -> f64 {
         self.inner.dbu_meters
+    }
+
+    #[getter]
+    fn dbu_nm(&self) -> f64 {
+        self.inner.dbu_meters * 1e9
     }
     #[getter]
     fn cell_names(&self) -> Vec<&str> {

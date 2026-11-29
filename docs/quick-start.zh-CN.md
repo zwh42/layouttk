@@ -5,7 +5,7 @@
 ```python
 from layouttk import Layer, Layout, Region
 
-layout = Layout("MASK", dbu_meters=1e-9)
+layout = Layout("MASK", dbu_nm=1)
 metal = Layer(7, 0)
 pad = layout.add_cell("PAD")
 pad.add_region(Region.box((0, 0), (1000, 500)), layer=metal)
@@ -23,10 +23,12 @@ for filename in ("pad.gds", "pad.oas"):
 安装命令行工具 `cargo install layouttk --locked` 后，在同一目录查看、提取和转换刚生成的版图。
 
 ```sh
-layouttk inspect pad.oas
+layouttk inventory pad.oas
 layouttk extract pad.oas metal.oas --top TOP --layer 7/0
 layouttk check metal.oas --to gds --json
 layouttk convert metal.oas metal.gds
+layouttk verify pad.gds metal.gds
+layouttk clip pad.oas roi.oas --top TOP --layer 7/0 --window 2100,3100,2600,3400
 ```
 
 ## 从已有脚本迁移
@@ -35,7 +37,7 @@ layouttk convert metal.oas metal.gds
 | --- | --- |
 | 读现有文件，找到顶层与图层 | `chip = Layout.read("pad.gds")`，再查看 `chip.top_cells` 和 `chip.layers`。 |
 | 只读某一层及某个顶层的依赖 | `chip = Layout.read("pad.oas", top="TOP", layers=[Layer(7, 0)])`。没有选中图形的子单元仍可能保留。 |
-| 从 KLayout 转来，核对尺寸 | KLayout 的 `Layout.dbu` 单位是 µm，layouttk 的 `dbu_meters` 单位是米。1 nm 对应前者 0.001、后者 1e-9。用 `Layer(7, 0)` 指定文件中的层号和用途号。 |
+| 从 KLayout 转来，核对尺寸 | KLayout 的 `Layout.dbu` 单位是 µm，layouttk 的 `dbu_nm` 单位是 nm。1 nm 对应前者 0.001、后者 1。用 `Layer(7, 0)` 指定文件中的层号和用途号。 |
 | 从 gdspy 转来，放置器件 | 当 gdspy 的 `unit=1e-6`、`precision=1e-9` 时，1 个用户单位对应这里的 1000 个整数 DBU。`top.add_reference(pad, (x, y))` 的位置也用 DBU。 |
 | 对材料做布尔运算 | `a - b` 可挖去窗口，`a ^ b` 可比对两份区域。`cell.region(layer).area` 是合并后的净面积，单位为平方 DBU。 |
 | 保留工艺属性和不规则阵列 | 用 `Property.named` 写 OASIS 属性，`Property.gds` 写可交换的数值属性。`set_repetition` 接受额外的偏移列表，基准位置隐含在记录中。 |

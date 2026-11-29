@@ -5,7 +5,8 @@ build-backend = "maturin"
 [project]
 name = "layouttk"
 dynamic = ["version"]
-description = "Read, write and extract hierarchical GDSII and OASIS layouts on an integer grid"
+description = "GDSII and OASIS layout toolkit for layer extraction, verification, and window clipping"
+keywords = ["gdsii", "oasis", "eda", "semiconductor layout", "mask layout", "layer extraction", "layout verification", "window clipping", "silicon photonics"]
 readme = "README.en.md"
 requires-python = ">=3.11"
 license = "BSL-1.0"
@@ -24,11 +25,13 @@ numpy = ["numpy>=1.24"]
 torch = ["numpy>=1.24", "torch>=2.0"]
 
 [project.urls]
-Documentation = "https://layouttk.readthedocs.io/en/stable/"
+Homepage = "https://zwh42.github.io/layouttk/"
+Documentation = "https://layouttk.readthedocs.io/"
 Repository = "https://github.com/zwh42/layouttk"
-"Versioned guides" = "https://docs.rs/layouttk/0.1.2/layouttk/guides/"
-"Rust source" = "https://docs.rs/crate/layouttk/0.1.2/source/"
-"Python source distribution" = "https://pypi.org/project/layouttk/0.1.2/#files"
+Issues = "https://github.com/zwh42/layouttk/issues"
+"Versioned guides" = "https://docs.rs/layouttk/0.2.0/layouttk/guides/"
+"Rust source" = "https://docs.rs/crate/layouttk/0.2.0/source/"
+"Python source distribution" = "https://pypi.org/project/layouttk/0.2.0/#files"
 
 [tool.maturin]
 features = ["python"]
@@ -38,6 +41,7 @@ python-source = "python"
 include = [
     { path = "tests/test_*.py", format = "sdist" },
     { path = "docs/en/*.md", format = "sdist" },
+    { path = "docs/quick-start.zh-CN.md", format = "sdist" },
     { path = "scripts/benchmark_layouts.py", format = "sdist" },
     { path = "scripts/check_wheel.py", format = "sdist" },
 ]

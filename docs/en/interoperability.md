@@ -6,7 +6,7 @@ Use layouttk when a Python or CLI workflow needs to read, write, extract or comp
 
 | Operation | gdspy | gdstk | KLayout Python | layouttk |
 | --- | --- | --- | --- | --- |
-| Choose a 1 nm DBU | `GdsLibrary(unit=1e-6, precision=1e-9)` | `Library(unit=1e-6, precision=1e-9)` | `layout.dbu = 0.001` | `Layout(dbu_meters=1e-9)` |
+| Choose a 1 nm DBU | `GdsLibrary(unit=1e-6, precision=1e-9)` | `Library(unit=1e-6, precision=1e-9)` | `layout.dbu = 0.001` | `Layout(dbu_nm=1)` |
 | Draw a 2 µm × 1 µm rectangle | `Rectangle((0, 0), (2, 1), layer=7)` | `rectangle((0, 0), (2, 1), layer=7)` | `Box(0, 0, 2000, 1000)` | `Region.box((0, 0), (2000, 1000))` |
 | Read a file | `GdsLibrary(infile=path)` | `read_gds(path)` or `read_oas(path)` | `layout.read(path)` | `Layout.read(path)` |
 | Write a file | `lib.write_gds(path)` | `lib.write_gds(path)` or `lib.write_oas(path)` | `layout.write(path)` | `layout.write(path)` |
@@ -48,4 +48,4 @@ assert (placed ^ expected).is_empty()
 
 For a real conversion, inspect hierarchy, text, repetitions and properties in addition to filled geometry. `layouttk check input.oas --to gds --json` gives field-level diagnostics when a circle, named property, irregular repetition or other feature cannot be encoded in the target format. For a geometry comparison inside Python, `analysis.compare_layouts()` computes per-layer XOR on a common DBU and reports stored structure and metadata separately. Exact grid refinement can require an explicit resample before the comparison.
 
-See the [gdspy migration matrix](https://docs.rs/layouttk/0.1.2/layouttk/guides/gdspy_coverage/) for API coverage, the [CLI guide](https://docs.rs/layouttk/0.1.2/layouttk/guides/command_line/) for shell-based extraction and conversion, and the [Python examples](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/) for more KLayout and array workflows.
+See the [gdspy migration matrix](https://docs.rs/layouttk/0.2.0/layouttk/guides/gdspy_coverage/) for API coverage, the [CLI guide](https://docs.rs/layouttk/0.2.0/layouttk/guides/command_line/) for shell-based extraction and conversion, and the [Python examples](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_workflows/) for more KLayout and array workflows.

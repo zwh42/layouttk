@@ -23,7 +23,7 @@ Save this example as `first_mask.py` and run `python first_mask.py` in an empty 
 from layouttk import Layer, Layout, Region
 
 metal = Layer(7, 0)
-mask = Layout("FIRST_MASK", dbu_meters=1e-9)
+mask = Layout("FIRST_MASK", dbu_nm=1)
 pad = mask.add_cell("PAD")
 pad.add_region(Region.box((0, 0), (1000, 500)), layer=metal)
 
@@ -59,7 +59,7 @@ The first command prints a JSON inventory. The second keeps the selected layer a
 
 | Task | KLayout Python | gdspy | layouttk |
 | --- | --- | --- | --- |
-| Create a library and choose its grid | `kdb.Layout()`, `ly.dbu = 0.001` (µm) | `GdsLibrary(unit=1e-6, precision=1e-9)` | `Layout(dbu_meters=1e-9)` |
+| Create a library and choose its grid | `kdb.Layout()`, `ly.dbu = 0.001` (µm) | `GdsLibrary(unit=1e-6, precision=1e-9)` | `Layout(dbu_nm=1)` |
 | Define a cell | `ly.create_cell("PAD")` | `lib.new_cell("PAD")` | `mask.add_cell("PAD")` |
 | Address a drawing layer | `ly.layer(7, 0)` returns an internal index | `layer=7, datatype=0` | `Layer(7, 0)` is the file pair |
 | Draw the tutorial pad | `shapes(i).insert(kdb.Box(0, 0, 1000, 500))` on a cell | `cell.add(gdspy.Rectangle((0, 0), (1, 0.5), layer=7))` at the units above | `pad.add_region(Region.box((0, 0), (1000, 500)), layer=metal)` |
@@ -83,7 +83,7 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 | Exchange memory or arrays | `Layout.to_bytes`, `Layout.from_bytes`, `PolygonBatch` | Pass the file format when producing bytes. Packed polygon data needs vertices and ring boundaries. |
 | See or share a result | `write_viewer` for offline HTML, `write_svg` or `svg_fragment` for a drawing | Choose a cell and control hierarchy depth on large designs. |
 | Work with GDSII records directly | `GdsWriter`, `cell_bytes`, `element_bytes`, `get_gds_units`, `gdsii_hash` | Use record hashes for content checks and per-layer XOR for filled geometry. |
-| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.1.2/layouttk/) |
+| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.2.0/layouttk/) |
 
 ## Troubleshooting a first script
 
@@ -93,4 +93,4 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 - **A NumPy array or tensor cannot be shared.** Check CPU placement, integer dtype, contiguity and writability. Request `copy=True` when conversion or a device transfer is intended.
 - **A selected array is too large to expand.** Inspect references, layer pairs and compact bounds first. A call to `region` needs the placed contours. A layer filter can reduce the retained shapes before that operation.
 
-Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.1.2/layouttk/guides/polygon_drafts/) or [file exchange with gdspy, gdstk and KLayout](https://docs.rs/layouttk/0.1.2/layouttk/guides/interoperability/).
+Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.2.0/layouttk/guides/polygon_drafts/) or [file exchange with gdspy, gdstk and KLayout](https://docs.rs/layouttk/0.2.0/layouttk/guides/interoperability/).

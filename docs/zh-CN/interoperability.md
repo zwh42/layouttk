@@ -4,7 +4,7 @@
 
 | 操作 | gdspy | gdstk | KLayout Python | layouttk |
 | --- | --- | --- | --- | --- |
-| 使用 1 nm 网格 | `GdsLibrary(unit=1e-6, precision=1e-9)` | `Library(unit=1e-6, precision=1e-9)` | `layout.dbu = 0.001` | `Layout(dbu_meters=1e-9)` |
+| 使用 1 nm 网格 | `GdsLibrary(unit=1e-6, precision=1e-9)` | `Library(unit=1e-6, precision=1e-9)` | `layout.dbu = 0.001` | `Layout(dbu_nm=1)` |
 | 画 2 µm × 1 µm 矩形 | `Rectangle((0, 0), (2, 1), layer=7)` | `rectangle((0, 0), (2, 1), layer=7)` | `Box(0, 0, 2000, 1000)` | `Region.box((0, 0), (2000, 1000))` |
 | 读取文件 | `GdsLibrary(infile=path)` | `read_gds(path)` 或 `read_oas(path)` | `layout.read(path)` | `Layout.read(path)` |
 | 写入文件 | `lib.write_gds(path)` | `lib.write_gds(path)` 或 `lib.write_oas(path)` | `layout.write(path)` | `layout.write(path)` |

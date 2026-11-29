@@ -464,7 +464,16 @@ impl<R: Read> Decoder<R> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn read<R: Read>(r: R, layers: Option<&BTreeSet<Layer>>) -> Result<Layout> {
+    read_filtered(r, layers, &mut |_, _| Ok(true))
+}
+
+pub(crate) fn read_filtered<R: Read>(
+    r: R,
+    layers: Option<&BTreeSet<Layer>>,
+    filter: &mut crate::ElementFilter<'_>,
+) -> Result<Layout> {
     let mut d = Decoder {
         stream: r,
         offset: 0,
@@ -495,6 +504,7 @@ pub(crate) fn read<R: Read>(r: R, layers: Option<&BTreeSet<Layer>>) -> Result<La
             if layers
                 .zip(element.layer())
                 .is_none_or(|(set, layer)| set.contains(&layer))
+                && filter(cells.len(), &element)?
             {
                 elements.push(element);
             } else {

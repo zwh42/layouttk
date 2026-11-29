@@ -9,13 +9,16 @@ Use `layouttk --help` to discover the local CLI. In a source checkout, `cargo ru
 
 ## Work with files
 
+- Scan a file with `layouttk inventory chip.oas --top TOP --layer 67/20` for stored counts, local repetition counts, and cell dependencies.
+- Verify two files with `layouttk verify a.gds b.oas --left-top TOP --right-top TOP`. Read JSON for independent stored and placed geometry results.
+- Clip placed material directly with `layouttk clip chip.oas roi.oas --top TOP --layer 67/20 --window=0,0,1000,800`. Read the JSON mapping from windows to flat output cells.
 - Inspect using `layouttk inspect chip.oas`. Its JSON reports the DBU in meters, roots, layer/type pairs, and stored record counts.
 - Extract using `layouttk extract chip.oas metal.gds --top TOP --layer 67/20`. Repeat `--layer` for multiple pairs. Selection keeps placement records and their cell definitions.
 - Check conversion using `layouttk check chip.oas --to gds --json`. Read `can_write` and inspect the diagnostic `field`, `cell`, `element`, `layer`, and `reason`. A failed conversion preserves the destination. `--regrid-factor 2` is an exact physical-grid refinement for an odd-DBU PATH width when writing OASIS.
 - Generate simple hierarchical layouts using `layouttk create spec.json target.oas` or `layouttk create - target.gds` with JSON on stdin. A minimal spec is below. If the installed CLI lacks `create`, use the source checkout or the Python `Layout` API.
 
 ```json
-{"version":1,"name":"MASK","dbu_meters":1e-9,"cells":[{"name":"TOP","elements":[{"kind":"rectangle","layer":[67,20],"corner1":[0,0],"corner2":[100,40]}]}]}
+{"version":1,"name":"MASK","dbu_nm":1,"cells":[{"name":"TOP","elements":[{"kind":"rectangle","layer":[67,20],"corner1":[0,0],"corner2":[100,40]}]}]}
 ```
 
 ## Work with geometry in Python

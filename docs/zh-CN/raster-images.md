@@ -1,6 +1,6 @@
 # 二值图像与版图窗口
 
-`layouttk.raster` 可以将二维 NumPy 掩膜写入指定版图层，也可将 GDSII 或 OASIS 的局部窗口读成布尔数组或 PNG。调用方负责灰度转换与阈值。安装 `layouttk[numpy]` 可交换掩膜。安装 `layouttk[image]` 另带 Pillow，可写 PNG。示例需 layouttk 0.1.2 或更高版本。
+`layouttk.raster` 可以将二维 NumPy 掩膜写入指定版图层，也可将 GDSII 或 OASIS 的局部窗口读成布尔数组或 PNG。调用方负责灰度转换与阈值。安装 `layouttk[numpy]` 可交换掩膜。安装 `layouttk[image]` 另带 Pillow，可写 PNG。示例需 layouttk 0.2.0 或更高版本。
 
 ## 写入掩膜并逐像素核对
 
@@ -14,7 +14,7 @@ gray = np.array([[40, 40, 40, 220], [40, 220, 40, 220], [40, 40, 40, 220]])
 mask = gray < 128
 layer = Layer(67, 20)
 pitch = 10
-layout = Layout("MASK", dbu_meters=1e-9)
+layout = Layout("MASK", dbu_nm=1)
 layout.add_cell("TOP")
 raster.add_mask(layout, "TOP", layer, mask, pixel_size=pitch)
 layout.write("mask.oas")

@@ -24,13 +24,13 @@ layouttk 的核心交付是可从终端和 Python 完成的 GDSII/OASIS 工作�
 
 ## 从 JSON 生成版图
 
-`create` 自 0.1.2 起可用。安装 CLI 用 `cargo install layouttk --locked`，也可从源码目录运行 `cargo run --locked -- create ...`。
+本页采用 0.2.0 的 `dbu_nm` 输入。安装 CLI 用 `cargo install layouttk --locked`，也可从源码目录运行 `cargo run --locked -- create ...`。
 
 ```json
 {
   "version": 1,
   "name": "MASK",
-  "dbu_meters": 1e-9,
+  "dbu_nm": 1,
   "cells": [
     {"name": "TOP", "elements": [
       {"kind": "reference", "target": "CONTACT", "origin": [300, -100]}
@@ -86,7 +86,7 @@ assert Layout.read("shifted.oas").cell("TOP").region(metal).area == region.area
 
 ## 从二值图像生成 OASIS，再导出窗口
 
-用 `python -m pip install 'layouttk[image]>=0.1.2'` 安装。以下示例可使用《蒙娜丽莎》的 330 × 492 像素缩略图，将下载的 JPEG 保存为 `mona-lisa.jpg`。[Wikimedia Commons 图像来源](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
+用 `python -m pip install 'layouttk[image]>=0.2.0'` 安装。以下示例可使用《蒙娜丽莎》的 330 × 492 像素缩略图，将下载的 JPEG 保存为 `mona-lisa.jpg`。[Wikimedia Commons 图像来源](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
 
 ```python
 import numpy as np
@@ -100,7 +100,7 @@ height, width = mask.shape
 layer = Layer(67, 20)
 pitch = 10  # 10 DBU, or 10 nm on this grid
 
-layout = Layout("MONA_LISA", dbu_meters=1e-9)
+layout = Layout("MONA_LISA", dbu_nm=1)
 layout.add_cell("TOP")
 raster.add_mask(layout, "TOP", layer, mask, pixel_size=pitch)
 layout.write("mona-lisa.oas")

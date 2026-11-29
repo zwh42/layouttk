@@ -22,6 +22,7 @@ Rust API <https://docs.rs/layouttk/latest/layouttk/>
 
 python-workflows
 interoperability
+silicon-photonics
 polygon-drafts
 raster-images
 gdspy 功能对照 <https://github.com/zwh42/layouttk/blob/main/docs/gdspy-coverage.md>

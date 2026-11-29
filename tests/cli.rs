@@ -30,7 +30,7 @@ fn create_reads_a_spec_from_file_and_stdin() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let spec = json!({
-        "version": 1, "name": "MASK", "dbu_meters": 1e-9,
+        "version": 1, "name": "MASK", "dbu_nm": 1,
         "cells": [
             {"name": "TOP", "elements": [{
                 "kind": "reference", "target": "LEAF", "origin": [-20, 3], "angle_deg": 90,
@@ -108,6 +108,12 @@ fn create_rejects_invalid_input_and_refines_only_on_request() {
     let mut invalid = spec.clone();
     invalid["version"] = json!(2);
     rejected(&invalid, "unsupported layout specification version 2");
+    invalid = spec.clone();
+    invalid["dbu_nm"] = json!(1);
+    rejected(&invalid, "either dbu_nm or dbu_meters");
+    invalid = spec.clone();
+    invalid.as_object_mut().unwrap().remove("dbu_meters");
+    rejected(&invalid, "either dbu_nm or dbu_meters");
     invalid = spec.clone();
     invalid["cells"][0]["elements"][0]["widht"] = json!(3);
     rejected(&invalid, "unknown field `widht`");
@@ -331,4 +337,134 @@ fn json_check_reports_each_field_and_refinement_preserves_output_atomically() {
         result.cells[0].elements[0],
         Element::Path { width: 6, .. }
     ));
+}
+
+#[test]
+fn file_inventory_verification_and_clip_reports() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let layer = Layer {
+        number: 7,
+        datatype: 2,
+    };
+    let mut layout = Layout::new("DEVICE", 0.5e-9).unwrap();
+    layout.add_cell("TOP").unwrap();
+    layout.add_cell("DEVICE").unwrap();
+    layout
+        .add_element(
+            "TOP",
+            Element::Reference {
+                cell: "DEVICE".into(),
+                origin: Point { x: 0, y: 10 },
+                transform: Transform::default(),
+                array: Some(layouttk::Repetition::Regular(layouttk::Array {
+                    columns: 3,
+                    rows: 1,
+                    column_step: Point { x: 20, y: 0 },
+                    row_step: Point { x: 0, y: 0 },
+                })),
+            },
+        )
+        .unwrap();
+    let shape = Element::Polygon {
+        layer,
+        points: layouttk::geometry::rectangle(Point { x: 0, y: 0 }, Point { x: 10, y: 10 })
+            .unwrap(),
+    };
+    layout.add_element("DEVICE", shape).unwrap();
+    layout
+        .add_element(
+            "DEVICE",
+            Element::Text {
+                layer,
+                origin: Point { x: 0, y: 0 },
+                text: "PORT1".into(),
+                text_reference: None,
+                style: None,
+            },
+        )
+        .unwrap();
+    layouttk::write(&layout, root.join("input.oas")).unwrap();
+
+    let inventory = success(
+        root,
+        &[
+            "--oas-budget-bytes",
+            "4096",
+            "inventory",
+            "input.oas",
+            "--top",
+            "TOP",
+        ],
+    );
+    let json: Value = serde_json::from_slice(&inventory.stdout).unwrap();
+    assert_eq!(json["report"]["dbu_nm"], 0.5);
+    assert_eq!(json["report"]["cells"][0]["local_reference_placements"], 3);
+    assert_eq!(json["report"]["cells"][1]["stored_shapes"], 1);
+    assert_eq!(json["report"]["cells"][1]["stored_texts"], 1);
+    assert_eq!(
+        json["report"]["shape_layers"][0],
+        json!({"number":7,"datatype":2})
+    );
+
+    let verified = success(root, &["verify", "input.oas", "input.oas"]);
+    let json: Value = serde_json::from_slice(&verified.stdout).unwrap();
+    assert_eq!(json["status"], "equal");
+
+    let e = layout.cells[1].elements[1].unadorned_mut();
+    if let Element::Text { text, .. } = e {
+        *text = "PORT2".into();
+    }
+    layouttk::write(&layout, root.join("modified.oas")).unwrap();
+    let difference = run(root, &["verify", "input.oas", "modified.oas"]);
+    assert!(!difference.status.success());
+    let json: Value = serde_json::from_slice(&difference.stdout).unwrap();
+    assert_eq!(json["status"], "different");
+    assert_eq!(json["report"]["geometry_equal"], true);
+    assert_eq!(json["report"]["cell_differences"][0]["texts"], true);
+    layout.dbu_meters = 1e-9;
+    layouttk::write(&layout, root.join("other-grid.oas")).unwrap();
+    let different_grid = run(root, &["verify", "input.oas", "other-grid.oas"]);
+    assert!(!different_grid.status.success());
+    let json: Value = serde_json::from_slice(&different_grid.stdout).unwrap();
+    assert_eq!(json["status"], "error");
+
+    let cut = success(
+        root,
+        &[
+            "clip",
+            "input.oas",
+            "clip.gds",
+            "--top",
+            "TOP",
+            "--window",
+            "-2,12,25,16",
+            "--window",
+            "-20,0,-10,5",
+            "--layer",
+            "7/2",
+        ],
+    );
+    let json: Value = serde_json::from_slice(&cut.stdout).unwrap();
+    assert_eq!(json["report"]["windows"][0]["polygons"], 2);
+    assert_eq!(json["report"]["windows"][1]["polygons"], 0);
+    let valid = std::fs::read(root.join("clip.gds")).unwrap();
+    let failed = run(
+        root,
+        &[
+            "clip",
+            "input.oas",
+            "clip.gds",
+            "--top",
+            "TOP",
+            "--window",
+            "-2,12,25,16",
+            "--output-vertex-limit",
+            "3",
+        ],
+    );
+    assert!(!failed.status.success());
+    let json: Value = serde_json::from_slice(&failed.stdout).unwrap();
+    assert_eq!(json["status"], "error");
+    assert_eq!(valid, std::fs::read(root.join("clip.gds")).unwrap());
 }

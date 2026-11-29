@@ -6,8 +6,9 @@
 
 | 调用 | 用途 |
 | --- | --- |
-| `Layout(name, dbu_meters=...)` | 创建空版图，`dbu_meters` 是每个 DBU 的物理长度，单位为米。 |
+| `Layout(name, dbu_nm=1)` | 用每个 DBU 的纳米数创建版图，默认是 1 nm。构造时可二选一输入 `dbu_nm` 或 `dbu_meters`，并通过同名只读属性查看两种单位。 |
 | `Layout.read(path, layers=..., top=...)` | 检测格式，解码时筛选层号和用途号，读完后保留指定根单元及其依赖。省略两个选择参数可读取全部受支持的内容。 |
+| `Layout.clip_file(path, top, windows, layers=...)` | 对可寻址文件扫描两遍，返回 `WIN_1`、`WIN_2` 等平坦几何单元。窗口使用指定根单元的整数 DBU。展开项数和输出顶点总数有显式上限。 |
 | `Layout.from_bytes(data, layers=...)` / `layout.to_bytes("oas")` | 读写内存中的完整文件。需要选根时，解码后调用 `extract(name)`。 |
 | `layout.write(path, regrid_factor=1)` | 按扩展名选择编码器，成功编码后替换目标文件。 |
 | `layout.diagnostics("gds")` / `layout.check_write("gds")` | 前者列出转换诊断，后者运行目标编码器并在首个失败位置抛出异常。诊断可包含严重程度、单元、元素、图层和字段。 |

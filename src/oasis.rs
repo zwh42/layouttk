@@ -5,7 +5,9 @@ mod trapezoid;
 mod writer;
 
 pub(crate) use binary::legal_string;
-pub(crate) use reader::read;
+#[cfg(test)]
+use reader::read;
+pub(crate) use reader::read_filtered;
 pub(crate) use writer::{Preflight, check_element, check_property, write};
 
 const MAGIC: &[u8; 13] = b"%SEMI-OASIS\r\n";

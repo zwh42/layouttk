@@ -25,6 +25,7 @@
 //! # Ok::<(), layouttk::Error>(())
 //! ```
 pub mod conversion;
+pub mod file_workflows;
 mod gds;
 pub mod gds_tools;
 pub mod geometry;
@@ -118,6 +119,7 @@ impl std::str::FromStr for Format {
 }
 
 pub const DEFAULT_OAS_BUDGET: usize = 512 * 1024 * 1024;
+pub(crate) type ElementFilter<'a> = dyn FnMut(usize, &Element) -> Result<bool> + 'a;
 
 /// Reading policy. The OASIS budget accounts for retained data, separately from decoding buffers.
 #[derive(Debug, Clone, Copy)]
@@ -151,22 +153,38 @@ impl ReadOptions<'_> {
         reader: impl Read,
         allow_external_references: bool,
     ) -> Result<Layout> {
+        self.read_filtered(reader, allow_external_references, &mut |_, _| Ok(true))
+            .map(|(layout, _)| layout)
+    }
+
+    pub(crate) fn read_filtered(
+        self,
+        reader: impl Read,
+        allow_external_references: bool,
+        filter: &mut ElementFilter<'_>,
+    ) -> Result<(Layout, Format)> {
         let mut reader = BufReader::new(reader);
         // Read exactly four bytes even on pipes or one-byte-at-a-time readers.
         let mut header = [0; 4];
         reader.read_exact(&mut header)?;
         let input = header.as_slice().chain(reader);
-        let layout = match header {
-            [0, 6, 0, 2] => gds::read(input, self.layers)?,
-            [b'%', b'S', b'E', b'M'] => oasis::read(input, self.layers, self.oas_budget_bytes)?,
+        let format = match header {
+            [0, 6, 0, 2] => Format::Gdsii,
+            [b'%', b'S', b'E', b'M'] => Format::Oasis,
             _ => {
                 return Err(Error::invalid(
                     "unrecognized file header (expected GDSII or OASIS)",
                 ));
             }
         };
+        let layout = match format {
+            Format::Gdsii => gds::read_filtered(input, self.layers, filter)?,
+            Format::Oasis => {
+                oasis::read_filtered(input, self.layers, self.oas_budget_bytes, filter)?
+            }
+        };
         layout.validate_references(allow_external_references)?;
-        Ok(layout)
+        Ok((layout, format))
     }
 }
 

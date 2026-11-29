@@ -108,3 +108,38 @@ jobs:
           path: dist
           merge-multiple: true
       - run: python3 scripts/release.py audit-pypi dist
+
+  audit-homepage:
+    needs: audit-pypi
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify published Python and CLI examples against the release tag
+        run: python3 scripts/check_docs.py --homepage --wait 900
+
+  github-release:
+    needs: audit-homepage
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Publish GitHub release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"; then
+            exit 0
+          fi
+          notes="docs/release-notes/$GITHUB_REF_NAME.md"
+          args=(--verify-tag --repo "$GITHUB_REPOSITORY")
+          if [[ -f "$notes" ]]; then
+            args+=(--notes-file "$notes")
+          else
+            args+=(--generate-notes)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${args[@]}"

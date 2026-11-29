@@ -1,13 +1,14 @@
 # Python API reference by task
 
-Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.1.2/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/).
+Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.2.0/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_workflows/).
 
 ## Files and coordinates
 
 | Call | Result and use |
 | --- | --- |
-| `Layout(name, dbu_meters=...)` | Create an empty layout with a physical grid spacing in metres. |
+| `Layout(name, dbu_nm=1)` | Create an empty layout with the physical length of one DBU in nanometres. `Layout()` defaults to 1 nm. Use either `dbu_nm` or `dbu_meters`. Both are available as read-only properties. |
 | `Layout.read(path, layers=..., top=...)` | Detect the input format, filter layer/type pairs while decoding, then retain the named root and its dependencies. Omitting both selections loads all supported content. |
+| `Layout.clip_file(path, top, windows, layers=...)` | Scan a seekable input twice and return flat geometry cells named `WIN_1`, `WIN_2`, and so on. Window corners are integer DBU in the named root. Limits bound placement expansion and total output vertices. |
 | `Layout.from_bytes(data, layers=...)` / `layout.to_bytes("oas")` | Decode or produce a complete in-memory file. To select a root after decoding bytes, call `extract(name)`. |
 | `layout.write(path, regrid_factor=1)` | Use the output filename extension to select the encoder. A successful path-based write replaces the destination after encoding. |
 | `layout.diagnostics("gds")` / `layout.check_write("gds")` | Enumerate field-level conversion issues or run the target encoder and raise on the first failure. Inspect severity, cell, element, layer and field where applicable. |
@@ -36,7 +37,7 @@ Use `allow_external_references=True` for a deliberately incomplete input, then i
 | --- | --- | --- |
 | Integer cell geometry | `cell.add_polygon(points, layer=...)`, `layout.add_path(name, layer, points, width)`, `layout.add_circle(name, layer, center, radius)` | Stored records on the layout grid. A native circle is an OASIS feature. |
 | Filled area | `Region.box(p0, p1)`, `cell.region(layer)`, union/intersection/difference/XOR, `sized`, `contains` | A region can represent holes. `area` is net square DBU, `bounds` is the bounding box. `polygons(max_points=...)` fractures into independently filled pieces. |
-| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.1.2/layouttk/guides/polygon_drafts/) |
+| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.2.0/layouttk/guides/polygon_drafts/) |
 | Sampled contours | `rectangle`, `ellipse`, `elliptic_sector`, `regular_polygon`, `fillet`, `fracture`, `boolean`, `slice`, `inside` | Operate directly on points and rings. Use a sampling tolerance or sector vertex count when approximating curves. |
 | Routes and centrelines | `Curve`, `FlexPath`, `RobustPath`, `Path`, `PolyPath`, `L1Path` and `PathBuilder` | Generate straight and curved segments, offset tracks and width profiles. Choose polygon outlines or a representable native PATH when adding routes to a cell. |
 | Text | `layout.add_text(name, layer, origin, text, angle_deg=...)`, `polygon_text`, `add_polygon_text` | A label keeps its string and anchor. Polygon glyphs contribute filled material and can participate in Booleans. |

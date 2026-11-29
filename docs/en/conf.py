@@ -23,10 +23,11 @@ html_extra_path = ["_extra"]
 templates_path = ["_templates"]
 
 DESCRIPTIONS = {
-    "index": "Read, write, extract and convert hierarchical GDSII and OASIS layouts with layouttk, an open-source Python library, Rust crate and CLI.",
+    "index": "Process GDSII and OASIS with layouttk. Extract layers, verify hierarchical layouts, and clip windows using Python, Rust, or a headless CLI.",
     "getting-started": "Create a hierarchical GDSII and OASIS file in Python, verify the placed geometry and check physical dimensions in KLayout.",
-    "command-line": "Inspect GDSII and OASIS files, extract layers and cell dependencies, and check or convert formats with the layouttk CLI.",
+    "command-line": "Inventory GDSII and OASIS files, extract layers, verify handoffs, and clip windows with the layouttk command-line tool.",
     "interoperability": "Migrate gdspy scripts, exchange GDSII and OASIS with gdstk, and verify placed layer geometry with KLayout. Compare databases and coordinate units.",
+    "silicon-photonics": "Preserve optical ports, curved waveguides and process-layer context when extracting or verifying GDSII and OASIS silicon photonics layouts.",
     "gdspy-coverage": "Map gdspy geometry, paths, cells, references, GDSII I/O and viewer workflows to layouttk, with notes on units and API differences.",
     "python-api": "Look up layouttk Python APIs for layout I/O, cells, regions, paths, properties, and packed NumPy and PyTorch polygon arrays.",
     "python-workflows": "Run Python examples for photonic ports, hierarchical layer extraction, KLayout geometry comparison, and NumPy or PyTorch polygon exchange.",
@@ -35,10 +36,11 @@ DESCRIPTIONS = {
 CHINESE_DESCRIPTIONS = {
     "index": "layouttk 简体中文手册，包含 GDSII 与 OASIS 版图的 Python、Rust 和命令行入门。",
     "getting-started": "使用 Python 生成 GDSII 和 OASIS 版图，并在 KLayout 中核对单元放置和尺寸。",
-    "command-line": "使用 layouttk CLI 从 JSON 生成版图、提取指定图层和单元层级，并预检和转换 GDSII 与 OASIS。",
+    "command-line": "使用 layouttk CLI 生成、筛选和转换 GDSII 与 OASIS 版图，扫描文件清单、核对交付和裁出窗口。",
     "interoperability": "从 gdspy 或 gdstk 迁移版图脚本，核对坐标单位，并用 KLayout 验证放置后的分层几何。",
     "python-api": "按任务查阅 layouttk Python API，包括读写、层级、几何、属性、阵列与栅格操作。",
     "python-workflows": "可运行的 layouttk Python 示例，涵盖参数化单元、层级提取、几何验证与 NumPy/PyTorch。",
+    "silicon-photonics": "核对硅光 GDSII 与 OASIS 版图中的端口、曲线、工艺层叠、仿真窗口与流片定位。",
     "polygon-drafts": "在 layouttk 中编辑分数 DBU 多边形，在插入版图时量化，并为偏置选择临时网格。",
     "raster-images": "在二值 NumPy 掩膜与 GDSII、OASIS 版图之间转换，并导出与像素网格对齐的 PNG。",
 }
@@ -69,6 +71,7 @@ def page_metadata(app, pagename, templatename, context, doctree):
         context["language_alternates"] = {
             "en": urljoin(english, target),
             "zh-CN": urljoin(english, "zh-CN/" + target),
+            "x-default": urljoin(english, target),
         }
 
 

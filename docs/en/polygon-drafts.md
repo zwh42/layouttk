@@ -12,7 +12,7 @@ device = Polygon.rectangle(
 )
 pair = PolygonSet([device, device.copy().translate(18, 0)])
 pair.scale(1, Fraction(3, 2)).mirror((0, 0), (3, 4)).rotate(15)
-layout = Layout(dbu_meters=1e-9)
+layout = Layout(dbu_nm=1)
 layout.add_cell("TOP")
 pair.add_to(layout, "TOP")
 ```

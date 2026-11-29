@@ -109,7 +109,7 @@ fn interval(input: &mut In) -> Result<Interval> {
         _ => return Err(Error::invalid("unknown OASIS layer interval type")),
     })
 }
-impl Parser<'_> {
+impl Parser<'_, '_, '_> {
     pub(super) fn layer_name(&mut self, input: &mut In, text: bool) -> Result<()> {
         let name = input.string(true)?;
         let layers = interval(input)?;

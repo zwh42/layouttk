@@ -21,7 +21,7 @@ The implementation references are gdspy’s library, polygon and path modules, g
 - **Ownership.** A gdspy cell can register itself in a global current library. In layouttk the caller creates a named cell in a specific layout. Copying a definition, placing another instance, and importing a dependency tree are separate operations.
 - **Queries and properties.** A bounded traversal can end at an unresolved placement. The caller chooses whether to obtain its bounds, descend further, or keep the reference. OASIS properties retain scope, order, value types, duplicate names and table identities where these affect meaning.
 
-A real gdsfactory migration touched 125 files and included changes to label positions, arrays and inheritance. The public Python examples cover a parameterized cell, a photonic taper with directional ports, and a layer extraction that keeps dependencies. [gdsfactory migration](https://github.com/gdsfactory/gdsfactory/pull/833) · [Python workflows](https://docs.rs/layouttk/0.1.2/layouttk/guides/python_workflows/)
+A real gdsfactory migration touched 125 files and included changes to label positions, arrays and inheritance. The public Python examples cover a parameterized cell, a photonic taper with directional ports, and a layer extraction that keeps dependencies. [gdsfactory migration](https://github.com/gdsfactory/gdsfactory/pull/833) · [Python workflows](https://docs.rs/layouttk/0.2.0/layouttk/guides/python_workflows/)
 
 ## Three discrepancies reproduced in upstream tools
 
@@ -43,7 +43,7 @@ The SKY130 high-density standard-cell library contains 437 cells. Its GDSII inpu
 | gdstk 1.0.2 | 46.98 ms / 50.20 MiB | 13.70 ms / 49.44 MiB |
 | KLayout 0.30.14 | 12.27 ms / 60.89 MiB | 23.26 ms / 61.22 MiB |
 
-Use the separate layer-filtering benchmark for multi-gigabyte workloads. It specifies the selected output, input distribution, compression, elapsed time and peak RSS. [Filtering benchmark](https://docs.rs/layouttk/0.1.2/layouttk/guides/benchmarks/)
+Use the separate layer-filtering benchmark for multi-gigabyte workloads. It specifies the selected output, input distribution, compression, elapsed time and peak RSS. [Filtering benchmark](https://docs.rs/layouttk/0.2.0/layouttk/guides/benchmarks/)
 
 ## Format and implementation boundaries
 
@@ -68,4 +68,4 @@ Use the separate layer-filtering benchmark for multi-gigabyte workloads. It spec
 
 For M5, verification would begin with control points, connectivity and closure, followed by independent native read/write tests. Polygon export would require a caller-specified error bound and a measurement of deviation on the destination grid. A vendor viewer’s support for displaying curves does not specify the wire format. [SEMI P49 catalogue](https://store-us.semi.org/products/p04900-semi-p49-specification-for-experimental-curvilinear-multigon-extension-to-semi-p39) · [KLayout curvilinear format discussion](https://www.klayout.de/forum/discussion/2193/curvilinear-oasis-format)
 
-Priorities after the initial release are driven by reproducible inputs. A proposed optimization should report the input size, number of stored and logical objects, retained result, peak memory and comparison method. User reports behind these decisions are collected in the [community requirements](https://docs.rs/layouttk/0.1.2/layouttk/guides/community_needs/).
+Priorities after the initial release are driven by reproducible inputs. A proposed optimization should report the input size, number of stored and logical objects, retained result, peak memory and comparison method. User reports behind these decisions are collected in the [community requirements](https://docs.rs/layouttk/0.2.0/layouttk/guides/community_needs/).
