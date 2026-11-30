@@ -7,10 +7,10 @@ description = "GDSII and OASIS layout toolkit for layer extraction, verification
 license = "MIT"
 repository = "https://github.com/zwh42/layouttk"
 homepage = "https://zwh42.github.io/layouttk/"
-readme = "README.en.md"
+readme = "README.md"
 keywords = ["gdsii", "oasis", "eda", "layout", "semiconductor"]
 categories = ["science", "command-line-utilities", "parser-implementations"]
-include = ["/src/**", "/tests/*.rs", "/.agents/skills/layouttk/assets/*.json", "/.agents/skills/layouttk/references/workflows.*.md", "/python/layouttk/_font.json", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/docs/zh-CN/command-line.md", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.en.md"]
+include = ["/src/**", "/tests/*.rs", "/.agents/skills/layouttk/assets/*.json", "/.agents/skills/layouttk/references/workflows.*.md", "/python/layouttk/_font.json", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/docs/zh-CN/command-line.md", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.md"]
 
 [lib]
 crate-type = ["lib", "cdylib"]

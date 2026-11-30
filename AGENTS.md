@@ -27,6 +27,6 @@ layouttk 是无 GUI 依赖的 GDSII/OASIS 版图生成与处理工具。面向�
 
 ## 发布与文档同步
 
-- 打标签前，以待发布的代码和发行包为准，核对中文 `README.md`、英文 `README.en.md` 及对应语言的用户文档。安装方式、公开 API、CLI 参数、行为限制和示例有变化时，同一版本同步更新两种语言。版本号以 `Cargo.toml` 为准。
+- 打标签前，以待发布的代码和发行包为准，核对英文 `README.md`、中文 `README.zh-CN.md` 及对应语言的用户文档。安装方式、公开 API、CLI 参数、行为限制和示例有变化时，同一版本同步更新两种语言。版本号以 `Cargo.toml` 为准。
 - 同步更新 [layouttk 项目主页](https://zwh42.github.io/layouttk/) 与[文档索引](https://zwh42.github.io/layouttk/llms.txt) 中受影响的介绍、示例和链接。站点源文件位于 [`zwh42/zwh42.github.io`](https://github.com/zwh42/zwh42.github.io) 的 `_pages/layouttk.md` 和 `_pages/layouttk-llms.txt`。首页的 Python 和 CLI 快速入门代码块以 [中文快速入门](docs/quick-start.zh-CN.md) 为准。
 - CI 构建中英文 HTML 手册，并用本次构建的 wheel 运行中英文 Python 入门示例。发布工作流核对 docs.rs 的版本化英文文档，并在包上传后检查线上首页的两个示例代码块。发布收尾时确认 Read the Docs 的发布版本、中英文入口及站点实际部署的介绍和文档链接。详见[中文发布流程](docs/releasing.md)和[英文发布流程](docs/en/releasing.md)。

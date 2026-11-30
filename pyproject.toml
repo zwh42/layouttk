@@ -7,7 +7,7 @@ name = "layouttk"
 dynamic = ["version"]
 description = "GDSII and OASIS layout toolkit for layer extraction, verification, and window clipping"
 keywords = ["gdsii", "oasis", "eda", "semiconductor layout", "mask layout", "layer extraction", "layout verification", "window clipping", "silicon photonics"]
-readme = "README.en.md"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt", "licenses/RUST-STDLIB-*.html", "licenses/BSL-1.0-gdspy.txt"]
