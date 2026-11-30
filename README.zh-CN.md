@@ -13,6 +13,47 @@ layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接
 
 [用公开标准单元生成 OASIS 和运行 Agent 实例](#公开版图与-agent-实例) · [看《蒙娜丽莎》如何从 NumPy 数组变成 OASIS 版图](#从-numpy-数组生成-oasis--mona-lisa)
 
+## 快速上手 · Quick start
+
+使用 CPython 3.11 或更新版本安装。
+
+```sh
+python -m pip install layouttk
+```
+
+把下面的代码保存为 `first_mask.py`，运行 `python first_mask.py`。脚本生成 `pad.gds` 和 `pad.oas`，再读回两个文件，核对 `7/0` 层上矩形的形状与放置位置。
+
+```python
+from layouttk import Layer, Layout, Region
+
+layout = Layout("MASK", dbu_nm=1)
+metal = Layer(7, 0)
+pad = layout.add_cell("PAD")
+pad.add_region(Region.box((0, 0), (1000, 500)), layer=metal)
+layout.add_cell("TOP").add_reference(pad, (2000, 3000))
+
+for filename in ("pad.gds", "pad.oas"):
+    layout.write(filename)
+    restored = Layout.read(filename)
+    expected = Region.box((2000, 3000), (3000, 3500))
+    assert not (restored.cell("TOP").region(metal) ^ expected)
+```
+
+将独立 CLI 加入 `PATH`，在同一目录运行以下命令。它们会列出版图内容、抽取 `7/0` 层、核对格式转换结果并裁出指定窗口。[下载 CLI](https://github.com/zwh42/layouttk/releases/latest)
+
+```sh
+layouttk inventory pad.oas
+layouttk extract pad.oas metal.oas --top TOP --layer 7/0
+layouttk check metal.oas --to gds --json
+layouttk convert metal.oas metal.gds
+layouttk verify pad.gds metal.gds
+layouttk clip pad.oas roi.oas --top TOP --layer 7/0 --window 2100,3100,2600,3400
+```
+
+[中文入门](docs/quick-start.zh-CN.md) · [English tutorial](docs/en/getting-started.md)
+
+## 常见任务 · Common tasks
+
 | 任务 | 入口 |
 | --- | --- |
 | 看清文件中的单元、图层和阵列 | `layouttk inventory` |
@@ -24,6 +65,8 @@ layouttk 用整数 DBU 生成、筛选和转换 GDSII / OASIS 版图。可直接
 | 生成 PNG、SVG 或离线 HTML | `layouttk raster` 或 `layouttk view` |
 | 在 Python 中组合图层筛选条件 | `Layer`、`LayerSet` |
 | 在 Python 中做几何布尔或数组分析 | `Region`、`PolygonBatch` 和 `raster` |
+
+`Layer(67, 20) + Layer(68, 20)` 得到可以直接传给 `Layout.read(..., layers=...)` 的图层集合。对多边形填充区域做布尔运算时，用 `cell.region(layer)` 取几何后再使用 `+`、`|`、`&`、`-` 或 `^`。[Python API](docs/zh-CN/python-api.md)
 
 ## 安装 · Installation
 
@@ -48,40 +91,9 @@ brew tap zwh42/layouttk https://github.com/zwh42/layouttk
 brew install zwh42/layouttk/layouttk
 ```
 
-## 快速上手 · Quick start
-
-第一次使用，从已有版图提取一层，或者先生成一份用于学习的版图。两种流程都能在 KLayout 中检查输出。[中文入门](docs/quick-start.zh-CN.md) · [English tutorial](docs/en/getting-started.md)
-
-用样本练习抽层交付、硅光裁片和差异核验。每个实例都包含一条可直接交给内网 Agent 的任务和可核对的结果。 [中文实例](.agents/skills/layouttk/references/workflows.zh-CN.md) · [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
-
-查看一个 OASIS 文件，从 `CHIP` 提取 `67/20` 层及所需层级，再检查目标格式能否保留数据。
-
-```sh
-layouttk inventory chip.oas --top CHIP
-layouttk extract chip.oas metal.oas --top CHIP --layer 67/20 --layer 68/20
-layouttk check metal.oas --to gds --json
-layouttk clip chip.oas roi.oas --top CHIP --layer 67/20 --window=0,0,1000,800
-```
-
-The Python example creates a 100 × 40 DBU rectangle, places it in a parent cell, and checks its placed area after an OASIS round trip.
-
-```python
-from layouttk import Layer, Layout, Region
-
-metal = Layer(67, 20)
-chip = Layout("MASK", dbu_nm=1)
-contact = chip.add_cell("CONTACT")
-contact.add_region(Region.box((0, 0), (100, 40)), layer=metal)
-chip.add_cell("TOP").add_reference(contact, (300, -100))
-chip.write("chip.oas")
-
-restored = Layout.read("chip.oas")
-assert restored.cell("TOP").region(metal).area == 4000
-```
-
-`Layer(67, 20) + Layer(68, 20)` 得到可以直接传给 `Layout.read(..., layers=...)` 的图层集合。对多边形填充区域做布尔运算时，用 `cell.region(layer)` 取几何后再使用 `+`、`|`、`&`、`-` 或 `^`。[Python API](docs/zh-CN/python-api.md)
-
 ## 公开版图与 Agent 实例
+
+用样本练习抽层交付、硅光裁片和差异核验。每个实例都包含一条可直接交给内网 Agent 的任务和可核对的结果。[中文实例](.agents/skills/layouttk/references/workflows.zh-CN.md) · [下载离线实例包](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
 
 在仓库根目录运行下列命令。预先安装 layouttk 的 Python 包和 CLI。
 

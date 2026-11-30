@@ -2,15 +2,58 @@
 
 [Simplified Chinese README](https://github.com/zwh42/layouttk/blob/main/README.zh-CN.md)
 
+[![PyPI](https://img.shields.io/pypi/v/layouttk)](https://pypi.org/project/layouttk/)
+[![crates.io](https://img.shields.io/crates/v/layouttk)](https://crates.io/crates/layouttk)
+[![CI](https://github.com/zwh42/layouttk/actions/workflows/ci.yml/badge.svg)](https://github.com/zwh42/layouttk/actions/workflows/ci.yml)
+
 Read, write, extract, and verify hierarchical GDSII and OASIS files with Python, Rust, or a headless CLI. Select layers during decoding, clip windows directly from a file, and keep design coordinates on the integer database grid. Use Clipper2 polygon operations and exchange packed coordinates with NumPy or PyTorch.
 
 [Project homepage](https://zwh42.github.io/layouttk/) · [English manual](https://layouttk.readthedocs.io/) · [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/) · [AI documentation index](https://zwh42.github.io/layouttk/llms.txt)
 
 [Generate OASIS and run agent examples on public layouts](#public-layouts-and-agent-examples) · [See the Mona Lisa go from a NumPy array to OASIS](#from-a-numpy-array-to-oasis--mona-lisa)
 
+## Quick start
+
+Install the package with CPython 3.11 or newer.
+
+```sh
+python -m pip install layouttk
+```
+
+Save this as `first_mask.py` and run `python first_mask.py`. It writes `pad.gds` and `pad.oas`, then reopens both files and checks a placed rectangle on layer `7/0`.
+
+```python
+from layouttk import Layer, Layout, Region
+
+layout = Layout("MASK", dbu_nm=1)
+metal = Layer(7, 0)
+pad = layout.add_cell("PAD")
+pad.add_region(Region.box((0, 0), (1000, 500)), layer=metal)
+layout.add_cell("TOP").add_reference(pad, (2000, 3000))
+
+for filename in ("pad.gds", "pad.oas"):
+    layout.write(filename)
+    restored = Layout.read(filename)
+    expected = Region.box((2000, 3000), (3000, 3500))
+    assert not (restored.cell("TOP").region(metal) ^ expected)
+```
+
+To inspect and extract layers from the command line, put the standalone executable on your `PATH` and run these commands in the same directory. [Download the CLI](https://github.com/zwh42/layouttk/releases/latest)
+
+```sh
+layouttk inventory pad.oas
+layouttk extract pad.oas metal.oas --top TOP --layer 7/0
+layouttk check metal.oas --to gds --json
+layouttk convert metal.oas metal.gds
+layouttk verify pad.gds metal.gds
+layouttk clip pad.oas roi.oas --top TOP --layer 7/0 --window 2100,3100,2600,3400
+```
+
+[Getting started](https://docs.rs/layouttk/0.4.1/layouttk/guides/getting_started/) · [File exchange with gdspy, gdstk and KLayout](https://layouttk.readthedocs.io/en/latest/interoperability.html)
+
 ## Installation
 
-Install the Python package with `python -m pip install layouttk`. The `numpy` and `torch` extras install the optional array dependencies. The `image` extra adds NumPy and Pillow for PNG output. Install the command-line tool with `cargo install layouttk --locked`, or add the Rust library to a Cargo project with `cargo add layouttk`.
+The `numpy` and `torch` extras install the optional array dependencies. The `image` extra adds NumPy and Pillow for PNG output. Install the command-line tool with `cargo install layouttk --locked`, or add the Rust library to a Cargo project with `cargo add layouttk`.
 
 Download a prebuilt wheel for Linux x86_64, macOS arm64, or Windows x64 and install it offline with `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl`. Core layout I/O and geometry require no third-party Python packages. [GitHub Release downloads](https://github.com/zwh42/layouttk/releases/latest)
 
@@ -22,8 +65,6 @@ Since 0.4.1, the CLI supports `--format json` for a versioned report and `layout
 brew tap zwh42/layouttk https://github.com/zwh42/layouttk
 brew install zwh42/layouttk/layouttk
 ```
-
-Start by extracting a layer from a file you already have, or generate a small test layout and check it in KLayout. [Getting started](https://docs.rs/layouttk/0.4.1/layouttk/guides/getting_started/) · [File exchange with gdspy, gdstk and KLayout](https://layouttk.readthedocs.io/en/latest/interoperability.html)
 
 Practice layer delivery, photonics window clipping and delivery verification with the supplied sample. Each exercise includes a prompt for an internal agent and results you can check. [English examples](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
 
