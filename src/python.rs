@@ -24,6 +24,7 @@ impl From<Error> for PyErr {
 }
 type XY = (i64, i64);
 type Tag = (u32, u32);
+type ReferenceArray = (String, XY, (u32, u32), XY);
 
 fn point((x, y): XY) -> Point {
     Point { x, y }
@@ -106,7 +107,7 @@ impl PyLayout {
     /// Read file windows as independent cells of filled material in root DBU.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature=(path, top, windows, *, layers=None, oas_budget_bytes=crate::DEFAULT_OAS_BUDGET, placement_limit=crate::hierarchy::DEFAULT_EXPANSION_LIMIT, output_vertex_limit=4_000_000, tolerance_dbu=0.25))]
+    #[pyo3(signature=(path, top, windows, *, layers=None, oas_budget_bytes=crate::DEFAULT_OAS_BUDGET, placement_limit=crate::hierarchy::DEFAULT_EXPANSION_LIMIT, output_vertex_limit=4_000_000, tolerance_dbu=0.25, keep_hierarchy=false))]
     fn clip_file(
         py: Python<'_>,
         path: PathBuf,
@@ -117,6 +118,7 @@ impl PyLayout {
         placement_limit: usize,
         output_vertex_limit: usize,
         tolerance_dbu: f64,
+        keep_hierarchy: bool,
     ) -> PyResult<Self> {
         use crate::file_workflows::{ClipOptions, Window, clip_file};
         let windows = windows
@@ -132,6 +134,7 @@ impl PyLayout {
             placement_limit,
             output_vertex_limit,
             tolerance_dbu,
+            keep_hierarchy,
         };
         let inner = py.detach(|| clip_file(path, top, &windows, options))?;
         Ok(Self { inner })
@@ -688,6 +691,50 @@ impl PyLayout {
                 array,
             },
         )?;
+        Ok(())
+    }
+
+    /// Append the validated axis-aligned references from a Python placement template.
+    fn _add_reference_arrays(&mut self, cell: &str, arrays: Vec<ReferenceArray>) -> PyResult<()> {
+        self.lookup(cell)?;
+        let mut checked = BTreeSet::new();
+        let mut elements = Vec::with_capacity(arrays.len());
+        for (target, origin, (columns, rows), (px, py)) in arrays {
+            if checked.insert(target.clone()) {
+                let dependencies = self.inner.dependencies(&target, true)?;
+                if target == cell || dependencies.iter().any(|name| name == cell) {
+                    return Err(Error::invalid(format!(
+                        "placing {target:?} in {cell:?} creates a reference cycle"
+                    ))
+                    .into());
+                }
+            }
+            if columns == 0 || rows == 0 {
+                return Err(Error::invalid("template reference counts must be positive").into());
+            }
+            for (base, step, count) in [(origin.0, px, columns), (origin.1, py, rows)] {
+                let last = i128::from(base) + i128::from(step) * i128::from(count - 1);
+                i64::try_from(last)
+                    .map_err(|_| Error::invalid("template reference exceeds signed 64-bit DBU"))?;
+            }
+            let array = (columns != 1 || rows != 1).then(|| {
+                Repetition::Regular(Array {
+                    columns,
+                    rows,
+                    column_step: point((px, 0)),
+                    row_step: point((0, py)),
+                })
+            });
+            let element = Element::Reference {
+                cell: target,
+                origin: point(origin),
+                transform: Transform::default(),
+                array,
+            };
+            element.validate()?;
+            elements.push(element);
+        }
+        self.cell_mut(cell)?.elements.extend(elements);
         Ok(())
     }
 

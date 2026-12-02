@@ -1,6 +1,6 @@
 # GDSII 与 OASIS 命令行参考
 
-下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.4.1。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
+下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.5.0。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
 
 ## 从已有版图提取一层
 
@@ -112,11 +112,15 @@ layouttk verify mask.gds mask.oas --left-top TOP --right-top TOP --layer 67/20
 ```sh
 layouttk clip mask.oas clips.oas --top TOP --layer 67/20 \
   --window=300,-100,350,-60 --window=650,0,700,200
+layouttk clip mask.oas clips-hier.oas --top TOP --layer 67/20 \
+  --window=0,0,1000,1000 --keep-hierarchy
 ```
 
-窗口按 `x0,y0,x1,y1` 指定，单位为根坐标中的整数 DBU。可寻址输入扫描两遍，首遍保留引用图，次遍仅累积裁剪输出。输出为原子写入的一份文件，每个窗口对应独立的平坦多边形单元 `WIN_1`、`WIN_2` 等。保持原坐标。空窗和重复窗按输入顺序写入 JSON 报告。输出表示填充材料，路径、圆转换为轮廓，阵列在 `--placement-limit` 范围内展开，省略文字与源属性。
+窗口按 `x0,y0,x1,y1` 指定，单位为根坐标中的整数 DBU。可寻址输入扫描两遍：首遍保留引用图与保守单元包围盒，次遍跳过与窗口不相交的单元，仅处理命中窗口的图形。规则紧凑阵列（单元引用阵列与 OASIS 图形重复）会在展开前按窗口递归二分剪枝，即使在超大阵列中提取小窗口也不会触发展开上限。
 
-用 `--output-vertex-limit` 限定所有窗口的顶点总数。输入仍需为引用图、名称表和解码缓冲留出内存。极大的紧凑阵列即使窗口很小也可能触发展开限制。已经在内存中的版图可使用 `analysis.clip_windows`，需要保留层级时可使用 `extract` 选择图层。
+输出为原子写入的一份文件，每个窗口对应 `WIN_1`、`WIN_2` 等单元并保持原根坐标。空窗和重复窗按输入顺序写入 JSON 报告。默认输出平坦多边形（`output_kind: "flat_polygons"`）。加上 `--keep-hierarchy` 后，完全落在窗口内部的子单元及其紧凑规则子阵列会原样保留为引用（`output_kind: "hierarchical"`），仅跨窗口边界的图形会被裁剪。
+
+用 `--output-vertex-limit` 限定输出单元的顶点总数。跨边界的路径和圆按 `--tolerance-dbu` 轮廓化，省略文字与源属性。已在内存中的版图可使用 `analysis.clip_windows`，需要完整保留标签和属性时请使用 `extract`。
 
 ## 按任务查命令
 

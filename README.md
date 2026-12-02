@@ -1,26 +1,48 @@
-# layouttk · GDSII and OASIS layout toolkit
+<h1 align="center">layouttk</h1>
+<p align="center"><strong>Headless GDSII &amp; OASIS layout toolkit for Python, Rust, and the CLI</strong><br>Integer-grid precision · Streaming layer extraction · Hierarchical window clipping · NumPy &amp; PyTorch interop</p>
+<p align="center">
+  <a href="https://pypi.org/project/layouttk/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/layouttk?logo=pypi&amp;logoColor=white"></a>
+  <a href="https://crates.io/crates/layouttk"><img alt="crates.io version" src="https://img.shields.io/crates/v/layouttk?logo=rust"></a>
+  <a href="https://github.com/zwh42/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/zwh42/layouttk/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://docs.rs/layouttk/latest/layouttk/guides/"><img alt="Documentation on docs.rs" src="https://docs.rs/layouttk/badge.svg"></a>
+  <a href="https://github.com/zwh42/layouttk/blob/main/LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+<p align="center">
+  <strong>English</strong> ·
+  <a href="https://github.com/zwh42/layouttk/blob/main/README.zh-CN.md">Simplified Chinese</a> ·
+  <a href="https://zwh42.github.io/layouttk/">Homepage</a> ·
+  <a href="https://layouttk.readthedocs.io/">Manual</a> ·
+  <a href="https://layouttk.readthedocs.io/en/latest/gallery.html">Gallery</a> ·
+  <a href="https://zwh42.github.io/layouttk/llms.txt">AI Index (llms.txt)</a>
+</p>
 
-[Simplified Chinese README](https://github.com/zwh42/layouttk/blob/main/README.zh-CN.md)
+**layouttk** is a fast, headless GDSII and OASIS toolkit powered by a single Rust core. Use it as a zero-dependency Python library, a Rust crate, or a standalone single-binary CLI designed for CI pipelines, air-gapped EDA servers, and AI coding agents.
 
-[![PyPI](https://img.shields.io/pypi/v/layouttk)](https://pypi.org/project/layouttk/)
-[![crates.io](https://img.shields.io/crates/v/layouttk)](https://crates.io/crates/layouttk)
-[![CI](https://github.com/zwh42/layouttk/actions/workflows/ci.yml/badge.svg)](https://github.com/zwh42/layouttk/actions/workflows/ci.yml)
+| SiEPIC openEBL MZI rendered directly to PNG | NumPy image array converted to OASIS (viewed in KLayout) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/openebl-mzi-1-0.png" width="400" alt="Layer 1/0 rendered by layouttk from the SiEPIC openEBL MZI OASIS layout"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="320" alt="KLayout with mona-lisa.oas open, displaying layer 67/20 in cell TOP"> |
+| [Public layout examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Visual Python workflows](https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html) | [NumPy-to-OASIS Mona Lisa walkthrough](#from-a-numpy-array-to-oasis) |
 
-Read, write, extract, and verify hierarchical GDSII and OASIS files with Python, Rust, or a headless CLI. Select layers during decoding, clip windows directly from a file, and keep design coordinates on the integer database grid. Use Clipper2 polygon operations and exchange packed coordinates with NumPy or PyTorch.
+## Why layouttk?
 
-[Project homepage](https://zwh42.github.io/layouttk/) · [English manual](https://layouttk.readthedocs.io/) · [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/) · [AI documentation index](https://zwh42.github.io/layouttk/llms.txt)
+- **Exact integer DBU grid** — Keeps coordinates in `i64` database units with strict format preflight (`check --json`) and atomic writes, preventing silent rounding or half-grid drift.
+- **Large-file streaming & hierarchical clipping** — Filter layers while decoding (`extract`), scan cells/layers without materializing shapes (`inventory`), and clip multi-window ROIs directly from disk (`clip` / `clip --keep-hierarchy`) with recursive pruning of massive compact arrays.
+- **Python science & mask workflows** — Clipper2 `Region` Booleans, `LayerSet` filters, mask `shapes` & wafer `templates`, packed `PolygonBatch` exchange with NumPy/PyTorch/DLPack, and 2D binary mask / PNG conversion (`raster`).
+- **Built for automation & coding agents** — Standalone CLI with `--format json`, ordered JSONL `batch`, offline `describe --json`, built-in bilingual `guide`, and a bundled Agent Skill. Runs headless on Linux (including static musl baseline), macOS, and Windows.
 
-[Generate OASIS and run agent examples on public layouts](#public-layouts-and-agent-examples) · [See the Mona Lisa go from a NumPy array to OASIS](#from-a-numpy-array-to-oasis--mona-lisa)
+---
 
 ## Quick start
 
-Install the package with CPython 3.11 or newer.
+### Python
+
+Install the wheel with CPython 3.11+ (core GDSII/OASIS I/O and geometry need no third-party packages):
 
 ```sh
 python -m pip install layouttk
 ```
 
-Save this as `first_mask.py` and run `python first_mask.py`. It writes `pad.gds` and `pad.oas`, then reopens both files and checks a placed rectangle on layer `7/0`.
+Save as `first_mask.py` and run `python first_mask.py`. It builds a hierarchical layout on a 1 nm grid, writes both `pad.gds` and `pad.oas`, and verifies the placed geometry on layer `7/0`:
 
 ```python
 from layouttk import Layer, Layout, Region
@@ -38,7 +60,9 @@ for filename in ("pad.gds", "pad.oas"):
     assert not (restored.cell("TOP").region(metal) ^ expected)
 ```
 
-To inspect and extract layers from the command line, put the standalone executable on your `PATH` and run these commands in the same directory. [Download the CLI](https://github.com/zwh42/layouttk/releases/latest)
+### Command line
+
+With `layouttk` on your `PATH` ([download standalone binary](https://github.com/zwh42/layouttk/releases/latest)), run these commands in the same folder:
 
 ```sh
 layouttk inventory pad.oas
@@ -49,83 +73,84 @@ layouttk verify pad.gds metal.gds
 layouttk clip pad.oas roi.oas --top TOP --layer 7/0 --window 2100,3100,2600,3400
 ```
 
-[Getting started](https://docs.rs/layouttk/0.4.1/layouttk/guides/getting_started/) · [File exchange with gdspy, gdstk and KLayout](https://layouttk.readthedocs.io/en/latest/interoperability.html)
+[Getting started guide](https://docs.rs/layouttk/0.5.0/layouttk/guides/getting_started/) · [Migrate from gdspy, gdstk, or KLayout](https://docs.rs/layouttk/0.5.0/layouttk/guides/interoperability/)
+
+---
+
+## Common tasks at a glance
+
+| What you want to do | CLI | Python |
+| --- | --- | --- |
+| Inspect cells, layers, units & array counts | `layouttk inventory file.oas` | `Layout.read(path)` / `cell.layers()` |
+| Extract layers & keep cell hierarchy | `layouttk extract in.oas out.gds --top TOP --layer 7/0` | `Layout.read(path, top="TOP", layers=Layer(7, 0) + Layer(8, 0))` |
+| Preflight GDSII/OASIS conversion losses | `layouttk check in.oas --to gds --json` | `layout.diagnostics("gds")` |
+| Compare two deliveries (records + mask XOR) | `layouttk verify a.gds b.oas` | `analysis.compare_layouts(a, b)` |
+| Clip windows from huge files (flat or hierarchical) | `layouttk clip in.oas roi.oas --top TOP --window ... [--keep-hierarchy]` | `Layout.clip_file(path, "TOP", windows, keep_hierarchy=True)` |
+| Boolean operations & region sizing | `layouttk boolean a.oas b.oas out.gds --op difference ...` | `Region` operators (`+`, `\|`, `&`, `-`, `^`, `.sized()`) |
+| Build mask geometry, marks & wafer grids | `layouttk create spec.json out.oas` / `layouttk edit` | `shapes`, `templates`, `Polygon`, `FlexPath`, `RobustPath` |
+| Exchange coordinates with NumPy / PyTorch | `layouttk query polygons ... --placed` | `PolygonBatch.from_layout()` / `from_region()` / `to_torch()` |
+| Convert 2D binary masks & render PNG / SVG / HTML | `layouttk raster png` / `layouttk view html` | `raster.add_mask()`, `raster.to_mask()`, `write_png()`, `write_viewer()` |
+| Run scripted or agent batch jobs | `layouttk --format json ...` / `layouttk batch job.jsonl` | Native Python API + [bundled Agent Skill](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) |
+
+---
 
 ## Installation
 
-The `numpy` and `torch` extras install the optional array dependencies. The `image` extra adds NumPy and Pillow for PNG output. Install the command-line tool with `cargo install layouttk --locked`, or add the Rust library to a Cargo project with `cargo add layouttk`.
+| Target | Command |
+| --- | --- |
+| **Python 3.11+** (core, zero deps) | `python -m pip install layouttk` |
+| **Python + NumPy** | `python -m pip install "layouttk[numpy]"` |
+| **Python + PyTorch** | `python -m pip install "layouttk[torch]"` |
+| **Python + PNG images** (NumPy + Pillow) | `python -m pip install "layouttk[image]"` |
+| **Standalone CLI** (macOS arm64 / Linux x86_64) | `brew tap zwh42/layouttk https://github.com/zwh42/layouttk && brew install zwh42/layouttk/layouttk` |
+| **Standalone CLI archive** (no Python/Rust needed) | [Download latest release](https://github.com/zwh42/layouttk/releases/latest) (Linux musl, macOS arm64, Windows x64) |
+| **Rust library / CLI** (Rust 1.95+) | `cargo add layouttk` / `cargo install layouttk --locked` |
 
-Download a prebuilt wheel for Linux x86_64, macOS arm64, or Windows x64 and install it offline with `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl`. Core layout I/O and geometry require no third-party Python packages. [GitHub Release downloads](https://github.com/zwh42/layouttk/releases/latest)
+<details>
+<summary>Offline wheels, air-gapped Linux 3.2 baseline &amp; building from source</summary>
 
-The same platforms have standalone CLI archives. Unpack one and run the executable with no Python or Rust installation. Archives include English and Simplified Chinese command guides and an Agent Skill. Use `layouttk guide --lang en` for the built-in guide. On an internal network, agents can use `layouttk describe --json query bounds` to read one command’s options and example. The static Linux x86_64 baseline binary runs without AVX/AVX2 and has been tested on Linux 3.2. The project Homebrew tap installs the CLI on Apple Silicon macOS and Linux x86_64. [Standalone CLI and source archives](https://github.com/zwh42/layouttk/releases/latest)
+- **Offline Python wheels**: Download the wheel for Linux x86_64, macOS arm64, or Windows x64 from [GitHub Releases](https://github.com/zwh42/layouttk/releases/latest) and install with `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl`.
+- **Air-gapped Linux baseline**: The `x86_64-unknown-linux-musl.tar.gz` archive is statically linked without AVX/AVX2 requirements and is verified on Linux 3.2. Every CLI archive bundles English/Chinese guides (`layouttk guide --lang en`), an offline command schema (`layouttk describe --json query bounds`), and the Agent Skill.
+- **Build from source** (Rust 1.95+, GIL-enabled CPython 3.11+):
+  ```sh
+  cargo install --locked --path .
+  python -m pip install .
+  ```
 
-Since 0.4.1, the CLI supports `--format json` for a versioned report and `layouttk batch` for an ordered JSONL request stream. Run `layouttk batch --help` locally or follow the create, extract, and verify example in the guide. [Command-line guide](https://docs.rs/layouttk/0.4.1/layouttk/guides/command_line/#run-a-sequence-of-commands)
+</details>
 
-```sh
-brew tap zwh42/layouttk https://github.com/zwh42/layouttk
-brew install zwh42/layouttk/layouttk
-```
+---
 
-Practice layer delivery, photonics window clipping and delivery verification with the supplied sample. Each exercise includes a prompt for an internal agent and results you can check. [English examples](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+## Workflow highlights
 
-## Build from source
+### 1. Hierarchical mask construction & Booleans in Python
 
-Use Rust 1.95 or newer. The Python package targets GIL-enabled CPython 3.11+ and uses maturin through PEP 517. From the repository root:
-
-```sh
-cargo install --locked --path .
-python -m pip install .
-```
-
-## Inspect, extract, and verify layouts
-
-```sh
-layouttk inventory chip.oas --top CHIP
-layouttk extract chip.oas metal.oas --top CHIP --layer 67/20 --layer 68/20
-layouttk check metal.oas --to gds --json
-layouttk clip chip.oas roi.oas --top CHIP --layer 67/20 --window=0,0,1000,800
-```
-
-`inventory` scans the file and reports the grid, selected cells, layer/type pairs, local repetitions and dependencies without loading the shapes into a layout. `verify` compares stored records and placed mask XOR separately. `clip` scans twice and writes flat material cells under an explicit placement and output budget. Repeating `--layer` selects multiple pairs. Extraction keeps placements and their target cells, including cells that become empty. A top-cell selection retains its dependency tree after decoding. `check` runs the target encoder and reports its first error without creating a file.
-
-Use `layouttk create mask.json mask.oas` to generate a layout from a versioned JSON description. The command also accepts `-` for standard input. [Command-line guide](https://docs.rs/layouttk/0.4.1/layouttk/guides/command_line/)
-
-Use `boolean` to combine or subtract placed layers, `query` to inspect shapes and cell details, and `edit` to apply multiple changes in one write. Use `raster` for masks and PNG, or `view` for an SVG or self-contained HTML preview. Run `layouttk --help` to see all groups.
-
-## Python
+Compose layer filters with `LayerSet` (`+`, `|`, `&`, `-`, `^`), run Clipper2 `Region` Booleans, attach typed GDSII/OASIS properties, or assemble alignment marks, die arrays, and wafer grids with `shapes` and `templates`.
 
 ```python
 from layouttk import Layer, Layout, Property, Region
 
 chip = Layout("MASK", dbu_nm=1)
-leaf = chip.add_cell("CONTACT")
 metal = Layer(67, 20)
+leaf = chip.add_cell("CONTACT")
 opening = Region.box((0, 0), (100, 100)) - Region.box((20, 20), (80, 80))
 leaf.add_region(opening, layer=metal)
 leaf.set_properties([Property.gds(7, b"contact")], element=0)
 
 top = chip.add_cell("TOP")
 top.add_reference(leaf, (300, -100))
-chip.set_repetition("TOP", 0, [(50, 30), (-40, 10)])  # additional parent-frame offsets
+chip.set_repetition("TOP", 0, [(50, 30), (-40, 10)])
 chip.write("chip.oas")
-restored = Layout.read("chip.oas", layers=[metal], top="TOP")
+
+restored = Layout.read("chip.oas", layers=metal + Layer(68, 20), top="TOP")
 assert restored.cell("TOP").layers() == (metal,)
-assert restored.get_properties(cell="CONTACT", element=0)[0].values[1].value == b"contact"
 ```
 
-`Layer(67, 20) + Layer(68, 20)` produces a `LayerSet` that can be passed directly to `Layout.read(..., layers=...)`. To combine filled geometry, get a `Region` with `cell.region(layer)`, then use `+`, `|`, `&`, `-`, or `^`. [Python API](https://docs.rs/layouttk/0.4.1/layouttk/guides/python_api/)
+[Python API reference](https://docs.rs/layouttk/0.5.0/layouttk/guides/python_api/) · [Mask construction with `shapes` & `templates`](https://github.com/zwh42/layouttk/blob/main/docs/en/python-workflows.md#build-a-hierarchical-mask-with-alignment-marks) · [Polygon drafting & rounding](https://docs.rs/layouttk/0.5.0/layouttk/guides/polygon_drafts/)
 
-Lengths and widths are integer database units (DBU). File transforms and geometry functions with an `angle_deg` parameter accept degrees. The curve/path drawing language accepts radians. Polygon boundaries close implicitly. A cell handle retains its layout. A snapshot returned by `elements()` or `get_properties()` can be edited independently. A repetition retains an implicit origin and preserves duplicate placements.
+### 2. NumPy, PyTorch & DLPack polygon exchange
 
-Use `Property.named("PROCESS", 12, 5.0, b"raw")` for a named OASIS property. Use `PropertyValue` for explicit signedness or string kind, or `fractions.Fraction` for exact rational values. File, cell, cell-name, layer-name and element properties have separate scopes. When equal strings refer to different annotated OASIS table entries, `TableRef(value, reference)` keeps their identities distinct from literal values. Use `Layout.table_properties` and `lookup_table_properties` to inspect the entries. Python raises `UnsupportedFeatureError` for unrepresentable features, `LayoutError` for invalid layouts and `OSError` for I/O failures.
-
-`Polygon` and `PolygonSet` keep drafting coordinates until an explicit grid conversion or insertion. This lets a sequence of transforms preserve off-grid construction points. The [polygon drafting guide](https://docs.rs/layouttk/0.4.1/layouttk/guides/polygon_drafts/) covers ownership, rounding and temporary operation grids. `elliptic_sector` supports solid and annular elliptical sectors, with either a sampling tolerance or a fixed vertex count.
-
-The [Python workflow guide](https://docs.rs/layouttk/0.4.1/layouttk/guides/python_workflows/) has executable examples for photonics, extraction, KLayout region comparison and tensor exchange. The [gdspy functionality matrix](https://docs.rs/layouttk/0.4.1/layouttk/guides/gdspy_coverage/) maps the gdspy 1.6.13 drawing, hierarchy, file and viewer workflows to their layouttk equivalents and explains differences.
-
-### NumPy and PyTorch
-
-Install NumPy support with `python -m pip install "layouttk[numpy]"` or install both array frameworks with `python -m pip install "layouttk[torch]"`. Basic layout operations can run without either dependency.
+Exchange packed `int64` contours (`vertices` of shape `(N, 2)` and `indptr`) with zero-copy CPU sharing (`copy=False`) or explicit GPU transfers (`to_torch(device="cuda", copy=True)` / `"mps"`):
 
 ```python
 import numpy as np
@@ -134,56 +159,23 @@ from layouttk import Layout, PolygonBatch
 xy = np.array([[0, 0], [20, 0], [0, 20]], dtype=np.int64)
 indptr = np.array([0, 3], dtype=np.int64)
 batch = PolygonBatch.from_numpy(xy, indptr, copy=False)
+
 mask = Layout()
 mask.add_cell("TOP")
 batch.add_to(mask, "TOP", (1, 0))
+
 snapshot = PolygonBatch.from_layout(mask, "TOP", (1, 0))
 vertices, boundaries = snapshot.to_numpy(copy=False)
 assert vertices.shape == (3, 2) and boundaries.tolist() == [0, 3]
 ```
 
-Packed contours use CPU buffers with native-endian integer data. `copy=False` requests sharing between supported arrays. Insertion copies coordinates into the Rust layout. An exported batch owns its buffers and remains usable after the layout is released. Writable CPU tensors can share storage through `PolygonBatch.from_torch`, `to_torch` or DLPack. To work on a PyTorch device, use `batch.to_torch(device="mps", copy=True)` or specify a CUDA device, then bring the two result tensors back with `PolygonBatch.from_torch(points, starts, copy=True)`. Boolean results may include holes. Use `fracture()` to produce independent filled polygons for layout insertion. The buffer exchange follows the published [NumPy DLPack](https://numpy.org/doc/stable/reference/generated/numpy.from_dlpack.html) and [PyTorch DLPack](https://docs.pytorch.org/docs/stable/generated/torch.from_dlpack.html) conventions.
+### 3. From a NumPy array to OASIS
 
-Use `raster.add_mask()` to insert a two-dimensional NumPy image on a layer, `raster.to_mask()` to sample a placed window, and `raster.write_png()` to save that window. [Binary image tutorial](https://docs.rs/layouttk/0.4.1/layouttk/guides/raster_images/)
-
-## Public layouts and agent examples
-
-Run these commands from the repository root with both the layouttk Python package and CLI installed.
-
-**Generate OASIS.** Read layer `10/0` from an inverter in the ASU/Arm ASAP7 predictive 7 nm cell library and place four instances in an array. The resulting top cell is `INV_ROW`, with a 0.25 nm DBU. [ASAP7 cell library](https://github.com/The-OpenROAD-Project/asap7sc7p5t_28)
-
-```sh
-mkdir -p work
-gzip -dc tests/fixtures/public_layouts/asap7-stdcell.gds.gz > work/asap7.gds
-python examples/public_layouts/asap7_row.py work/asap7.gds work/asap7-row.oas
-layouttk inventory work/asap7-row.oas
-```
-
-**Render PNG and add bounding boxes.** The input is a Mach–Zehnder interferometer submitted to SiEPIC openEBL for fabrication. Ask Pi to render layer `1/0` as a 1210 × 820 PNG, or ask OpenCode to write a bounding rectangle for each of that layer's 108 placed shapes to the new layer `900/0`. [Original OASIS submission](https://github.com/SiEPIC/openEBL-2024-10/blob/090cd97ceaf7805570ad756166686133b5eefe04/submissions/EBeam_LukasChrostowski_MZI.oas)
-
-<img src="https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/openebl-mzi-1-0.png" width="605" alt="Layer 1/0 rendered by layouttk from the SiEPIC openEBL MZI OASIS layout">
-
-Configure a model for the agent, then run its command from the checkout root.
-
-```sh
-pi --skill .agents/skills/layouttk/SKILL.md -p '/skill:layouttk Use layouttk to render tests/fixtures/public_layouts/openebl-mzi.oas, cell EBeam_LukasChrostowski_MZI, layer 1/0, to work/mzi.png. Use window 0,0,605000,410000 DBU and 500 DBU per pixel. Create work if needed and confirm the PNG dimensions.'
-opencode run 'Load the layouttk skill. Use examples/public_layouts/pattern_boxes.py to add one bounding rectangle per placed shape on layer 1/0 of EBeam_LukasChrostowski_MZI in tests/fixtures/public_layouts/openebl-mzi.oas. Create work if needed. Write layer 900/0 in work/mzi-boxes.oas, read back the rectangles, and verify the source layer.'
-```
-
-[Examples and expected results](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Simplified Chinese](https://layouttk.readthedocs.io/en/latest/zh-CN/public-layouts.html) · [Fixture sources and licenses](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts) · [KLayout Python and Ruby mapping](https://layouttk.readthedocs.io/en/latest/python-api.html#from-klayout-python-or-ruby)
-
-## From a NumPy array to OASIS · Mona Lisa
-
-| Source image | OASIS open in KLayout |
-| :---: | :---: |
-| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg" width="220" alt="Mona Lisa by Leonardo da Vinci"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="360" alt="KLayout with mona-lisa.oas open, displaying layer 67/20 in cell TOP"> |
-
-Run `python -m pip install "layouttk[image]"` in a terminal. Save the image as `mona-lisa.jpg` and run this Python code in the same folder. [Download the source image](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg)
+Install `python -m pip install "layouttk[image]"`, download [mona-lisa.jpg](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg), and convert any 2D NumPy mask directly to OASIS (`0` = background, nonzero = fill, 10 nm pixel pitch):
 
 ```python
 import numpy as np
 from PIL import Image
-
 from layouttk import Layer, Layout, raster
 
 with Image.open("mona-lisa.jpg") as image:
@@ -195,13 +187,27 @@ raster.add_mask(layout, "TOP", Layer(67, 20), mask, pixel_size=10)
 layout.write("mona-lisa.oas")
 ```
 
-If you already have a 2D NumPy array, pass it to `raster.add_mask` as `mask`. Zero means background and any nonzero value means fill. The example fills grayscale values of 128 or higher on layer `67/20` of cell `TOP`. Each pixel is 10 nm square. Open `mona-lisa.oas` in KLayout to view the result.
+[Full round-trip script & OASIS output](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [Binary image tutorial](https://docs.rs/layouttk/0.5.0/layouttk/guides/raster_images/) · Source image: public-domain C2RMF scan on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg).
 
-The full script reads the OASIS file back, verifies every pixel, and writes a binary PNG. The screenshot shows `mona-lisa.oas` open in KLayout. [Full script and instructions](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [Download the generated OASIS](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.oas) · [Download the offline examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip)
+### 4. Public layouts & AI coding agents
 
-The source image is a C2RMF reproduction of Leonardo da Vinci's public-domain painting. [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
+Try verified offline exercises with [ASAP7](https://github.com/The-OpenROAD-Project/asap7sc7p5t_28) and [SiEPIC openEBL MZI](https://github.com/SiEPIC/openEBL-2024-10/blob/090cd97ceaf7805570ad756166686133b5eefe04/submissions/EBeam_LukasChrostowski_MZI.oas) layouts, or invoke the bundled skill directly from your coding agent:
 
-## Rust
+```sh
+# Generate an ASAP7 inverter array in OASIS
+mkdir -p work
+gzip -dc tests/fixtures/public_layouts/asap7-stdcell.gds.gz > work/asap7.gds
+python examples/public_layouts/asap7_row.py work/asap7.gds work/asap7-row.oas
+layouttk inventory work/asap7-row.oas
+
+# Run with Pi or OpenCode using the bundled Agent Skill
+pi --skill .agents/skills/layouttk/SKILL.md -p '/skill:layouttk Use layouttk to render tests/fixtures/public_layouts/openebl-mzi.oas, cell EBeam_LukasChrostowski_MZI, layer 1/0, to work/mzi.png. Use window 0,0,605000,410000 DBU and 500 DBU per pixel. Create work if needed and confirm the PNG dimensions.'
+opencode run 'Load the layouttk skill. Use examples/public_layouts/pattern_boxes.py to add one bounding rectangle per placed shape on layer 1/0 of EBeam_LukasChrostowski_MZI in tests/fixtures/public_layouts/openebl-mzi.oas. Create work if needed. Write layer 900/0 in work/mzi-boxes.oas, read back the rectangles, and verify the source layer.'
+```
+
+[Offline agent examples](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [Download offline example bundle](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip) · [CLI automation & JSONL batch guide](https://docs.rs/layouttk/0.5.0/layouttk/guides/command_line/)
+
+### 5. Rust library
 
 ```rust
 use std::collections::BTreeSet;
@@ -216,35 +222,37 @@ fn extract() -> layouttk::Result<()> {
 }
 ```
 
-`read_from` accepts a reader without seeking. `write_to` accepts a writer and an explicit format. Path-based writes finish encoding to a temporary file in the destination directory before replacing the target. A failed format check leaves the previous output intact. For a split-library workflow, read with `allow_external_references=True`, inspect `external_references` and supply the missing definitions. A normal file write validates the full reference graph.
+Use `layouttk::file_workflows::{inventory, verify, clip_file}` for low-memory file scanning, delivery verification, and two-pass window clipping (`ClipOptions { keep_hierarchy: true, .. }`).
 
-### Conversion and analysis
+---
 
-`Layout.diagnostics("gds")` and `layouttk check input.oas --to gds --json` enumerate conversion diagnostics with cell, element, layer, field and severity. File writes use the strict encoder. For an odd-width GDSII path, `layouttk convert input.gds output.oas --regrid-factor 2` refines the grid while preserving the physical width. Use `Layout.resample(target_dbu_meters)` for an arbitrary target grid. By default it requires exact representability. `Layout.reinterpret_dbu(...)` keeps the numeric coordinates unchanged and deliberately changes their physical size. Passing `rounding="nearest"` to `resample` explicitly snaps each dimension to the nearest target DBU with ties away from zero.
+## Documentation
 
-`analysis.compare_layouts` reports structural, metadata and per-layer geometry differences. `analysis.query_window` returns complete intersecting contours. `analysis.clip_windows` cuts geometry at the window boundaries. Export a single cell or element as SVG with `svg_fragment`, or embed raw GDSII records using `gds_tools.cell_bytes` and `gds_tools.element_bytes`. The [benchmark report](https://docs.rs/layouttk/0.4.1/layouttk/guides/benchmarks/) measures layer filtering and includes the generator, data hashes, memory and elapsed time.
+| Topic | Guides & References |
+| --- | --- |
+| **Getting started** | [English tutorial](https://docs.rs/layouttk/0.5.0/layouttk/guides/getting_started/) · [Online manual (Read the Docs)](https://layouttk.readthedocs.io/) · [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/) |
+| **CLI & automation** | [Command-line guide](https://docs.rs/layouttk/0.5.0/layouttk/guides/command_line/) · [Offline agent workflows](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [AI index (`llms.txt`)](https://zwh42.github.io/layouttk/llms.txt) |
+| **Python & examples** | [Python API](https://docs.rs/layouttk/0.5.0/layouttk/guides/python_api/) · [Python workflows](https://docs.rs/layouttk/0.5.0/layouttk/guides/python_workflows/) · [Illustrated Python workflows](https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html) · [Layout gallery](https://layouttk.readthedocs.io/en/latest/gallery.html) |
+| **Migration & interop** | [gdspy, gdstk & KLayout interop](https://docs.rs/layouttk/0.5.0/layouttk/guides/interoperability/) · [gdspy 1.6.13 coverage matrix](https://docs.rs/layouttk/0.5.0/layouttk/guides/gdspy_coverage/) · [Silicon photonics guide](https://docs.rs/layouttk/0.5.0/layouttk/guides/silicon_photonics/) |
+| **Performance & design** | [Large-file filtering benchmarks](https://docs.rs/layouttk/0.5.0/layouttk/guides/benchmarks/) · [Upstream study & roadmap](https://docs.rs/layouttk/0.5.0/layouttk/guides/upstream_research_and_roadmap/) · [Community requirements](https://docs.rs/layouttk/0.5.0/layouttk/guides/community_needs/) |
+| **CI & releases** | [Three-platform wheel verification](https://docs.rs/layouttk/0.5.0/layouttk/guides/ci/) · [Release process](https://docs.rs/layouttk/0.5.0/layouttk/guides/releasing/) · [Rust API on docs.rs](https://docs.rs/layouttk/0.5.0/layouttk/) |
 
-## Format coverage
+<details>
+<summary>Format coverage &amp; technical limits</summary>
 
 | Area | Implemented behavior | Limits of this release |
 | --- | --- | --- |
-| GDSII | BOUNDARY, PATH including absolute widths and path caps/extensions, TEXT presentation and transforms, SREF, regular AREF, ordered numeric element properties, multi-XY long boundaries. Streamed cell writing, raw cells, unit inspection, timestamp edits and canonical content hashes. | Signed 32-bit output coordinates, integral array steps. BOX imports as a rectangle polygon and retains its boxtype and properties. NODE and absolute STRANS produce diagnostics. Even-length property payloads ending in NUL are ambiguous with padding and require a representability check. |
-| OASIS 1.0 | Native circles, rectangles, polygons, trapezoids, paths, text, placements, all regular and explicit repetition families, CBLOCK and signature verification. Typed properties, repeated names, forward references, property modals, name tables and layer-name intervals. | Trapezoids are written back as polygons or rectangles. Derived file offsets and width bounds are normalized. Exact record order, timestamps and compression bytes can change. |
-| Interchange | Units, cell references, layer/type pairs, integer geometry and compatible attributes. The OASIS standard GDS property carrier preserves numeric attribute IDs and payload bytes. | General OASIS properties, native circles and irregular repetitions require an explicit representation change to reach GDSII. Styled GDSII text and absolute-width or round-cap paths cannot be represented directly in OASIS. An odd full-width PATH requires a finer output grid. |
-| Metadata | GDSII keeps the library name and writes a micrometre display unit and deterministic timestamps. OASIS input uses the library name `LIBRARY`. | OASIS has no equivalent field for a GDSII library name. File properties, cell-body properties and cell-name table properties remain distinct. |
+| **GDSII** | `BOUNDARY`, `PATH` (including absolute widths & end extensions), `TEXT` presentation/transforms, `SREF`, regular `AREF`, ordered numeric properties, multi-XY long boundaries, streamed cell writing, raw cells, timestamp edits & canonical SHA-1 hashes. | Signed 32-bit output coordinates, integral array steps. `BOX` imports as a rectangle polygon. `NODE` and absolute `STRANS` produce diagnostics. Even-length property payloads ending in NUL are checked for padding ambiguity. |
+| **OASIS 1.0** | Native circles, rectangles, polygons, trapezoids, paths, text, placements, all regular & explicit repetition families, `CBLOCK`, CRC32/checksum32 verification, typed properties, repeated names, forward refs, name-table aliases & layer-name intervals. | Trapezoids write back as polygons/rectangles. Derived offsets & width bounds are normalized. Record order, timestamps & compression bytes may differ. Experimental SEMI P49 MULTIGON is skipped pending an accessible spec and samples. |
+| **Interchange** | Units, cell hierarchy, layer/type pairs, integer geometry & `S_GDS_PROPERTY` carrier. Strict encoder preflight via `diagnostics()` / `check --json`. Exact `--regrid-factor` and rational `resample()`. | General OASIS properties, native circles & irregular repetitions require explicit conversion for GDSII. Styled GDSII text and round-cap/absolute-width paths cannot encode directly in OASIS. Odd full-width paths need `--regrid-factor 2`. |
+| **Resource budgets** | Decode-time layer filtering, low-memory `inventory`, and two-pass `clip` with recursive compact-array pruning. Default OASIS retained-data budget is 512 MiB (`--oas-budget-bytes` / `oas_budget_bytes`). | Per-`CBLOCK` limit is 64 MiB; individual strings are limited to 1 MiB. Budget tracks retained model data separately from decoder buffers and allocator overhead. |
 
-Layer filtering limits retained geometry. `inspect` still materializes the selected layout. For OASIS the default accounting budget for retained data is 512 MiB. Configure it with Rust `ReadOptions`, Python `oas_budget_bytes=` or CLI `--oas-budget-bytes`. This budget excludes decoder buffers and allocator overhead. Each compressed or uncompressed CBLOCK is limited to 64 MiB and individual strings to 1 MiB. Units and arbitrary rotations use floating-point real numbers. Hierarchy validation and layer selection preserve compact arrays. Polygon booleans use a signed winding rule. The experimental P49 MULTIGON codec is skipped pending an accessible specification and independent interoperability samples. See the [development roadmap](https://docs.rs/layouttk/0.4.1/layouttk/guides/upstream_research_and_roadmap/).
+</details>
 
-## Silicon photonics
-
-Use [silicon photonics layout and handoff](https://docs.rs/layouttk/0.4.1/layouttk/guides/silicon_photonics/) to plan layer extraction for optical ports, tight curves, simulator windows and foundry handoff.
-
-## Development and releases
-
-Run Rust tests with `cargo test --locked`. For independent Python interoperability checks, build with `maturin build --release --locked`, install the wheel and test dependencies in a clean environment, and run `python -m pytest tests`. The Rust and Python distributions take their version from Cargo.toml. The release workflow verifies a matching tag, builds and checks the distributions, and publishes via registry trusted publishers. See the [three-platform wheel verification guide](https://docs.rs/layouttk/0.4.1/layouttk/guides/ci/) for the exact test matrix, artifact downloads and reproduction commands, and the [release guide](https://docs.rs/layouttk/0.4.1/layouttk/guides/releasing/) for registry setup.
-
-The [upstream study and roadmap](https://docs.rs/layouttk/0.4.1/layouttk/guides/upstream_research_and_roadmap/) and [community requests with acceptance criteria](https://docs.rs/layouttk/0.4.1/layouttk/guides/community_needs/) document the public use cases behind the API.
+---
 
 ## License and acknowledgments
 
-layouttk is released under the [MIT License](https://github.com/zwh42/layouttk/blob/main/LICENSE). Its design draws on **Lucas H. Gabrielli’s gdspy and gdstk**, the contributors who built them, and the users who shared layout examples, bug reports and format expertise. The ASCII glyphs derive from gdspy.Text and the Hobby spline implementation adapts the equations in gdspy. We also thank Matthias Köfferlein and the KLayout contributors for their database API, region operations and independent file readers. Python layer identifiers, hierarchical queries and region operators draw on those conventions. See [gdspy](https://github.com/heitzmann/gdspy), [gdstk](https://github.com/heitzmann/gdstk), [KLayout database API](https://www.klayout.de/doc/programming/database_api.html), [KLayout Region](https://www.klayout.de/doc/code/class_Region.html), [project attribution](https://github.com/zwh42/layouttk/blob/main/NOTICE), [third-party license texts](https://docs.rs/crate/layouttk/0.4.1/source/THIRD-PARTY-LICENSES.txt), and [Rust standard-library notices](https://docs.rs/crate/layouttk/0.4.1/source/licenses/RUST-STDLIB-1.100.1.html).
+layouttk is released under the [MIT License](https://github.com/zwh42/layouttk/blob/main/LICENSE). Its design draws on **Lucas H. Gabrielli’s [gdspy](https://github.com/heitzmann/gdspy) and [gdstk](https://github.com/heitzmann/gdstk)** (the ASCII polygon font derives from `gdspy.Text` and the Hobby spline adapts `gdspy`’s equations) and on **Matthias Köfferlein and the [KLayout](https://www.klayout.de/doc/programming/database_api.html) community** (layer identifiers, hierarchical queries, region operators, and independent file verification).
+
+[Attribution](https://github.com/zwh42/layouttk/blob/main/NOTICE) · [Third-party licenses](https://docs.rs/crate/layouttk/0.5.0/source/THIRD-PARTY-LICENSES.txt) · [Rust stdlib notices](https://docs.rs/crate/layouttk/0.5.0/source/licenses/RUST-STDLIB-1.100.1.html)

@@ -2,6 +2,8 @@
 
 从 `layouttk` 导入公开类型和 `analysis`、`hierarchy`、`raster` 等模块。下文用 `layout` 指代 `Layout` 实例，`cell` 指代 `Cell` 句柄。坐标、宽度、阵列步距和窗口默认以整数 DBU 表示。支持分数坐标的绘图接口会明确说明。完整脚本见 [Python 工作流](python-workflows.md)。
 
+各 API 的输入、输出和可见差异可在 [Python 真实版图示例](python-visual-workflows.rst)中对照。示例可运行，并用 KLayout 独立读回。
+
 ## 从 KLayout Python 或 Ruby 迁移
 
 KLayout 用独立 Python 模块 `klayout.db` 和 Ruby 宏命名空间 `RBA` 访问同一版图数据库。可以按下表把常用文件和几何操作迁移到 layouttk Python，或在终端调用 CLI。[KLayout 脚本接口](https://www.klayout.de/doc-qt5/programming/index.html) · [KLayout 数据库模型](https://www.klayout.de/doc-qt5/programming/database_api.html)
@@ -23,7 +25,7 @@ KLayout 的 `layout.layer` 返回内部图层索引，`dbu` 用 µm 表示。lay
 | --- | --- |
 | `Layout(name, dbu_nm=1)` | 用每个 DBU 的纳米数创建版图，默认是 1 nm。构造时可二选一输入 `dbu_nm` 或 `dbu_meters`，并通过同名只读属性查看两种单位。 |
 | `Layout.read(path, layers=..., top=...)` | 检测格式，解码时筛选层号和用途号，读完后保留指定根单元及其依赖。省略两个选择参数可读取全部受支持的内容。 |
-| `Layout.clip_file(path, top, windows, layers=...)` | 对可寻址文件扫描两遍，返回 `WIN_1`、`WIN_2` 等平坦几何单元。窗口使用指定根单元的整数 DBU。展开项数和输出顶点总数有显式上限。 |
+| `Layout.clip_file(path, top, windows, layers=..., keep_hierarchy=False)` | 对可寻址文件扫描两遍并递归剪枝紧凑阵列，返回根坐标下的 `WIN_1`、`WIN_2` 等窗口单元。设置 `keep_hierarchy=True` 可保留完全落在窗口内的子单元和紧凑规则子阵列。展开项数和输出顶点总数有显式上限。 |
 | `Layout.from_bytes(data, layers=...)` / `layout.to_bytes("oas")` | 读写内存中的完整文件。需要选根时，解码后调用 `extract(name)`。 |
 | `layout.write(path, regrid_factor=1)` | 按扩展名选择编码器，成功编码后替换目标文件。 |
 | `layout.diagnostics("gds")` / `layout.check_write("gds")` | 前者列出转换诊断，后者运行目标编码器并在首个失败位置抛出异常。诊断可包含严重程度、单元、元素、图层和字段。 |
@@ -67,6 +69,25 @@ other_layers = LayerSet(chip.cell("TOP").layers()) - metal
 | 直接操作轮廓 | `rectangle`、`ellipse`、`elliptic_sector`、`regular_polygon`、`fillet`、`fracture`、`boolean`、`slice` 和 `inside`。近似曲线时可指定采样容差，或在支持的扇形操作中指定顶点数。 |
 | 路径与中心线 | `Curve`、`FlexPath`、`RobustPath`、`Path`、`PolyPath`、`L1Path`、`PathBuilder` 构造路径、偏移轨道或可变宽度。插入时可选择多边形边界或目标格式可表达的原生 PATH。 |
 | 标签与字形 | `layout.add_text(name, layer, origin, text, angle_deg=...)` 保存字符串及锚点。 `polygon_text` 或 `add_polygon_text` 生成参与布尔运算的填充字形。 |
+
+## gdsCAD 掩模图形与模板
+
+`shapes` 和 `templates` 沿用 layouttk 的整数 DBU、图层对和由版图库持有的单元。下表对应 [gdsCAD 用户指南](https://github.com/hohlraum/gdsCAD/blob/c9594b8b2a5697c5bb4e6eb9bd6127badf06ef29/doc/source/userguide.rst) 和[模板源码](https://github.com/hohlraum/gdsCAD/blob/c9594b8b2a5697c5bb4e6eb9bd6127badf06ef29/gdsCAD/templates.py)中的绘图、编辑和掩模组装工作流。
+
+| gdsCAD 工作流 | layouttk API |
+| --- | --- |
+| Layout、Cell、CellReference、CellArray、GdsImport | `Layout.read`、`layout.add_cell`、`cell.add_reference`、`layout.write`、`hierarchy.import_cells`。目标版图库持有单元定义和物理 DBU。 |
+| Boundary、Path、Elements | `Polygon`、`PathBuilder`、`PolygonSet` 支持链式草图变换。`Region` 表示可带孔的填充区域，支持布尔运算。 |
+| Rectangle、Box、RegPolygon、RegPolyline | `Region.box`、`shapes.box(..., width=...)`、`regular_polygon`、`shapes.regular_outline(..., width=...)`。描边沿指定周长居中。矩形描边宽度为奇数时，中心线沿 X、Y 正方向各移半个 DBU。 |
+| Disk、Circle、Ellipse | `shapes.disk`、`shapes.arc`、`shapes.ellipse`。角度以度表示，正扫角为逆时针，完整圆环保留中心孔。用 `tolerance` 指定 DBU 采样容差（默认 0.25），或用 `vertices` 指定采样顶点预算。用 `cell.add_region` 写入目标图层。 |
+| Text、Label、LineLabel、show | `layout.add_text` 添加文件注释，`add_polygon_text` 使用 layouttk 的多边形字体生成可印刷字形，`write_viewer` 或 `write_svg` 生成可视化输出。 |
+| StripArray、AlignmentMarks、Verniers | `templates.strip_array` 和 `templates.vernier` 返回可编辑的 `PolygonSet` 草图。构造时分别指定条带图层或游标两行的图层对，再调用 `add_to` 插入。`templates.alignment_mark` 返回十字形 `Region`，插入时选图层。 |
+| Block、RangeBlock_1D、Wafer_GridStyle | `templates.add_block`、`templates.add_range_block`、`templates.add_wafer_grid` 向已有单元追加引用。可通过 `shapes.disk`、标记和文字在各工艺层构造外围图形。 |
+| 变换、筛层、改层、切分和展开 | 草图变换、`Layout.read(..., layers=...)`、`hierarchy.remap_layers`、`slice` 和 `hierarchy.flatten`。 |
+
+矩形窗口使用目标单元坐标，按左下角、右上角传入。普通阵列从左下边距开始排列一个目标。参数扫描阵列按传入顺序为每个目标排列一列。晶圆阵列将一个目标沿规则网格放到圆形边缘留白内。`gap=(x, y)` 指放置后几何边界之间的间距。计算占用范围时包含目标的下级单元。这些模板返回实例数，并保留共享定义。`limit` 限制占用范围查询的展开规模，以及参数扫描的列数或晶圆网格的候选行数。格式限制仍由现有编码器检查，包括 GDSII AREF 每轴最多 32,767 个实例。
+
+迁移时，用原尺寸的物理长度除以 `layout.dbu_meters`，将放置坐标和尺寸量化为整数 DBU。顶层的 `ellipse` 和 `elliptic_sector` 继续返回点列表。带 `shapes.` 前缀的形状返回 `Region`，可通过布尔运算和多边形拆分保留孔洞。参见[带对准标记的掩模示例](python-workflows.md)。
 
 ## 属性、窗口与文件输出
 

@@ -109,9 +109,9 @@ enum Command {
         #[arg(long, default_value_t = 0.25)]
         tolerance_dbu: f64,
     },
-    /// Scan a file twice and write one flat geometry cell per requested window.
+    /// Scan a file twice and write one clipped cell per requested window.
     #[command(
-        after_help = "Example: layouttk clip chip.oas roi.oas --top TOP --layer 7/0 --window=0,0,1000,800\nRepeat --window for multiple windows. Each produces a cell named WIN_1, WIN_2 and so on, including empty windows. The JSON report maps windows to cells. Output is flat filled polygons in the original top-cell coordinates. For labels, properties and hierarchy, use extract to preserve the selected layer records."
+        after_help = "Example: layouttk clip chip.oas roi.oas --top TOP --layer 7/0 --window=0,0,1000,800\nRepeat --window for multiple windows. Each produces a cell named WIN_1, WIN_2 and so on, including empty windows. The JSON report maps windows to cells. Compact regular arrays are pruned before expansion. By default output is flat filled polygons in the original top-cell coordinates. Add --keep-hierarchy to retain subcells and compact arrays strictly inside a window."
     )]
     Clip {
         /// GDSII or OASIS input file. The command scans it twice.
@@ -136,6 +136,9 @@ enum Command {
         /// Outline tolerance for paths and circles in DBU.
         #[arg(long, default_value_t = 0.25)]
         tolerance_dbu: f64,
+        /// Preserve subcells and compact regular arrays that lie strictly inside each window.
+        #[arg(long)]
+        keep_hierarchy: bool,
     },
     /// Check that a target format can encode the source, without creating an output.
     #[command(
@@ -613,6 +616,7 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
             placement_limit,
             output_vertex_limit,
             tolerance_dbu,
+            keep_hierarchy,
         } => {
             let layers = layers.into_iter().collect();
             let layout = file_workflows::clip_file(
@@ -624,20 +628,38 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
                     placement_limit,
                     output_vertex_limit,
                     tolerance_dbu,
+                    keep_hierarchy,
                 },
             )?;
             layouttk::write(&layout, &output)?;
-            let rows: Vec<_> = windows.iter().zip(&layout.cells).map(|(window, cell)|
-                serde_json::json!({"cell": cell.name, "window": window, "polygons": cell.elements.len()})
-            ).collect();
-            out.report(
-                "ok",
-                serde_json::json!({
-                    "file": output.to_string_lossy(), "top": top, "dbu_nm": layout.dbu_meters * 1e9,
-                    "dbu_meters": layout.dbu_meters, "output_kind": "flat_polygons",
-                    "tolerance_dbu": tolerance_dbu, "windows": rows,
-                }),
-            )?;
+            let rows: Vec<_> = windows
+                .iter()
+                .zip(&layout.cells)
+                .map(|(window, cell)| {
+                    if keep_hierarchy {
+                        let references = cell
+                            .elements
+                            .iter()
+                            .filter(|e| matches!(e.unadorned(), layouttk::Element::Reference { .. }))
+                            .count();
+                        let polygons = cell.elements.len() - references;
+                        serde_json::json!({"cell": cell.name, "window": window, "polygons": polygons, "references": references})
+                    } else {
+                        serde_json::json!({"cell": cell.name, "window": window, "polygons": cell.elements.len()})
+                    }
+                })
+                .collect();
+            let mut report = serde_json::json!({
+                "file": output.to_string_lossy(), "top": top, "dbu_nm": layout.dbu_meters * 1e9,
+                "dbu_meters": layout.dbu_meters,
+                "output_kind": if keep_hierarchy { "hierarchical" } else { "flat_polygons" },
+                "tolerance_dbu": tolerance_dbu, "windows": rows,
+            });
+            if keep_hierarchy {
+                report["retained_cells"] =
+                    serde_json::json!(layout.cells.len().saturating_sub(windows.len()));
+            }
+            out.report("ok", report)?;
         }
         Command::Convert {
             input,
@@ -682,7 +704,7 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
             }
             let a = selection(&BTreeSet::from([left_layer]), options).read(left)?;
             let b = selection(&BTreeSet::from([right_layer]), options).read(right)?;
-            if a.dbu_meters != b.dbu_meters {
+            if !layouttk::compatible_dbu(a.dbu_meters, b.dbu_meters) {
                 return Err("input grids differ; use layouttk resample to match them".into());
             }
             let left = file_workflows::placed_rings(&a, &left_top, limit, tolerance_dbu)?;

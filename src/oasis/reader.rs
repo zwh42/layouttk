@@ -305,12 +305,14 @@ struct Parser<'a, 'f, 'cb> {
     pending: Vec<PendingProperty>,
     scope: Scope,
     layers: Option<&'a BTreeSet<Layer>>,
+    selected_cells: Option<&'a [bool]>,
     filter: &'f mut crate::ElementFilter<'cb>,
     remaining: usize,
 }
 impl<'a, 'f, 'cb> Parser<'a, 'f, 'cb> {
     fn new(
         layers: Option<&'a BTreeSet<Layer>>,
+        selected_cells: Option<&'a [bool]>,
         max_retained_bytes: usize,
         filter: &'f mut crate::ElementFilter<'cb>,
     ) -> Self {
@@ -330,6 +332,7 @@ impl<'a, 'f, 'cb> Parser<'a, 'f, 'cb> {
             table_properties: vec![],
             scope: Scope::File,
             layers,
+            selected_cells,
             filter,
             remaining: max_retained_bytes,
         }
@@ -368,8 +371,10 @@ impl<'a, 'f, 'cb> Parser<'a, 'f, 'cb> {
         self.current
             .ok_or_else(|| Error::invalid("OASIS element outside a CELL"))
     }
-    fn selected(&self, layer: Layer) -> bool {
-        self.layers.is_none_or(|layers| layers.contains(&layer))
+    fn selected(&self, cell: usize, layer: Layer) -> bool {
+        self.selected_cells
+            .is_none_or(|mask| mask.get(cell).copied().unwrap_or(false))
+            && self.layers.is_none_or(|layers| layers.contains(&layer))
     }
     fn record(&mut self, input: &mut In, id: u64) -> Result<()> {
         self.observed.record(id, self.at);
@@ -518,7 +523,7 @@ impl<'a, 'f, 'cb> Parser<'a, 'f, 'cb> {
         let layer = self.m.text_layer.read(input, f)?;
         let origin = position(input, f, 16, self.m.relative, &mut self.m.text)?;
         let array = self.read_repetition(input, f & 4 != 0)?;
-        if self.selected(layer) {
+        if self.selected(c, layer) {
             self.spend(192)?;
             let text = self.bind(name, Binding::Label(c, self.cells[c].elements.len()))?;
             let element = Element::Text {
@@ -586,7 +591,7 @@ impl<'a, 'f, 'cb> Parser<'a, 'f, 'cb> {
         }
         let origin = position(input, f, 16, self.m.relative, &mut self.m.geom)?;
         let array = self.read_repetition(input, f & 4 != 0)?;
-        let selected = self.selected(layer);
+        let selected = self.selected(c, layer);
         let elm = if id == 20 {
             let w = required(self.m.width, "rectangle width")?;
             let h = required(self.m.height, "rectangle height")?;
@@ -693,7 +698,7 @@ impl<'a, 'f, 'cb> Parser<'a, 'f, 'cb> {
         let radius = required(self.m.radius, "circle radius")?;
         let center = position(input, flags, 16, self.m.relative, &mut self.m.geom)?;
         let array = self.read_repetition(input, flags & 4 != 0)?;
-        if self.selected(layer) {
+        if self.selected(cell, layer) {
             self.spend(192)?;
             self.store_shape(
                 cell,
@@ -738,7 +743,7 @@ impl<'a, 'f, 'cb> Parser<'a, 'f, 'cb> {
         let origin = position(input, flags, 16, self.m.relative, &mut self.m.geom)?;
         let array = self.read_repetition(input, flags & 4 != 0)?;
         let corners = trapezoid.corners(origin)?;
-        if self.selected(layer) {
+        if self.selected(cell, layer) {
             self.spend(256)?;
             let mut points = corners.to_vec();
             points.dedup();
@@ -955,13 +960,14 @@ pub(crate) fn read<R: Read>(
     layers: Option<&BTreeSet<Layer>>,
     max_retained_bytes: usize,
 ) -> Result<Layout> {
-    read_filtered(r, layers, max_retained_bytes, &mut |_, _| Ok(true))
+    read_filtered_cells(r, layers, max_retained_bytes, None, &mut |_, _| Ok(true))
 }
 
-pub(crate) fn read_filtered<R: Read>(
+pub(crate) fn read_filtered_cells<R: Read>(
     r: R,
     layers: Option<&BTreeSet<Layer>>,
     max_retained_bytes: usize,
+    selected_cells: Option<&[bool]>,
     filter: &mut crate::ElementFilter<'_>,
 ) -> Result<Layout> {
     let checked = Checked {
@@ -999,7 +1005,7 @@ pub(crate) fn read_filtered<R: Read>(
         }
         .annotate(e)
     })?;
-    let mut parser = Parser::new(layers, max_retained_bytes, filter);
+    let mut parser = Parser::new(layers, selected_cells, max_retained_bytes, filter);
     let (validation, directory) = loop {
         let at = Location {
             file: file.pos,

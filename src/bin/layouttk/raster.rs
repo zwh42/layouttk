@@ -269,12 +269,23 @@ fn sample_mask(spec: &Sample, options: ReadOptions<'_>) -> CliResult<(Vec<Vec<bo
     let layout = selection(&layers, options).read(&spec.input)?;
     let mut mask = vec![vec![false; cols]; rows];
     let mut budget = MAX_CROSSINGS;
-    for element in layout.placed_elements(&spec.cell, None, spec.limit, false)? {
-        if super::query::RecordKind::Shape.matches(&element) {
-            let ring = element_outline(&element, spec.tolerance_dbu)?;
-            if ring.len() >= 3 {
-                paint(&mut mask, &ring, lo, spec.pixel_size, &mut budget)?;
+    for element in
+        layout.placed_in_windows(&spec.cell, &[spec.window], Some(&layers), spec.limit)?
+    {
+        let ring = element_outline(&element, spec.tolerance_dbu)?;
+        if ring.len() >= 3 {
+            let (mut min_x, mut min_y, mut max_x, mut max_y) =
+                (ring[0].x, ring[0].y, ring[0].x, ring[0].y);
+            for p in &ring[1..] {
+                min_x = min_x.min(p.x);
+                min_y = min_y.min(p.y);
+                max_x = max_x.max(p.x);
+                max_y = max_y.max(p.y);
             }
+            if max_x <= lo.x || min_x >= hi.x || max_y <= lo.y || min_y >= hi.y {
+                continue;
+            }
+            paint(&mut mask, &ring, lo, spec.pixel_size, &mut budget)?;
         }
     }
     Ok((mask, layout.dbu_meters * 1e9))
@@ -330,7 +341,7 @@ impl Command {
                     let layout = options.read(input)?;
                     if mask
                         .dbu_nm
-                        .is_some_and(|dbu| dbu / 1e9 != layout.dbu_meters)
+                        .is_some_and(|dbu| !layouttk::compatible_dbu(dbu / 1e9, layout.dbu_meters))
                     {
                         return Err("mask dbu_nm and layout grid differ".into());
                     }

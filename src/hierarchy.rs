@@ -879,6 +879,155 @@ impl Layout {
         Ok(output)
     }
 
+    /// Return placed material elements matching an optional layer, pruning subtrees and
+    /// repeated elements that contain no matching material before expanding arrays.
+    pub fn placed_shapes(
+        &self,
+        root: &str,
+        depth: Option<usize>,
+        layer: Option<Layer>,
+        limit: usize,
+    ) -> Result<Vec<Element>> {
+        self.validate()?;
+        let n = self.cells.len();
+        let index: HashMap<_, _> = self
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.name.as_str(), i))
+            .collect();
+        let root_idx = *index
+            .get(root)
+            .ok_or_else(|| Error::invalid(format!("unknown cell {root:?}")))?;
+        let matches_shape = |e: &Element| -> bool {
+            let inner = match e.unadorned() {
+                Element::Repeated { element, .. } => element.unadorned(),
+                other => other,
+            };
+            matches!(
+                inner,
+                Element::Polygon { .. }
+                    | Element::Path { .. }
+                    | Element::ExtendedPath { .. }
+                    | Element::Circle { .. }
+            ) && layer.is_none_or(|l| inner.layer() == Some(l))
+        };
+        // Bottom-up reachability of matching material across the validated acyclic graph.
+        let mut parents = vec![Vec::new(); n];
+        let mut pending = vec![0usize; n];
+        let mut has_material = vec![false; n];
+        for (ci, cell) in self.cells.iter().enumerate() {
+            for e in &cell.elements {
+                if let Element::Reference { cell: target, .. } = e.unadorned() {
+                    let ti = index[target.as_str()];
+                    parents[ti].push(ci);
+                    pending[ci] += 1;
+                } else if matches_shape(e) {
+                    has_material[ci] = true;
+                }
+            }
+        }
+        let mut queue: std::collections::VecDeque<_> =
+            (0..n).filter(|&i| pending[i] == 0).collect();
+        while let Some(ci) = queue.pop_front() {
+            let mat = has_material[ci];
+            for &parent in &parents[ci] {
+                if mat {
+                    has_material[parent] = true;
+                }
+                pending[parent] -= 1;
+                if pending[parent] == 0 {
+                    queue.push_back(parent);
+                }
+            }
+        }
+        if !has_material[root_idx] {
+            return Ok(Vec::new());
+        }
+
+        let mut stack = vec![Visit::Cell(
+            &self.cells[root_idx].elements,
+            Placement::identity(),
+            depth,
+        )];
+        let mut expanded = 0usize;
+        let mut output = Vec::new();
+        while let Some(task) = stack.pop() {
+            match task {
+                Visit::Cell(elements, placement, depth) => {
+                    if let Some((e, rest)) = elements.split_first() {
+                        stack.push(Visit::Cell(rest, placement, depth));
+                        match e.unadorned() {
+                            Element::Reference { cell, .. } => {
+                                if depth != Some(0) && has_material[index[cell.as_str()]] {
+                                    stack.push(Visit::Instances(e, placement, depth, 0));
+                                }
+                            }
+                            _ if matches_shape(e) => {
+                                stack.push(Visit::Instances(e, placement, depth, 0));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Visit::Instances(e, placement, depth, i) => {
+                    let (rep, expands_ref) = match e.unadorned() {
+                        Element::Reference { array, .. } if depth != Some(0) => {
+                            (array.as_ref(), true)
+                        }
+                        Element::Repeated { array, .. } => (Some(array), false),
+                        _ => (None, false),
+                    };
+                    let count = repeat_count(rep);
+                    if expands_ref || rep.is_some() {
+                        if count - i > (limit - expanded) as u64 {
+                            return Err(Error::invalid(format!(
+                                "hierarchy expansion exceeds limit {limit}"
+                            )));
+                        }
+                        expanded += 1;
+                    }
+                    if i + 1 < count {
+                        stack.push(Visit::Instances(e, placement, depth, i + 1));
+                    }
+                    let offset = repeat_offset(rep, i);
+                    if expands_ref
+                        && let Element::Reference {
+                            cell,
+                            origin,
+                            transform,
+                            ..
+                        } = e.unadorned()
+                    {
+                        let child = Placement {
+                            origin: placement.map(offset.add(Position::point(*origin))?)?,
+                            transform: compose(placement.transform, *transform)?,
+                        };
+                        stack.push(Visit::Cell(
+                            &self.cells[index[cell.as_str()]].elements,
+                            child,
+                            depth.map(|d| d - 1),
+                        ));
+                    } else {
+                        if output.len() == limit {
+                            return Err(Error::invalid(format!(
+                                "hierarchy output exceeds limit {limit}"
+                            )));
+                        }
+                        let mut value = match e.unadorned() {
+                            Element::Repeated { element, .. } => element.as_ref().clone(),
+                            other => other.clone(),
+                        };
+                        let p = placement.shifted(offset)?;
+                        transform_element(&mut value, p)?;
+                        output.push(value);
+                    }
+                }
+            }
+        }
+        Ok(output)
+    }
+
     /// Materialize placements atomically. Other definitions and callers are retained.
     pub fn flatten_cell(
         &mut self,

@@ -37,7 +37,7 @@ from .region import Region
 from .text import add_polygon_text, polygon_text
 from .viewer import svg_fragment, to_svg, write_svg, write_viewer
 
-from . import analysis, raster
+from . import analysis, raster, shapes, templates
 
 __all__ = [
     "analysis",
@@ -86,7 +86,9 @@ __all__ = [
     "raster",
     "regular_polygon",
     "set_gdsii_timestamp",
+    "shapes",
     "slice",
+    "templates",
     "to_svg",
     "transform_points",
     "write_svg",

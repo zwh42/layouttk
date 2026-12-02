@@ -238,15 +238,12 @@ pub fn placed_rings(
     tolerance: f64,
 ) -> Result<BTreeMap<Layer, Vec<Ring>>> {
     let mut result = BTreeMap::<_, Vec<_>>::new();
-    for element in layout.placed_elements(top, None, limit, false)? {
-        if bare_kind(&element) != 1 {
-            continue;
-        }
+    for element in layout.placed_shapes(top, None, None, limit)? {
         let ring = crate::hierarchy::element_outline(&element, tolerance)?;
         // Each stored polygon is a filled object. Normalize it individually
         // so that negative winding from a mirrored placement cannot cancel a neighbor.
         if ring.len() >= 3 {
-            let normalized = geometry::boolean(&[ring], &[], BooleanOp::Union)?;
+            let normalized = geometry::normalize_ring(ring)?;
             result
                 .entry(element.layer().expect("shape layer"))
                 .or_default()
@@ -283,7 +280,7 @@ pub fn verify(
     let left_top = selected_top(&left, left_top)?;
     let right_top = selected_top(&right, right_top)?;
     let grid = left.dbu_meters;
-    if (grid - right.dbu_meters).abs() > grid.max(right.dbu_meters) * 1e-12 {
+    if !crate::compatible_dbu(grid, right.dbu_meters) {
         return Err(crate::Error::invalid(format!(
             "incompatible database units ({} nm and {} nm); regrid explicitly before verification",
             grid * 1e9,

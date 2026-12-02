@@ -121,6 +121,15 @@ impl std::str::FromStr for Format {
 pub const DEFAULT_OAS_BUDGET: usize = 512 * 1024 * 1024;
 pub(crate) type ElementFilter<'a> = dyn FnMut(usize, &Element) -> Result<bool> + 'a;
 
+/// Compare two physical database units within the relative precision of GDSII/OASIS real encodings.
+pub fn compatible_dbu(left: f64, right: f64) -> bool {
+    left.is_finite()
+        && right.is_finite()
+        && left > 0.0
+        && right > 0.0
+        && (left - right).abs() <= left.max(right) * 1e-12
+}
+
 /// Reading policy. The OASIS budget accounts for retained data, separately from decoding buffers.
 #[derive(Debug, Clone, Copy)]
 pub struct ReadOptions<'a> {
@@ -163,6 +172,16 @@ impl ReadOptions<'_> {
         allow_external_references: bool,
         filter: &mut ElementFilter<'_>,
     ) -> Result<(Layout, Format)> {
+        self.read_filtered_cells(reader, allow_external_references, None, filter)
+    }
+
+    pub(crate) fn read_filtered_cells(
+        self,
+        reader: impl Read,
+        allow_external_references: bool,
+        selected_cells: Option<&[bool]>,
+        filter: &mut ElementFilter<'_>,
+    ) -> Result<(Layout, Format)> {
         let mut reader = BufReader::new(reader);
         // Read exactly four bytes even on pipes or one-byte-at-a-time readers.
         let mut header = [0; 4];
@@ -179,9 +198,13 @@ impl ReadOptions<'_> {
         };
         let layout = match format {
             Format::Gdsii => gds::read_filtered(input, self.layers, filter)?,
-            Format::Oasis => {
-                oasis::read_filtered(input, self.layers, self.oas_budget_bytes, filter)?
-            }
+            Format::Oasis => oasis::read_filtered_cells(
+                input,
+                self.layers,
+                self.oas_budget_bytes,
+                selected_cells,
+                filter,
+            )?,
         };
         layout.validate_references(allow_external_references)?;
         Ok((layout, format))

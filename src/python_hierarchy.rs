@@ -251,10 +251,11 @@ fn polygon_contours(
 ) -> PyResult<Vec<(Tag, Vec<XY>)>> {
     Ok(py.detach(|| -> crate::Result<Vec<_>> {
         let mut out = Vec::new();
-        for e in layout.inner.placed_elements(cell, depth, limit, false)? {
-            if let Some(l) = e.layer()
-                && tag.is_none_or(|t| t == (l.number, l.datatype))
-            {
+        for e in layout
+            .inner
+            .placed_shapes(cell, depth, tag.map(layer), limit)?
+        {
+            if let Some(l) = e.layer() {
                 let points = crate::hierarchy::element_outline(&e, tolerance)?;
                 if !points.is_empty() {
                     out.push((

@@ -2,6 +2,8 @@
 
 Each example runs independently in an empty working directory with an installed layouttk wheel. The file examples write their output in that directory. A database unit (DBU) in these designs is one nanometre. Coordinates, widths and array steps are integer DBU. Areas are square DBU. Placement and label angles are counterclockwise degrees.
 
+The [illustrated Python examples](https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html) use public CMOS, BiCMOS and photonics layouts and show the actual outputs in KLayout.
+
 ## Build a parametric contact cell
 
 A gdspy cell factory can map to a function that takes an explicit layout and returns a live cell handle. Here the cell name encodes both dimensions. Equal parameter values reuse one definition. The metal landing extends beyond the cut by 100 DBU on every side, and a single placement describes the six contacts. [gdspy cell and reference examples](https://gdspy.readthedocs.io/en/stable/gettingstarted.html)
@@ -43,6 +45,40 @@ assert (placement["array"]["columns"], placement["array"]["rows"]) == (3, 2)
 ```
 
 A `Cell` retains its layout and addresses a definition by name. Edits through the handle immediately affect every instance of that definition. Reacquire the handle with `layout.cell(new_name)` after a rename. `cell.elements()` returns independent dictionaries and point lists. `cell.region(layer)` computes an independent union of the placed geometry. This example writes OASIS to preserve its named cell property.
+
+## Build a hierarchical mask with alignment marks
+
+Put the annular device and the alignment cross in reusable definitions. The block template accounts for the device's negative local coordinates and stores all six die placements in one reference array. The two vernier rows have distinct pitches and layer pairs. Read back both formats and check the dependency graph, bounds, area and central opening. The [Python API reference](https://docs.rs/layouttk/0.5.0/layouttk/guides/python_api/) maps these operations to gdsCAD.
+
+```python
+from layouttk import Layer, Layout, hierarchy, shapes, templates
+
+device, lower, upper = Layer(7, 1), Layer(10), Layer(11)
+layout = Layout("MASK", dbu_nm=1)
+top = layout.add_cell("TOP")
+die = layout.add_cell("DIE")
+ring = shapes.disk((0, 0), 100, inner_radius=45, vertices=64)
+die.add_region(ring, layer=device)
+
+assert templates.add_block(top, die, ((0, 0), (840, 560)),
+                           gap=(100, 100), margin=20) == 6
+marks = layout.add_cell("ALIGN")
+marks.add_region(templates.alignment_mark((80, 80), width=16), layer=lower)
+top.add_reference(marks, (50, -100))
+top.add_reference(marks, (770, -100))
+templates.vernier((8, 40), pitches=(20, 22), layers=(lower, upper),
+                  gap=8).translate(410, -100).add_to(layout, top.name)
+
+for extension in ("gds", "oas"):
+    path = f"mask.{extension}"
+    layout.write(path)
+    restored = Layout.read(path, top="TOP")
+    assert set(hierarchy.dependencies(restored, "TOP")) == {"DIE", "ALIGN"}
+    mask = restored.cell("TOP").region(device)
+    assert mask.area == 6 * ring.area
+    assert mask.bounds == ((20, 20), (820, 520))
+    assert not mask.contains((120, 120))
+```
 
 ## Place a photonic taper with directional ports
 

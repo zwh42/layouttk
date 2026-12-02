@@ -1,6 +1,6 @@
 use clap::{Args, Subcommand, ValueEnum};
 use layouttk::file_workflows::Window;
-use layouttk::geometry::{self, BooleanOp};
+use layouttk::geometry;
 use layouttk::hierarchy::{DEFAULT_EXPANSION_LIMIT, element_outline};
 use layouttk::{Element, Layer, Layout, ReadOptions};
 use serde_json::{Value, json};
@@ -353,23 +353,15 @@ impl Command {
                     return Err("window queries resolve all placements; omit --depth".into());
                 }
                 let (lo, hi) = window.corners();
-                let rectangle = [geometry::rectangle(lo, hi)?];
                 let mut matches = Vec::new();
-                for element in
-                    layout.placed_elements(&placement.cell.cell, None, placement.limit, false)?
-                {
-                    if !RecordKind::Shape.matches(&element) || element.layer() != Some(layer) {
-                        continue;
-                    }
+                for element in layout.placed_in_windows(
+                    &placement.cell.cell,
+                    &[window],
+                    Some(&layers),
+                    placement.limit,
+                )? {
                     let outline = element_outline(&element, placement.tolerance_dbu)?;
-                    if outline.len() >= 3
-                        && !geometry::boolean(
-                            std::slice::from_ref(&outline),
-                            &rectangle,
-                            BooleanOp::Intersection,
-                        )?
-                        .is_empty()
-                    {
+                    if geometry::hits_open_box(&outline, lo, hi) {
                         matches.push(outline);
                     }
                 }

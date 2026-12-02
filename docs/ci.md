@@ -41,3 +41,15 @@ python -I scripts/check_wheel.py "$wheel"
 ```
 
 Linux 和 Windows 的 PyTorch 从官方 CPU 索引安装。Linux 上另安装 gdspy 并向脚本传入 `--require-gdspy`。命令和工具链版本以该提交的工作流为准。PyPI、crates.io 的首次设置和发布标签规则见[发布指南](releasing.md)。
+
+## 提交代码前核对文档
+
+在每个克隆中运行一次 `git config --local core.hooksPath .githooks`，启用仓库里的 `commit-msg` 钩子。它用 Python 3.11 或更新版本检查已暂存的代码和打包改动，列出中英文手册与 README 的变化，核对两个 README 中的快速入门代码，并检查线上中英文首页和 `llms.txt`。
+
+检查是否影响公开 API、CLI 参数、安装或示例后，在提交说明的空行后添加一行核对记录。
+
+```text
+Docs-Review: manuals=updated readmes=updated site=release 中英文已补充掩模 API。站点发布时补上示例集入口。
+```
+
+暂存了对应手册或 README 改动时填 `updated`。代码改动对该部分没有影响时填 `unchanged`。线上内容可以沿用时填 `site=unchanged`。站点要等发布同步或当时无法联网核验时，填 `site=release` 并记录需要补查的内容。发布前核对站点仓库的 `_pages/layouttk.md`、`_pages/layouttk-en.md` 和 `_pages/layouttk-llms.txt`。[发布验证](releasing.md)

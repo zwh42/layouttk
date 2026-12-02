@@ -10,36 +10,69 @@ from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+QUICK_START = Path("docs/quick-start.zh-CN.md")
+
+
+def code_blocks(markdown, language):
+    return [
+        code.strip()
+        for code in re.findall(
+            rf"^```{language}\n(.*?)^```$", markdown, re.MULTILINE | re.DOTALL
+        )
+    ]
+
+
+def quick_start_examples(markdown):
+    expected = {}
+    for language in ("python", "sh"):
+        examples = code_blocks(markdown, language)
+        if len(examples) != 1:
+            raise ValueError(f"Expected one {language} example in {QUICK_START}")
+        expected[language] = examples[0]
+    return expected
+
+
+def read_url(url, *, timeout=30):
+    request = Request(url, headers={"User-Agent": "layouttk-docs-check"})
+    with urlopen(request, timeout=timeout) as response:
+        return response.read().decode("utf-8")
+
+
+def check_homepage_html(html, page, homepage, expected):
+    blocks = re.findall(
+        r"<pre\b[^>]*>\s*<code\b[^>]*>(.*?)</code>\s*</pre>", html, re.DOTALL
+    )
+    published = {unescape(re.sub(r"<[^>]+>", "", block)).strip() for block in blocks}
+    for language, code in expected.items():
+        if code not in published:
+            raise ValueError(f"The {language} example at {page} differs from {QUICK_START}")
+    if f'rel="canonical" href="{page}"' not in html:
+        raise ValueError(f"Canonical URL missing at {page}")
+    for language, link in (("en", homepage + "en/"), ("zh-CN", homepage)):
+        if f'hreflang="{language}" href="{link}"' not in html:
+            raise ValueError(f"Missing {language} alternate at {page}")
+
+
+def check_site_index(text, homepage):
+    links = re.findall(r"\]\((https://[^)\s]+)\)", text)
+    docs = "https://layouttk.readthedocs.io/"
+    if homepage not in links or homepage + "en/" not in links:
+        raise ValueError("Project homepage links missing from llms.txt")
+    if not any(url.startswith(docs) and "/zh-CN/" in url for url in links):
+        raise ValueError("Simplified Chinese manual links missing from llms.txt")
+    if not any(url.startswith(docs) and "/zh-CN/" not in url for url in links):
+        raise ValueError("English manual links missing from llms.txt")
+
 
 def check_homepage():
     homepage = tomllib.loads(Path("Cargo.toml").read_text())["package"]["homepage"]
-    guide = Path("docs/quick-start.zh-CN.md")
-    markdown = guide.read_text(encoding="utf-8")
-    expected = {}
-    for language in ("python", "sh"):
-        examples = re.findall(
-            rf"^```{language}\n(.*?)^```$", markdown, re.MULTILINE | re.DOTALL
-        )
-        if len(examples) != 1:
-            raise ValueError(f"Expected one {language} example in {guide}")
-        expected[language] = examples[0].strip()
+    expected = quick_start_examples(QUICK_START.read_text(encoding="utf-8"))
     for page in (homepage, homepage + "en/"):
-        request = Request(page, headers={"User-Agent": "layouttk-release-docs-check"})
-        with urlopen(request, timeout=30) as response:
-            html = response.read().decode("utf-8")
-        blocks = re.findall(
-            r"<pre\b[^>]*>\s*<code\b[^>]*>(.*?)</code>\s*</pre>", html, re.DOTALL
-        )
-        published = {unescape(re.sub(r"<[^>]+>", "", block)).strip() for block in blocks}
-        for language, code in expected.items():
-            if code not in published:
-                raise ValueError(f"The {language} example at {page} differs from {guide}")
-        if f'rel="canonical" href="{page}"' not in html:
-            raise ValueError(f"Canonical URL missing at {page}")
-        for language, link in (("en", homepage + "en/"), ("zh-CN", homepage)):
-            if f'hreflang="{language}" href="{link}"' not in html:
-                raise ValueError(f"Missing {language} alternate at {page}")
+        check_homepage_html(read_url(page), page, homepage, expected)
         print(f"Verified the Python and CLI examples and language links at {page}")
+    index = homepage + "llms.txt"
+    check_site_index(read_url(index), homepage)
+    print(f"Verified homepage and manual links at {index}")
 
 
 def publication_links():

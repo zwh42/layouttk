@@ -2,6 +2,8 @@
 
 每个例子可在空目录里独立执行，设备传输一节接续前一节的 CPU 数组示例。各例默认使用 1 nm 的 DBU。层级放置和标签角度以度表示，面积以平方 DBU 表示。文件示例会在当前目录写入结果。安装和 API 约定见[快速入门](getting-started.md)与 [Python API](python-api.md)。
 
+想先看 API 跑出的结果，可以从 [Python 真实版图示例](python-visual-workflows.rst)入手。页面用公开 CMOS、SiGe BiCMOS 和硅光版图逐项展示操作，并配有 KLayout 截图。
+
 ## 生成参数化接触孔单元
 
 用尺寸构造单元名，相同参数复用定义。金属在切孔四周各外扩 100 DBU。一个规则阵列描述六次放置，并将切孔宽度保存为 OASIS 单元属性。
@@ -40,6 +42,40 @@ assert restored.cell(tile.name).get_properties() == [Property.named("CUT_WIDTH_D
 assert restored.cell("TOP").region(cut).area == 6 * 200**2
 placement, = restored.cell("TOP").elements()
 assert (placement["array"]["columns"], placement["array"]["rows"]) == (3, 2)
+```
+
+## 组装带对准标记的层级掩模
+
+将圆环器件和十字对准标记定义为可复用单元。普通阵列模板会计入器件的局部负坐标，并用一个规则引用数组存储六个器件实例。两行游标采用不同节距和图层对。分别读回两种文件，检查依赖关系、边界、面积和中心孔。参见 [gdsCAD 工作流映射](python-api.md)。
+
+```python
+from layouttk import Layer, Layout, hierarchy, shapes, templates
+
+device, lower, upper = Layer(7, 1), Layer(10), Layer(11)
+layout = Layout("MASK", dbu_nm=1)
+top = layout.add_cell("TOP")
+die = layout.add_cell("DIE")
+ring = shapes.disk((0, 0), 100, inner_radius=45, vertices=64)
+die.add_region(ring, layer=device)
+
+assert templates.add_block(top, die, ((0, 0), (840, 560)),
+                           gap=(100, 100), margin=20) == 6
+marks = layout.add_cell("ALIGN")
+marks.add_region(templates.alignment_mark((80, 80), width=16), layer=lower)
+top.add_reference(marks, (50, -100))
+top.add_reference(marks, (770, -100))
+templates.vernier((8, 40), pitches=(20, 22), layers=(lower, upper),
+                  gap=8).translate(410, -100).add_to(layout, top.name)
+
+for extension in ("gds", "oas"):
+    path = f"mask.{extension}"
+    layout.write(path)
+    restored = Layout.read(path, top="TOP")
+    assert set(hierarchy.dependencies(restored, "TOP")) == {"DIE", "ALIGN"}
+    mask = restored.cell("TOP").region(device)
+    assert mask.area == 6 * ring.area
+    assert mask.bounds == ((20, 20), (820, 520))
+    assert not mask.contains((120, 120))
 ```
 
 ## 镜像并旋转光子锥形器件

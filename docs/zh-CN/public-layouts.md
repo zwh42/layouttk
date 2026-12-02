@@ -20,6 +20,7 @@ layouttk --version
 
 Agent 可以运行 `layouttk describe --json raster png` 获取单条命令的参数。成功的 `inventory` 和 `query` 响应包含 `schema_version`、`status` 和 `report`。先看退出码。若 `verify` 返回 `status: "different"`，退出码也为非零。分别读取 `report.geometry_equal` 和 `report.stored_equal`，核对放置几何和存储记录。对 `extract` 这样的静默版图写入命令，用 `inventory` 检查输出。对 `raster png`，打开生成的图片并核对尺寸。
 
+(gallery-asap7-array-example)=
 ## 从 7 nm 预测工艺单元库生成 OASIS
 
 输入来自亚利桑那州立大学和 Arm 的 ASAP7 7.5 轨常规阈值标准单元库。示例读取反相器 `INVx1_ASAP7_75t_R` 的 `10/0` 层，用 Python 创建新顶层 `INV_ROW`，并放置包含四个实例的紧凑阵列。脚本根据该层图形宽度和 20 nm 间隔算出 728 DBU 的步距。[ASAP7 标准单元发布仓库](https://github.com/The-OpenROAD-Project/asap7sc7p5t_28) · [ASU 预测工艺说明](https://asap.asu.edu/)
@@ -33,6 +34,7 @@ layouttk query bounds work/asap7-row.oas --cell INV_ROW
 
 预期只有一个顶层、一条阵列记录、四次放置，且只有 `10/0` 图形层。网格为 0.25 nm/DBU，整行边界为 `[[0,-88],[2832,1168]]`。回归测试用 KLayout 读取两种格式，再用几何异或核对四个实例。
 
+(gallery-mzi-raster-example)=
 ## 将 OASIS 图层渲染成 PNG
 
 这是 Lukas Chrostowski 提交到 SiEPIC openEBL 2024 年 10 月硅光加工批次的马赫–曾德尔干涉仪。以 500 DBU 的像素尺寸渲染 `1/0` 层。输入网格为 1 nm/DBU，605 µm × 410 µm 的窗口会生成 1210 × 820 像素的灰度 PNG。白色表示填充材料，第 0 行在顶部。[openEBL 原始提交](https://github.com/SiEPIC/openEBL-2024-10/blob/090cd97ceaf7805570ad756166686133b5eefe04/submissions/EBeam_LukasChrostowski_MZI.oas)
@@ -77,6 +79,7 @@ layouttk verify tests/fixtures/public_layouts/openebl-mzi.oas work/mzi-boxes.oas
 opencode run '加载 layouttk skill。处理 tests/fixtures/public_layouts/openebl-mzi.oas，调用 examples/public_layouts/pattern_boxes.py，为 EBeam_LukasChrostowski_MZI 中 1/0 层的每个放置图形生成一个包围盒，写入新的 900/0 层。按需创建 work 目录，输出 work/mzi-boxes.oas。用 layouttk 读回矩形并核验源图层。报告输出路径、矩形数量、geometry_equal 和 stored_equal。'
 ```
 
+(gallery-layer-and-window-examples)=
 ## 更多可运行的版图案例
 
 | 数据来源与本地文件 | 可复现任务 | 读回结果 |

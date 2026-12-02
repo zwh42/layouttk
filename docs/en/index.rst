@@ -7,7 +7,9 @@ layer during decoding and extract a top cell with its dependencies. Coordinates
 use integer database units (DBU), and the physical grid spacing travels with
 the layout.
 
-Start with :doc:`getting-started` to create and verify a layout, or use
+Browse the :doc:`GDSII and OASIS layout gallery <gallery>` for SKY130, ASAP7
+and silicon-photonics examples. Use :doc:`getting-started` to create and
+verify a layout, or use
 :doc:`command-line` to inspect, extract or convert an existing file. If you
 already work with gdspy, gdstk or KLayout, see :doc:`interoperability` for
 coordinate units, API mappings and an exchange example.
@@ -23,6 +25,7 @@ coordinate units, API mappings and an exchange example.
    :caption: Getting started
 
    getting-started
+   gallery
    command-line
 
 .. toctree::
@@ -30,6 +33,7 @@ coordinate units, API mappings and an exchange example.
    :caption: User guide
 
    public-layouts
+   python-visual-workflows
    python-workflows
    interoperability
    silicon-photonics

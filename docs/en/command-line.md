@@ -1,6 +1,6 @@
 # GDSII and OASIS command-line tools
 
-Download and unpack the command-line archive for Linux x86_64, macOS arm64, or Windows x64. It runs without installing Python or Rust. On an internal network, use the archive your team has imported. The examples use layouttk 0.4.1. [Release downloads](https://github.com/zwh42/layouttk/releases/latest)
+Download and unpack the command-line archive for Linux x86_64, macOS arm64, or Windows x64. It runs without installing Python or Rust. On an internal network, use the archive your team has imported. The examples use layouttk 0.5.0. [Release downloads](https://github.com/zwh42/layouttk/releases/latest)
 
 ## Extract one layer from an existing layout
 
@@ -92,7 +92,7 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.4.1/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.4.1/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.4.1/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.5.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.5.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.5.0/layouttk/guides/raster_images/).
 
 ## Inventory and verify a handoff
 
@@ -112,11 +112,15 @@ Both commands report `schema_version`, `status`, and `report` in JSON. Verificat
 ```sh
 layouttk clip mask.oas clips.oas --top TOP --layer 67/20 \
   --window=300,-100,350,-60 --window=650,0,700,200
+layouttk clip mask.oas clips-hier.oas --top TOP --layer 67/20 \
+  --window=0,0,1000,1000 --keep-hierarchy
 ```
 
-Corners are ordered `x0,y0,x1,y1` in root DBU. A seekable source is scanned twice. The first pass retains the graph and the second keeps clipped output. Output is one atomically replaced file with independent, flat polygon cells `WIN_1`, `WIN_2`, and so on. Original coordinates are preserved. Empty and repeated windows retain their positions in the JSON report. Polygon output represents filled material. Paths and circles are outlined, arrays are expanded up to `--placement-limit`, and labels and source properties are omitted.
+Corners are ordered `x0,y0,x1,y1` in root DBU. A seekable source is scanned twice. The first pass retains the reference graph and conservative cell bounds; the second pass skips unrelated cells and clips only shapes that overlap a requested window. Compact regular arrays (both cell references and OASIS shape repetitions) are pruned recursively before expansion, so small windows can be clipped out of very large arrays without hitting `--placement-limit`.
 
-Use `--output-vertex-limit` to limit the total stored output across windows. The source still needs space for graph, name tables and decoder buffers. Very large compact arrays may exceed the placement limit, even for a small window. Use the in-memory `analysis.clip_windows` for already loaded layouts and `extract` for hierarchy-preserving layer selection.
+Output is one atomically replaced file with window cells `WIN_1`, `WIN_2`, and so on in original root coordinates. Empty and repeated windows retain their positions in the JSON report. By default, output is flat filled polygons (`output_kind: "flat_polygons"`). Pass `--keep-hierarchy` to preserve subcells and compact regular sub-arrays that lie strictly inside a window (`output_kind: "hierarchical"`), clipping only shapes and subtrees that straddle a window boundary.
+
+Use `--output-vertex-limit` to limit the total stored vertices across output cells. Paths and circles clipped at boundaries are outlined at `--tolerance-dbu`, and labels and source properties are omitted. Use the in-memory `analysis.clip_windows` for already loaded layouts and `extract` when you need full labels and properties.
 
 ## Find a command for your task
 

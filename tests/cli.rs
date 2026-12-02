@@ -1395,3 +1395,232 @@ fn jsonl_batch_uses_one_report_per_request_with_independent_stdin() {
         1
     );
 }
+
+#[test]
+fn hierarchical_clip_window_query_and_raster_prune_large_arrays_and_offscreen_shapes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    // 1. Huge 10,000 x 10,000 compact array + offscreen tall bar (raster crossing regression)
+    //    + sub-grid diagonal triangle crossing a window corner (query window regression).
+    let spec = json!({
+        "version": 1,
+        "name": "HUGE",
+        "dbu_nm": 0.3,
+        "cells": [
+            {
+                "name": "UNIT",
+                "elements": [
+                    {"kind": "rectangle", "layer": [7, 0], "corner1": [0, 0], "corner2": [10, 10]}
+                ]
+            },
+            {
+                "name": "TOP",
+                "elements": [
+                    {
+                        "kind": "reference",
+                        "target": "UNIT",
+                        "origin": [0, 0],
+                        "array": {
+                            "columns": 10000,
+                            "rows": 10000,
+                            "column_step": [20, 0],
+                            "row_step": [0, 20]
+                        }
+                    },
+                    {
+                        "kind": "rectangle",
+                        "layer": [8, 0],
+                        "corner1": [1000000, 0],
+                        "corner2": [1000010, 50000]
+                    },
+                    {
+                        "kind": "polygon",
+                        "layer": [9, 0],
+                        "points": [[0, 0], [10, 0], [0, 10]]
+                    }
+                ]
+            }
+        ]
+    });
+    assert!(
+        json_stdin(root, &["create", "-", "huge.oas"], &spec)
+            .status
+            .success()
+    );
+    assert!(
+        json_stdin(root, &["create", "-", "huge.gds"], &spec)
+            .status
+            .success()
+    );
+
+    // Hierarchical clip vs flat clip on huge 10^8-instance array with tight placement limit.
+    let flat_out = run(
+        root,
+        &[
+            "clip",
+            "huge.oas",
+            "flat.oas",
+            "--top",
+            "TOP",
+            "--layer",
+            "7/0",
+            "--window=5,5,115,115",
+            "--placement-limit",
+            "500",
+        ],
+    );
+    assert!(
+        flat_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&flat_out.stderr)
+    );
+    let flat_json: Value = serde_json::from_slice(&flat_out.stdout).unwrap();
+    assert_eq!(flat_json["report"]["output_kind"], "flat_polygons");
+
+    let hier_out = run(
+        root,
+        &[
+            "clip",
+            "huge.oas",
+            "hier.oas",
+            "--top",
+            "TOP",
+            "--layer",
+            "7/0",
+            "--window=5,5,115,115",
+            "--placement-limit",
+            "500",
+            "--keep-hierarchy",
+        ],
+    );
+    assert!(
+        hier_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&hier_out.stderr)
+    );
+    let hier_json: Value = serde_json::from_slice(&hier_out.stdout).unwrap();
+    assert_eq!(hier_json["report"]["output_kind"], "hierarchical");
+    assert_eq!(hier_json["report"]["retained_cells"], 1);
+    assert!(
+        hier_json["report"]["windows"][0]["references"]
+            .as_u64()
+            .unwrap()
+            >= 1
+    );
+
+    // Exact geometry equality between flat and hierarchical clips.
+    let verified = run(
+        root,
+        &[
+            "verify",
+            "flat.oas",
+            "hier.oas",
+            "--left-top",
+            "WIN_1",
+            "--right-top",
+            "WIN_1",
+        ],
+    );
+    let verify_json: Value = serde_json::from_slice(&verified.stdout).unwrap();
+    assert_eq!(verify_json["report"]["geometry_equal"], true);
+
+    // query window prunes 10^8-instance array AND detects sub-grid positive overlap on layer 9/0.
+    let q_arr = run(
+        root,
+        &[
+            "query",
+            "window",
+            "huge.oas",
+            "--cell",
+            "TOP",
+            "--layer",
+            "7/0",
+            "--window=0,0,25,25",
+            "--limit",
+            "100",
+        ],
+    );
+    assert!(
+        q_arr.status.success(),
+        "{}",
+        String::from_utf8_lossy(&q_arr.stderr)
+    );
+    let q_arr_json: Value = serde_json::from_slice(&q_arr.stdout).unwrap();
+    assert_eq!(q_arr_json["report"]["result"].as_array().unwrap().len(), 4);
+
+    // Triangle (0,0)-(10,0)-(0,10) intersects open box (4,5)-(6,7) with positive sub-grid area
+    // (corner (4,5) has x+y=9 < 10 -> strictly inside triangle!).
+    let q_sub = run(
+        root,
+        &[
+            "query",
+            "window",
+            "huge.oas",
+            "--cell",
+            "TOP",
+            "--layer",
+            "9/0",
+            "--window=4,5,6,7",
+        ],
+    );
+    assert!(q_sub.status.success());
+    let q_sub_json: Value = serde_json::from_slice(&q_sub.stdout).unwrap();
+    assert_eq!(q_sub_json["report"]["result"].as_array().unwrap().len(), 1);
+
+    // Raster to-mask skips out-of-window shapes and prunes huge arrays.
+    let mask_out = run(
+        root,
+        &[
+            "raster",
+            "to-mask",
+            "huge.oas",
+            "--cell",
+            "TOP",
+            "--layer",
+            "7/0",
+            "--window=0,0,20,20",
+            "--pixel-size",
+            "5",
+            "--limit",
+            "100",
+        ],
+    );
+    assert!(
+        mask_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&mask_out.stderr)
+    );
+    let mask_json: Value = serde_json::from_slice(&mask_out.stdout).unwrap();
+    assert_eq!(mask_json["report"]["pixels"].as_array().unwrap().len(), 4);
+
+    // Boolean across GDS and OASIS at 0.3 nm DBU tolerates format REAL8 representation rounding.
+    let bool_out = run(
+        root,
+        &[
+            "boolean",
+            "huge.gds",
+            "huge.oas",
+            "diff.oas",
+            "--op",
+            "xor",
+            "--left-top",
+            "TOP",
+            "--right-top",
+            "TOP",
+            "--left-layer",
+            "9/0",
+            "--right-layer",
+            "9/0",
+            "--output-layer",
+            "9/0",
+        ],
+    );
+    assert!(
+        bool_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&bool_out.stderr)
+    );
+    let bool_json: Value = serde_json::from_slice(&bool_out.stdout).unwrap();
+    assert_eq!(bool_json["report"]["polygons"], 0);
+}

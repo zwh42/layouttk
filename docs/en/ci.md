@@ -18,7 +18,7 @@ Each release rebuilds and installs its own wheels on three GitHub-hosted platfor
 
 ## Reproduce a wheel check
 
-Download the wheel for your platform and the matching source distribution from the [PyPI file list](https://pypi.org/project/layouttk/0.4.1/#files). Unpack the source distribution for the tests and guides. Create an empty virtual environment, activate it, and run the following from the unpacked source root. Set the wheel pathname to the file you downloaded.
+Download the wheel for your platform and the matching source distribution from the [PyPI file list](https://pypi.org/project/layouttk/0.5.0/#files). Unpack the source distribution for the tests and guides. Create an empty virtual environment, activate it, and run the following from the unpacked source root. Set the wheel pathname to the file you downloaded.
 
 ```sh
 python -m pip install --no-index --no-deps --force-reinstall "$wheel"
@@ -27,3 +27,15 @@ python -I scripts/check_wheel.py "$wheel"
 ```
 
 For the precise Linux configuration use NumPy 1.26.4 and the CPU PyTorch index. Install gdspy 1.6.13 with its build dependencies and pass `--require-gdspy` to require the legacy comparisons. In PowerShell assign the pathname to `$wheel`. Each platform summary reports the actual dependency versions, native extension, artifact digest, pass count and reasons for skips.
+
+## Review documentation before committing code
+
+Run `git config --local core.hooksPath .githooks` once per clone to enable the tracked `commit-msg` hook. It uses Python 3.11 or newer and reviews staged code and packaging changes. It lists changes to the English and Simplified Chinese manuals and READMEs, and checks that both READMEs contain the staged quick-start examples. It also checks the two published homepage editions and `llms.txt`.
+
+After reviewing the affected APIs, CLI options, installation instructions and examples, add a commit-message trailer after a blank line.
+
+```text
+Docs-Review: manuals=updated readmes=updated site=release New mask API documented in both languages. Add the gallery links with the website release.
+```
+
+Use `updated` when staging a manual or README edit and `unchanged` when the code change needs no edit there. Use `site=unchanged` when the published content can stay as it is, or `site=release` with the follow-up when site changes or an offline check need to wait. Before publishing, check the website repository's `_pages/layouttk.md`, `_pages/layouttk-en.md` and `_pages/layouttk-llms.txt`. [Release verification](https://docs.rs/layouttk/0.5.0/layouttk/guides/releasing/)

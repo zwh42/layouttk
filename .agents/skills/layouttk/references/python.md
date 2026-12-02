@@ -23,9 +23,13 @@ assert not (restored.cell("TOP").region(output_layer) ^ combined)
 
 Coordinates are integer DBU. When creating a separate layout from input coordinates, carry over the source `dbu_meters`.
 
+## Build a hierarchical mask
+
+With a wheel that provides `layouttk.shapes` and `layouttk.templates`, use `shapes.disk`, `shapes.ellipse` and the outline helpers to create filled regions in DBU, then insert on a layer with `cell.add_region`. Use `templates.add_block(top, die, window, gap=(x, y), margin=...)` to fit an existing die definition into a rectangular window as a compact reference array. `templates.add_range_block` places ordered variants and `templates.add_wafer_grid` fits a lattice inside a circular clearance. Use `templates.alignment_mark` for a cross and `templates.vernier` for editable ticks on two layers. Read back the file with `Layout.read` and check the dependencies and layer regions. [Mask construction example](https://github.com/zwh42/layouttk/blob/main/docs/en/python-workflows.md#build-a-hierarchical-mask-with-alignment-marks)
+
 ## Exchange polygons and masks
 
-- Use `PolygonBatch.from_layout(layout, cell, layer)` for local stored polygons. Use `PolygonBatch.from_region(layout.cell(cell).region(layer))` for filled material in root coordinates, including referenced geometry and hole preservation. `analysis.clip_windows()` can supply a bounded region to pack.
+- Use `PolygonBatch.from_layout(layout, cell, layer)` for local stored polygons. Use `PolygonBatch.from_region(layout.cell(cell).region(layer))` for filled material in root coordinates, including referenced geometry and hole preservation. `analysis.clip_windows()` can supply a bounded region to pack, and `Layout.clip_file(..., keep_hierarchy=True)` prunes large arrays while retaining interior subcells and compact reference arrays inside each window.
 - `batch.to_numpy()` returns `(vertices, indptr)` as native `int64` arrays. Polygon `i` occupies `vertices[indptr[i]:indptr[i+1]]`. Insert new geometry with `PolygonBatch.from_numpy(vertices, indptr).add_to(layout, cell, layer)`. Each ring is independently filled. Array edits only affect the owned or shared buffers until insertion.
 - For binary images, use `raster.add_mask(layout, cell, layer, mask, pixel_size=...)` and `raster.to_mask(layout, cell, layer, window, pixel_size=...)`. Row 0 is the top row. The write origin is the image's lower-left corner in cell-local DBU. The read window is expressed in root DBU and its dimensions must divide evenly by the pixel size. `raster.write_png()` uses the optional `layouttk[image]` extra.
 - Read back the output and verify the intended layer, top cell and geometry. For fidelity checks use `analysis.compare_layouts()` to inspect geometry, structure, labels, and properties. A successful read alone only verifies that the file can be decoded.

@@ -17,6 +17,8 @@ pub use construction::{
     Sampling, ellipse, elliptic_sector, fillet, fillet_radii, mirror_points, rectangle,
     regular_polygon, scale_points, transform_points,
 };
+use num_bigint::BigInt;
+use num_traits::Signed;
 
 pub type Ring = Vec<Point>;
 pub type Region = Vec<Ring>;
@@ -203,6 +205,127 @@ fn clip_paths(subject: &cl::Paths64, clip: &cl::Paths64, op: BooleanOp) -> Resul
         return Err(Error::invalid("polygon clipping failed"));
     }
     Ok(out)
+}
+
+/// Detect a non-degenerate axis-aligned rectangle without invoking the clipping kernel.
+pub fn axis_aligned_rect(ring: &[Point]) -> Option<(Point, Point)> {
+    let [a, b, c, d] = ring else {
+        return None;
+    };
+    let ortho = (a.x == b.x && b.y == c.y && c.x == d.x && d.y == a.y)
+        || (a.y == b.y && b.x == c.x && c.y == d.y && d.x == a.x);
+    if !ortho {
+        return None;
+    }
+    let lo = Point {
+        x: a.x.min(c.x),
+        y: a.y.min(c.y),
+    };
+    let hi = Point {
+        x: a.x.max(c.x),
+        y: a.y.max(c.y),
+    };
+    (lo.x < hi.x && lo.y < hi.y).then_some((lo, hi))
+}
+
+/// Normalize a single stored polygon contour to counterclockwise filled rings.
+/// Simple rectangles and triangles avoid the clipping kernel entirely.
+pub fn normalize_ring(mut ring: Ring) -> Result<Region> {
+    if let Some((lo, hi)) = axis_aligned_rect(&ring) {
+        return Ok(vec![rectangle(lo, hi)?]);
+    }
+    if ring.len() == 3 {
+        let area2 = signed_twice_area(&ring);
+        if area2 == 0 {
+            return Ok(Vec::new());
+        }
+        if area2 < 0 {
+            ring.reverse();
+        }
+        return Ok(vec![ring]);
+    }
+    boolean(&[ring], &[], BooleanOp::Union)
+}
+
+fn cross_sign(dx: i128, dy: i128, rx: i128, ry: i128) -> i8 {
+    if let Some(left) = dx.checked_mul(ry)
+        && let Some(right) = dy.checked_mul(rx)
+        && let Some(diff) = left.checked_sub(right)
+    {
+        return diff.signum() as i8;
+    }
+    let diff = BigInt::from(dx) * ry - BigInt::from(dy) * rx;
+    if diff.is_positive() {
+        1
+    } else if diff.is_negative() {
+        -1
+    } else {
+        0
+    }
+}
+
+/// Exact positive-area intersection test between a contour and an open rectangle.
+/// Boundary-only contacts return false; sub-grid positive overlaps return true.
+pub fn hits_open_box(ring: &[Point], lower: Point, upper: Point) -> bool {
+    if ring.len() < 3 || lower.x >= upper.x || lower.y >= upper.y {
+        return false;
+    }
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (ring[0].x, ring[0].y, ring[0].x, ring[0].y);
+    for p in &ring[1..] {
+        min_x = min_x.min(p.x);
+        min_y = min_y.min(p.y);
+        max_x = max_x.max(p.x);
+        max_y = max_y.max(p.y);
+    }
+    if max_x <= lower.x || min_x >= upper.x || max_y <= lower.y || min_y >= upper.y {
+        return false;
+    }
+    if axis_aligned_rect(ring).is_some() {
+        return true;
+    }
+    let (x0, y0, x1, y1) = (
+        i128::from(lower.x),
+        i128::from(lower.y),
+        i128::from(upper.x),
+        i128::from(upper.y),
+    );
+    let cx2 = x0 + x1;
+    let cy2 = y0 + y1;
+    let mut winding: i64 = 0;
+    let mut prev = ring[ring.len() - 1];
+    for &curr in ring {
+        let (ax, ay) = (i128::from(prev.x), i128::from(prev.y));
+        let (bx, by) = (i128::from(curr.x), i128::from(curr.y));
+        let dx = bx - ax;
+        let dy = by - ay;
+        if ax.max(bx) > x0 && ax.min(bx) < x1 && ay.max(by) > y0 && ay.min(by) < y1 {
+            let mut has_neg = false;
+            let mut has_pos = false;
+            for x in [x0, x1] {
+                for y in [y0, y1] {
+                    match cross_sign(dx, dy, x - ax, y - ay) {
+                        -1 => has_neg = true,
+                        1 => has_pos = true,
+                        _ => {}
+                    }
+                }
+            }
+            if has_neg && has_pos {
+                return true;
+            }
+        }
+        let ay2 = 2 * ay;
+        let by2 = 2 * by;
+        if ay2 <= cy2 && cy2 < by2 {
+            if cross_sign(dx, dy, cx2 - 2 * ax, cy2 - ay2) > 0 {
+                winding += 1;
+            }
+        } else if by2 <= cy2 && cy2 < ay2 && cross_sign(dx, dy, cx2 - 2 * ax, cy2 - ay2) < 0 {
+            winding -= 1;
+        }
+        prev = curr;
+    }
+    winding != 0
 }
 
 /// Apply a nonzero-winding set operation and snap intersections to the DBU grid.
