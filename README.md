@@ -21,7 +21,7 @@
 | SiEPIC openEBL MZI rendered directly to PNG | NumPy image array converted to OASIS (viewed in KLayout) |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/openebl-mzi-1-0.png" width="400" alt="Layer 1/0 rendered by layouttk from the SiEPIC openEBL MZI OASIS layout"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="320" alt="KLayout with mona-lisa.oas open, displaying layer 67/20 in cell TOP"> |
-| [Public layout examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Visual Python workflows](https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html) | [NumPy-to-OASIS Mona Lisa walkthrough](#from-a-numpy-array-to-oasis) |
+| [Public layout examples](https://layouttk.readthedocs.io/en/stable/public-layouts.html) · [Visual Python workflows](https://layouttk.readthedocs.io/en/stable/python-visual-workflows.html) | [NumPy-to-OASIS Mona Lisa walkthrough](#3-from-a-numpy-array-to-oasis) |
 
 ## Why layouttk?
 

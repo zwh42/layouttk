@@ -14,6 +14,12 @@ verify a layout, or use
 already work with gdspy, gdstk or KLayout, see :doc:`interoperability` for
 coordinate units, API mappings and an exchange example.
 
+For window deliveries, use ``clip --keep-hierarchy`` to retain subcells and
+compact regular sub-arrays strictly inside the window. To build a mask, the
+Python workflows show how to place die arrays, alignment marks and verniers.
+See :doc:`command-line`, :doc:`python-workflows` and
+:doc:`python-visual-workflows`.
+
 `Project homepage <https://zwh42.github.io/layouttk/>`_ ·
 `GitHub <https://github.com/zwh42/layouttk>`_ ·
 `PyPI <https://pypi.org/project/layouttk/>`_ ·

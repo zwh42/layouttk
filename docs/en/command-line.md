@@ -122,6 +122,15 @@ Output is one atomically replaced file with window cells `WIN_1`, `WIN_2`, and s
 
 Use `--output-vertex-limit` to limit the total stored vertices across output cells. Paths and circles clipped at boundaries are outlined at `--tolerance-dbu`, and labels and source properties are omitted. Use the in-memory `analysis.clip_windows` for already loaded layouts and `extract` when you need full labels and properties.
 
+Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.5.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
+
+```sh
+layouttk clip mask.oas roi-hier.oas --top TOP --layer 7/0 --window=1900,2900,3100,3600 --keep-hierarchy --format json
+layouttk inventory roi-hier.oas --top WIN_1 --format json
+```
+
+The clip report should show `output_kind: "hierarchical"` and one reference in `WIN_1`. Read back the file and check that the inventory lists `PAD` in the dependencies of `WIN_1`.
+
 ## Find a command for your task
 
 Run `layouttk --help` for the commands in your installed version. For a particular task, run the command with `--help` to see what to enter, a copyable example, and what the result means. For example, `layouttk geometry offset --help` shows the JSON for growing or shrinking shapes. Use `layouttk create -h` or `layouttk edit -h` for a short reminder.

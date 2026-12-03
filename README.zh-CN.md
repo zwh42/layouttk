@@ -21,7 +21,7 @@
 | SiEPIC openEBL 硅光 MZI 直接渲染 PNG | NumPy 二维数组转为 OASIS（KLayout 打开效果） |
 | :---: | :---: |
 | <img src="docs/images/openebl-mzi-1-0.png" width="400" alt="layouttk 从 SiEPIC openEBL MZI 的 OASIS 文件渲染的 1/0 层"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="320" alt="KLayout 打开 mona-lisa.oas，显示 TOP 单元的 67/20 层"> |
-| [公开版图实例](docs/zh-CN/public-layouts.md) · [Python 真实版图与 KLayout 截图](https://layouttk.readthedocs.io/en/latest/zh-CN/python-visual-workflows.html) | [《蒙娜丽莎》NumPy 转 OASIS 完整示例](#从-numpy-数组生成-oasis) |
+| [公开版图实例](docs/zh-CN/public-layouts.md) · [Python 真实版图与 KLayout 截图](https://layouttk.readthedocs.io/en/stable/zh-CN/python-visual-workflows.html) | [《蒙娜丽莎》NumPy 转 OASIS 完整示例](#2-从-numpy-数组生成-oasis) |
 
 ## 核心特点
 

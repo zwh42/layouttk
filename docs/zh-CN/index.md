@@ -6,6 +6,8 @@ layouttk 是用于处理 GDSII 和 OASIS 版图的开源工具，提供 Python �
 
 [项目主页](https://zwh42.github.io/layouttk/) · [GitHub](https://github.com/zwh42/layouttk) · [PyPI](https://pypi.org/project/layouttk/) · [crates.io](https://crates.io/crates/layouttk)
 
+交付窗口版图时，可用 `clip --keep-hierarchy` 保留完全落在窗口内部的子单元和紧凑规则子阵列。构建掩模时，可用 Python 放置器件阵列、对准标记和游标。[命令行指南](command-line.md) · [Python 工作流](python-workflows.md) · [真实版图图解](python-visual-workflows.rst)
+
 ```{toctree}
 :maxdepth: 2
 :caption: 入门与参考

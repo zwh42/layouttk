@@ -116,11 +116,20 @@ layouttk clip mask.oas clips-hier.oas --top TOP --layer 67/20 \
   --window=0,0,1000,1000 --keep-hierarchy
 ```
 
-窗口按 `x0,y0,x1,y1` 指定，单位为根坐标中的整数 DBU。可寻址输入扫描两遍：首遍保留引用图与保守单元包围盒，次遍跳过与窗口不相交的单元，仅处理命中窗口的图形。规则紧凑阵列（单元引用阵列与 OASIS 图形重复）会在展开前按窗口递归二分剪枝，即使在超大阵列中提取小窗口也不会触发展开上限。
+窗口按 `x0,y0,x1,y1` 指定，单位为根坐标中的整数 DBU。可寻址输入扫描两遍，首遍保留引用图与保守单元包围盒，次遍跳过与窗口不相交的单元，仅处理命中窗口的图形。规则紧凑阵列（单元引用阵列与 OASIS 图形重复）会在展开前按窗口递归剪枝。命中窗口且需要展开的放置仍受 `--placement-limit` 限制。
 
 输出为原子写入的一份文件，每个窗口对应 `WIN_1`、`WIN_2` 等单元并保持原根坐标。空窗和重复窗按输入顺序写入 JSON 报告。默认输出平坦多边形（`output_kind: "flat_polygons"`）。加上 `--keep-hierarchy` 后，完全落在窗口内部的子单元及其紧凑规则子阵列会原样保留为引用（`output_kind: "hierarchical"`），仅跨窗口边界的图形会被裁剪。
 
 用 `--output-vertex-limit` 限定输出单元的顶点总数。跨边界的路径和圆按 `--tolerance-dbu` 轮廓化，省略文字与源属性。已在内存中的版图可使用 `analysis.clip_windows`，需要完整保留标签和属性时请使用 `extract`。
+
+用[快速入门](getting-started.md)生成的 `pad.oas` 试一次。`7/0` 层上放置后的 `PAD` 完全落在这个窗口内部。
+
+```sh
+layouttk clip pad.oas roi-hier.oas --top TOP --layer 7/0 --window=1900,2900,3100,3600 --keep-hierarchy --format json
+layouttk inventory roi-hier.oas --top WIN_1 --format json
+```
+
+裁片报告应显示 `output_kind: "hierarchical"`，且 `WIN_1` 有一条引用。读回文件后，清单中 `WIN_1` 的依赖应包含 `PAD`。
 
 ## 按任务查命令
 
