@@ -1,5 +1,7 @@
 # GDSII and OASIS command-line tools
 
+Use `layouttk` to inspect GDSII files (`.gds`, `.gdsii`) and OASIS files (`.oas`, `.oasis`), extract layer pairs, convert formats, or clip a layout window. Run `inventory` first to find the top cell, layers, and physical grid spacing.
+
 Download and unpack the command-line archive for Linux x86_64, macOS arm64, or Windows x64. It runs without installing Python or Rust. On an internal network, use the archive your team has imported. The examples use layouttk 0.5.0. [Release downloads](https://github.com/zwh42/layouttk/releases/latest)
 
 ## Extract one layer from an existing layout
@@ -93,6 +95,18 @@ layouttk convert metal.gds metal.oas
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
 Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.5.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.5.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.5.0/layouttk/guides/raster_images/).
+
+### Convert OASIS to GDSII
+
+Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.5.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
+
+```sh
+layouttk check mask.oas --to gds --json
+layouttk convert mask.oas converted.gds
+layouttk verify mask.oas converted.gds
+```
+
+For the quick-start layout, expect `geometry_equal` and `stored_equal` to be true. For your own file, inspect the diagnostics if the target format cannot represent a field. A verification difference in stored records can coexist with matching placed material. For GDSII-to-OASIS conversion, use `--to oas` for the preflight and an `.oas` output path.
 
 ## Inventory and verify a handoff
 

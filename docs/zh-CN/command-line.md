@@ -1,5 +1,7 @@
 # GDSII 与 OASIS 命令行参考
 
+用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
+
 下载适合你电脑的命令行发行包并解压。可选择 Linux x86_64、macOS arm64 或 Windows x64，解压后无需安装 Python 或 Rust。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.5.0。[下载发行包](https://github.com/zwh42/layouttk/releases/latest)
 
 ## 从已有版图提取一层
@@ -93,6 +95,18 @@ layouttk convert metal.gds metal.oas
 - `create`、`extract` 和 `convert` 在成功编码后替换目标文件。将奇数 DBU 全宽的平齐路径写入 OASIS 时，可用 `--regrid-factor 2` 加细网格并保留物理宽度。
 
 `--oas-budget-bytes` 设置 OASIS 读入时的保留数据预算。交付前可用 [KLayout 独立读回](interoperability.md)，同时核对图层、尺寸、层级和属性。
+
+### OASIS 转 GDSII
+
+可以用[快速入门](getting-started.md)生成的 `pad.oas` 试跑，也可换成自己的 OASIS 文件。预检会调用 GDSII 编码器，确认 `can_write` 为真后再继续转换。
+
+```sh
+layouttk check pad.oas --to gds --json
+layouttk convert pad.oas converted.gds
+layouttk verify pad.oas converted.gds
+```
+
+入门样本的 `geometry_equal` 和 `stored_equal` 都应为真。处理自己的文件时，若目标格式无法表达某个字段，查看预检诊断。存储记录出现差异时，放置几何仍可能相等。将 GDSII 转为 OASIS 时，预检用 `--to oas`，输出文件扩展名用 `.oas`。
 
 ## 列出文件清单与核验交付
 

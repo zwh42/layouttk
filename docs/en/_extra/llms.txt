@@ -11,7 +11,8 @@ Use `python -m pip install layouttk` for the Python library and `cargo install l
 - [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/): Chinese installation, CLI, Python, interoperability and raster guides.
 - [Getting started](https://layouttk.readthedocs.io/en/latest/getting-started.html): Create and verify your first GDSII and OASIS layout.
 - [GDSII and OASIS layout gallery](https://layouttk.readthedocs.io/en/latest/gallery.html): SKY130, ASAP7, IHP SG13G2, Caravel and SiEPIC openEBL layouts with reproducible workflows. [Simplified Chinese gallery](https://layouttk.readthedocs.io/en/latest/zh-CN/gallery.html).
-- [CLI guide](https://layouttk.readthedocs.io/en/latest/command-line.html): Inventory, extract, verify, and clip files. Use `clip --keep-hierarchy` for subcells and compact regular sub-arrays strictly inside a window. Pass `--format json` for one versioned result or run an ordered JSONL job with `layouttk batch`. The standalone CLI includes both languages under `layouttk guide`.
+- [CLI guide](https://layouttk.readthedocs.io/en/latest/command-line.html): Inspect `.gds` and `.oas` files with `inventory`, select layer and datatype pairs with `extract --layer`, and verify deliveries. Use `clip --keep-hierarchy` for subcells and compact regular sub-arrays strictly inside a window. Pass `--format json` for one versioned result or run an ordered JSONL job with `layouttk batch`. The standalone CLI includes both languages under `layouttk guide`.
+- [Convert OASIS to GDSII](https://layouttk.readthedocs.io/en/latest/command-line.html#convert-oasis-to-gdsii): Run `layouttk check input.oas --to gds --json` before `layouttk convert input.oas output.gds`. Check `geometry_equal` and `stored_equal` separately with `verify`. [中文](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html#oasis-gdsii).
 - [Public layouts and agent workflows](https://layouttk.readthedocs.io/en/latest/public-layouts.html): Licensed fixture inputs, ASAP7 OASIS generation, Pi PNG export, OpenCode pattern boxes, and expected JSON results. See also the [Simplified Chinese guide](https://layouttk.readthedocs.io/en/latest/zh-CN/public-layouts.html).
 - [Python API](https://layouttk.readthedocs.io/en/latest/python-api.html): API signatures, units, shapes and ownership, including `LayerSet` for file filters and `Region` for geometry.
 - [Python workflows](https://layouttk.readthedocs.io/en/latest/python-workflows.html): Selective extraction, KLayout XOR, NumPy and PyTorch, and mask assembly with `layouttk.shapes` and `layouttk.templates`.
@@ -24,6 +25,7 @@ Use `python -m pip install layouttk` for the Python library and `cargo install l
 ## Project
 
 - [Project homepage](https://zwh42.github.io/layouttk/): Installation and introductory examples.
+- [layouttk Python package on PyPI](https://pypi.org/project/layouttk/): Install with `python -m pip install layouttk` on CPython 3.11 or later.
 - [GitHub releases](https://github.com/zwh42/layouttk/releases/latest): Standalone CLI archives, Python wheels, and checksums.
 - [GitHub repository](https://github.com/zwh42/layouttk): Source, releases, and issues.
 - [Download offline agent examples](https://zwh42.github.io/assets/files/layouttk-agent-examples.zip): JSONL recipes, a hierarchical clip with a retained reference and a cut polygon, and a runnable Python mask template.

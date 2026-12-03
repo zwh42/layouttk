@@ -22,7 +22,7 @@ See :doc:`command-line`, :doc:`python-workflows` and
 
 `Project homepage <https://zwh42.github.io/layouttk/>`_ ·
 `GitHub <https://github.com/zwh42/layouttk>`_ ·
-`PyPI <https://pypi.org/project/layouttk/>`_ ·
+`layouttk Python package on PyPI <https://pypi.org/project/layouttk/>`_ ·
 `crates.io <https://crates.io/crates/layouttk>`_ ·
 `AI documentation index <llms.txt>`_
 

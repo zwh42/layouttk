@@ -36,7 +36,7 @@
 
 ### Python
 
-Install the wheel with CPython 3.11+ (core GDSII/OASIS I/O and geometry need no third-party packages):
+Install the layouttk Python package from PyPI with CPython 3.11 or later. Core GDSII and OASIS I/O and geometry require no third-party packages. [layouttk on PyPI](https://pypi.org/project/layouttk/)
 
 ```sh
 python -m pip install layouttk

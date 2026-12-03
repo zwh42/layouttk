@@ -36,7 +36,7 @@
 
 ### Python
 
-准备 CPython 3.11 或更新版本，安装核心包（读写 GDSII/OASIS 与几何运算无需额外第三方依赖）：
+使用 CPython 3.11 或更新版本从 PyPI 安装 layouttk。核心 GDSII 与 OASIS 读写和几何运算无需额外依赖。[PyPI 上的 layouttk Python 包](https://pypi.org/project/layouttk/)
 
 ```sh
 python -m pip install layouttk
