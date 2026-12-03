@@ -11,8 +11,9 @@ Browse the :doc:`GDSII and OASIS layout gallery <gallery>` for SKY130, ASAP7
 and silicon-photonics examples. Use :doc:`getting-started` to create and
 verify a layout, or use
 :doc:`command-line` to inspect, extract or convert an existing file. If you
-already work with gdspy, gdstk or KLayout, see :doc:`interoperability` for
-coordinate units, API mappings and an exchange example.
+already work with gdspy, gdstk or KLayout, compare capabilities in
+:doc:`alternatives` and see :doc:`interoperability` for coordinate units, API
+mappings and an exchange example.
 
 For window deliveries, use ``clip --keep-hierarchy`` to retain subcells and
 compact regular sub-arrays strictly inside the window. To build a mask, the
@@ -24,13 +25,15 @@ See :doc:`command-line`, :doc:`python-workflows` and
 `GitHub <https://github.com/zwh42/layouttk>`_ ·
 `layouttk Python package on PyPI <https://pypi.org/project/layouttk/>`_ ·
 `crates.io <https://crates.io/crates/layouttk>`_ ·
-`AI documentation index <llms.txt>`_
+`AI documentation index <llms.txt>`_ ·
+`Full AI context (llms-full.txt) <llms-full.txt>`_
 
 .. toctree::
    :maxdepth: 2
    :caption: Getting started
 
    getting-started
+   alternatives
    gallery
    command-line
 

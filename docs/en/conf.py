@@ -1,5 +1,6 @@
 """Sphinx configuration for the guides shared with rustdoc."""
 
+import json
 import os
 import re
 import tomllib
@@ -24,9 +25,40 @@ html_static_path = ["_static"]
 html_css_files = ["gallery.css"]
 templates_path = ["_templates"]
 
+RAW_BASE = "https://raw.githubusercontent.com/zwh42/layouttk/main/"
+DEFAULT_OG_IMAGE = RAW_BASE + "docs/images/siepic-openebl-mzi-delay-lines.png"
+DEFAULT_OG_IMAGE_ALT_EN = (
+    "SiEPIC openEBL silicon photonics MZI layout processed with layouttk"
+)
+DEFAULT_OG_IMAGE_ALT_ZH = "使用 layouttk 处理的 SiEPIC openEBL 硅光 MZI 版图示例"
+
+PAGE_OG_IMAGES = {
+    "raster-images": (
+        RAW_BASE + ".agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png",
+        "Binary NumPy image converted to OASIS with layouttk and opened in KLayout",
+        "使用 layouttk 将二值 NumPy 图像转为 OASIS 并在 KLayout 中打开的效果",
+    ),
+    "gallery": (
+        RAW_BASE + "docs/images/sky130-inverter-layer-extraction.png",
+        "SKY130 standard-cell GDSII layer extraction verified in KLayout",
+        "使用 layouttk 提取 SKY130 标准单元 GDSII 图层并在 KLayout 中验证",
+    ),
+    "interoperability": (
+        RAW_BASE + "docs/images/gdstk-oasis-layer-to-gdsii.png",
+        "gdstk OASIS layer converted to GDSII with layouttk and verified in KLayout",
+        "使用 layouttk 将 gdstk OASIS 图层转为 GDSII 并在 KLayout 中核对",
+    ),
+    "public-layouts": (
+        RAW_BASE + "docs/images/asap7-inverter-array-oasis.png",
+        "ASAP7 standard-cell array exported to OASIS with layouttk",
+        "使用 layouttk 从 ASAP7 标准单元生成的 OASIS 阵列",
+    ),
+}
+
 DESCRIPTIONS = {
     "index": "Generate, convert, and verify GDSII and OASIS with layouttk. Extract layers and clip hierarchical layouts in Python, Rust, or a standalone CLI.",
     "getting-started": "Create a hierarchical GDSII and OASIS file in Python, verify the placed geometry and check physical dimensions in KLayout.",
+    "alternatives": "Compare layouttk with gdspy, gdstk, and KLayout for GDSII and OASIS processing, decode-time layer extraction, hierarchical clipping, and NumPy/PyTorch workflows.",
     "command-line": "Use the layouttk CLI to extract GDSII or OASIS layers, clip windows while retaining hierarchy, verify deliveries, and run offline JSONL batches.",
     "interoperability": "Migrate gdspy scripts and convert gdstk OASIS to GDSII. Compare database units, preserve cell references and verify per-layer geometry with KLayout Python.",
     "gallery": "Explore verified GDSII and OASIS examples with SKY130, ASAP7, IHP SG13G2, Caravel and SiEPIC openEBL silicon photonics. Try gdspy, gdstk and KLayout workflows.",
@@ -47,6 +79,7 @@ DESCRIPTIONS = {
 CHINESE_DESCRIPTIONS = {
     "index": "用 layouttk 生成、提取、转换和核验 GDSII 与 OASIS 版图。提供 Python、Rust 与独立命令行的入门、接口和版图实例。",
     "getting-started": "使用 Python 生成 GDSII 和 OASIS 版图，并在 KLayout 中核对单元放置和尺寸。",
+    "alternatives": "对比 layouttk 与 gdspy、gdstk、KLayout 在 GDSII/OASIS 读写、解码期抽层、保层级裁片、命令行自动化及 NumPy/PyTorch 场景下的选型与迁移。",
     "command-line": "用 layouttk 命令行处理 GDSII 与 OASIS 版图，提取图层、保留层级裁片、核对交付，并通过 JSONL 批量执行。",
     "interoperability": "迁移 gdspy 脚本、将 gdstk OASIS 转为 GDSII，换算 DBU 并用 KLayout Python 核对引用与分层几何。",
     "gallery": "浏览 SKY130、ASAP7、IHP SG13G2、Caravel 和 SiEPIC openEBL 硅光版图。复现 GDSII 与 OASIS 的提取、阵列、裁剪和栅格化。",
@@ -59,8 +92,63 @@ CHINESE_DESCRIPTIONS = {
     "raster-images": "在二值 NumPy 掩膜与 GDSII、OASIS 版图之间转换，并导出与像素网格对齐的 PNG。",
 }
 
+ALTERNATIVES_FAQS_EN = [
+    (
+        "What is the best maintained Python alternative to gdspy and gdstk?",
+        "layouttk is an actively maintained, MIT-licensed Python and Rust toolkit for GDSII and OASIS layouts. It ships prebuilt CPython 3.11+ abi3 wheels with zero required Python dependencies, covers gdspy's core drawing, path, cell, Boolean, and GDSII inspection workflows, and adds native OASIS 1.0 support, exact integer DBU coordinates, and a standalone CLI.",
+    ),
+    (
+        "How does layouttk differ from KLayout?",
+        "KLayout is a full interactive GUI layout viewer, editor, and DRC/LVS platform. layouttk is a headless Rust engine exposed as a standalone single-binary CLI, Python library, and Rust crate focused on deterministic GDSII/OASIS generation, decode-time layer extraction, hierarchical window clipping, conversion preflight, NumPy/PyTorch tensor exchange, and agent automation. Use both together: process layouts headlessly with layouttk and inspect or run DRC/LVS in KLayout.",
+    ),
+    (
+        "How do I convert OASIS to GDSII without silent data loss?",
+        "Run layouttk check input.oas --to gds --json (or layout.diagnostics('gds') in Python) before converting. layouttk inspects every cell, shape, text, repetition, and property against the GDSII encoder rules and reports exact locations for features that cannot encode directly. Once clean, run layouttk convert input.oas output.gds and verify with layouttk verify input.oas output.gds.",
+    ),
+    (
+        "How do I extract one layer or clip a window from a huge GDSII or OASIS file?",
+        "Use layouttk extract chip.oas metal.oas --top TOP --layer 67/20 to filter layers during decoding while keeping only the target cell's dependency tree. To cut regions of interest without expanding giant unrelated arrays, run layouttk clip chip.oas roi.oas --top TOP --layer 67/20 --window 0,0,100000,100000 --keep-hierarchy or Layout.clip_file(..., keep_hierarchy=True) in Python.",
+    ),
+    (
+        "How do I convert a NumPy array or PNG image into a GDSII or OASIS mask?",
+        "Install layouttk[image] (or layouttk[numpy]), pass a 2D boolean or numeric NumPy mask to raster.add_mask(layout, 'TOP', Layer(67, 20), mask, pixel_size=10), and save with layout.write('mask.oas') or layout.write('mask.gds'). Use raster.to_mask() or raster.write_png() to rasterize any layout window back onto an exact pixel grid.",
+    ),
+    (
+        "Can AI coding agents run layouttk reliably in offline or CI environments?",
+        "Yes. The standalone CLI supports machine-readable --format json envelopes, ordered JSONL layouttk batch execution, offline command schema discovery via layouttk describe --json, built-in bilingual manuals via layouttk guide, and a bundled Agent Skill (.agents/skills/layouttk/SKILL.md). Static Linux x86_64 musl, macOS arm64, and Windows x64 archives run without Python, Rust, or network access.",
+    ),
+]
+
+ALTERNATIVES_FAQS_ZH = [
+    (
+        "gdspy 停止维护后，Python 处理 GDSII 和 OASIS 版图应该用什么？",
+        "推荐使用持续维护、采用 MIT 协议的 layouttk。它以 Rust 为内核，提供零核心依赖的 CPython 3.11+ 预编译 wheel，完整支持 GDSII 与 OASIS 1.0，采用精确整数 DBU 避免浮点半格漂移，并覆盖 gdspy 核心的绘图、路径、布尔、层级与 GDSII 底层工具流程。",
+    ),
+    (
+        "layouttk 和 KLayout 有什么区别？可以一起用吗？",
+        "KLayout 是功能完整的桌面交互式版图查看器、编辑器与 DRC/LVS 平台；layouttk 是无 GUI 依赖的 Rust 内核工具箱，面向自动化脚本、CI、单文件 CLI、NumPy/PyTorch 数值工作流与 Coding Agent。两者非常适合配合使用：用 layouttk 高效批量生成、抽层、裁片和预检，再用 KLayout 可视化检查或执行 DRC/LVS。",
+    ),
+    (
+        "如何把 OASIS 无损转换为 GDSII，避免静默丢数据？",
+        "先运行 layouttk check input.oas --to gds --json（Python 中调用 layout.diagnostics('gds')）。layouttk 会按 GDSII 编码器规则逐项检查单元、图形、文本、重复与属性，精确定位原生圆、不规则重复、命名属性或奇数宽路径等不可直接表达的记录；处理完毕后执行 layouttk convert input.oas output.gds，并用 layouttk verify input.oas output.gds 分别核验放置几何与存储记录。",
+    ),
+    (
+        "超大 GDSII / OASIS 文件怎么只提取一层或裁出局部窗口？",
+        "提取单层并保留所需子单元依赖树可执行 layouttk extract chip.oas metal.oas --top TOP --layer 67/20（在解码阶段即丢弃无关图层，显著降低内存）。需要裁出局部窗口且避免展开窗外超大阵列时，执行 layouttk clip chip.oas roi.oas --top TOP --layer 67/20 --window 0,0,100000,100000 --keep-hierarchy（或在 Python 中调用 Layout.clip_file(..., keep_hierarchy=True)）。",
+    ),
+    (
+        "如何把 NumPy 二维数组或 PNG 图片转换成 GDSII / OASIS 版图？",
+        "安装 layouttk[image]（或 layouttk[numpy]），把二维布尔或数值 NumPy 掩膜传给 raster.add_mask(layout, 'TOP', Layer(67, 20), mask, pixel_size=10)，再调用 layout.write('mask.oas') 或 layout.write('mask.gds') 即可写出版图；反向可用 raster.to_mask() 或 raster.write_png() 将版图窗口栅格化到精确像素网格。",
+    ),
+    (
+        "AI Coding Agent 如何在离线或内网环境中稳定调用 layouttk？",
+        "独立 CLI 支持结构化 --format json 输出、JSONL 顺序批处理 layouttk batch、离线参数自省 layouttk describe --json、内置中英文手册 layouttk guide 以及随包附带的 Agent Skill（.agents/skills/layouttk/SKILL.md）。Linux x86_64 静态 musl、macOS arm64 与 Windows x64 发行包均无需 Python、Rust 或联网即可运行。",
+    ),
+]
+
 GUIDE_LINK = re.compile(r"\]\(https://docs\.rs/layouttk/[\d.]+/layouttk/guides/([a-z_]+)/\)")
 VISUAL_WORKFLOWS = "https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html"
+UTILITY_PAGES = {"search", "genindex"}
 
 
 def use_local_guide_links(app, docname, source):
@@ -69,20 +157,130 @@ def use_local_guide_links(app, docname, source):
     source[0] = source[0].replace(f"]({VISUAL_WORKFLOWS})", "](python-visual-workflows.rst)")
 
 
+def _plain_title(context, pagename, chinese):
+    raw = re.sub(r"<[^>]+>", "", context.get("title") or "").strip()
+    if not raw:
+        return "layouttk"
+    if pagename == "index":
+        return f"{raw} — layouttk"
+    return f"{raw} — layouttk"
+
+
+def _build_jsonld(pagename, pageurl, base, title, description, image_url, chinese):
+    lang = "zh-CN" if chinese else "en"
+    home_name = "layouttk 中文文档" if chinese else "layouttk Documentation"
+    graph = []
+    if pagename == "index":
+        graph.append(
+            {
+                "@type": "SoftwareApplication",
+                "@id": "https://zwh42.github.io/layouttk/#software",
+                "name": "layouttk",
+                "alternateName": ["layouttk CLI", "layouttk Python"],
+                "description": description,
+                "url": pageurl,
+                "softwareVersion": release,
+                "applicationCategory": "DeveloperApplication",
+                "applicationSubCategory": "Electronic Design Automation (EDA)",
+                "operatingSystem": "Linux, macOS, Windows",
+                "license": "https://spdx.org/licenses/MIT.html",
+                "codeRepository": "https://github.com/zwh42/layouttk",
+                "programmingLanguage": ["Python", "Rust"],
+                "image": image_url,
+                "keywords": (
+                    "GDSII, OASIS, EDA, 芯片版图, 硅光版图, gdspy 替代, gdstk 替代, KLayout, Python, Rust, CLI"
+                    if chinese
+                    else "GDSII, OASIS, EDA, semiconductor layout, silicon photonics, gdspy alternative, gdstk alternative, KLayout, Python, Rust, CLI"
+                ),
+                "sameAs": [
+                    "https://github.com/zwh42/layouttk",
+                    "https://pypi.org/project/layouttk/",
+                    "https://crates.io/crates/layouttk",
+                    "https://zwh42.github.io/layouttk/",
+                ],
+            }
+        )
+    else:
+        graph.append(
+            {
+                "@type": "TechArticle",
+                "headline": title,
+                "description": description,
+                "url": pageurl,
+                "inLanguage": lang,
+                "image": image_url,
+                "isPartOf": {
+                    "@type": "WebSite",
+                    "name": home_name,
+                    "url": base,
+                },
+                "about": [
+                    {"@type": "Thing", "name": "GDSII"},
+                    {"@type": "Thing", "name": "OASIS"},
+                    {"@type": "Thing", "name": "Electronic design automation"},
+                ],
+            }
+        )
+        graph.append(
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {
+                        "@type": "ListItem",
+                        "position": 1,
+                        "name": home_name,
+                        "item": base,
+                    },
+                    {
+                        "@type": "ListItem",
+                        "position": 2,
+                        "name": title,
+                        "item": pageurl,
+                    },
+                ],
+            }
+        )
+        if pagename == "alternatives":
+            faqs = ALTERNATIVES_FAQS_ZH if chinese else ALTERNATIVES_FAQS_EN
+            graph.append(
+                {
+                    "@type": "FAQPage",
+                    "inLanguage": lang,
+                    "mainEntity": [
+                        {
+                            "@type": "Question",
+                            "name": question,
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": answer,
+                            },
+                        }
+                        for question, answer in faqs
+                    ],
+                }
+            )
+    payload = {"@context": "https://schema.org", "@graph": graph}
+    return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+
+
 def page_metadata(app, pagename, templatename, context, doctree):
     chinese = app.config.language == "zh_CN"
     descriptions = CHINESE_DESCRIPTIONS if chinese else DESCRIPTIONS
-    context["page_description"] = descriptions.get(pagename)
+    description = descriptions.get(pagename) or descriptions["index"]
+    context["page_description"] = description
+    context["page_noindex"] = pagename in UTILITY_PAGES
     if app.builder.name != "html":
         return
     base = app.config.html_baseurl
     target = "" if pagename == app.config.root_doc else app.builder.get_target_uri(pagename)
-    context["pageurl"] = urljoin(base, target)
+    pageurl = urljoin(base, target)
+    context["pageurl"] = pageurl
     peer = target if pagename in CHINESE_DESCRIPTIONS else ""
     context["language_switch"] = ("en", "English", "../" + peer) if chinese else (
         "zh-CN", "简体中文", "zh-CN/" + peer
     )
-    if pagename in CHINESE_DESCRIPTIONS:
+    has_peer = pagename in CHINESE_DESCRIPTIONS
+    if has_peer:
         english = urljoin(base, "../") if chinese else base
         context["language_alternates"] = {
             "en": urljoin(english, target),
@@ -90,15 +288,53 @@ def page_metadata(app, pagename, templatename, context, doctree):
             "x-default": urljoin(english, target),
         }
 
+    og_entry = PAGE_OG_IMAGES.get(pagename)
+    if og_entry:
+        image_url = og_entry[0]
+        image_alt = og_entry[2] if chinese else og_entry[1]
+    else:
+        image_url = DEFAULT_OG_IMAGE
+        image_alt = DEFAULT_OG_IMAGE_ALT_ZH if chinese else DEFAULT_OG_IMAGE_ALT_EN
+
+    og_title = _plain_title(context, pagename, chinese)
+    context["og_type"] = "website" if pagename == "index" else "article"
+    context["og_title"] = og_title
+    context["og_image"] = image_url
+    context["og_image_alt"] = image_alt
+    context["og_locale"] = "zh_CN" if chinese else "en_US"
+    context["og_locale_alternate"] = ("en_US" if chinese else "zh_CN") if has_peer else None
+    if pagename not in UTILITY_PAGES:
+        context["page_jsonld"] = _build_jsonld(
+            pagename, pageurl, base, og_title, description, image_url, chinese
+        )
+
 
 def write_sitemap(app, exception):
     if exception is not None or app.builder.name != "html":
         return
     base = app.config.html_baseurl
-    sitemap = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    chinese = app.config.language == "zh_CN"
+    english_base = urljoin(base, "../") if chinese else base
+    ns_sitemap = "http://www.sitemaps.org/schemas/sitemap/0.9"
+    ns_xhtml = "http://www.w3.org/1999/xhtml"
+    ET.register_namespace("", ns_sitemap)
+    ET.register_namespace("xhtml", ns_xhtml)
+    sitemap = ET.Element(f"{{{ns_sitemap}}}urlset")
     for docname in sorted(app.env.found_docs):
         target = "" if docname == app.config.root_doc else app.builder.get_target_uri(docname)
-        ET.SubElement(ET.SubElement(sitemap, "url"), "loc").text = urljoin(base, target)
+        entry = ET.SubElement(sitemap, f"{{{ns_sitemap}}}url")
+        ET.SubElement(entry, f"{{{ns_sitemap}}}loc").text = urljoin(base, target)
+        if docname in CHINESE_DESCRIPTIONS:
+            en_url = urljoin(english_base, target)
+            zh_url = urljoin(english_base, "zh-CN/" + target)
+            for lang, href in (("en", en_url), ("zh-CN", zh_url), ("x-default", en_url)):
+                ET.SubElement(
+                    entry,
+                    f"{{{ns_xhtml}}}link",
+                    rel="alternate",
+                    hreflang=lang,
+                    href=href,
+                )
     ET.ElementTree(sitemap).write(
         Path(app.outdir) / "sitemap.xml", encoding="utf-8", xml_declaration=True
     )

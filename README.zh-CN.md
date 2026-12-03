@@ -12,8 +12,9 @@
   <strong>简体中文</strong> ·
   <a href="https://zwh42.github.io/layouttk/">项目主页</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/">中文手册</a> ·
+  <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/alternatives.html">与 gdspy / gdstk / KLayout 对比</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/gallery.html">版图示例集</a> ·
-  <a href="https://zwh42.github.io/layouttk/llms.txt">AI 索引 (llms.txt)</a>
+  <a href="https://layouttk.readthedocs.io/en/latest/llms.txt">AI 索引 (llms.txt)</a>
 </p>
 
 **layouttk** 由单一 Rust 内核驱动，同时提供零核心依赖的 Python 库、Rust crate 与单文件独立 CLI，面向芯片/光子版图自动化、CI 无显示节点、内网服务器与 AI Coding Agent 工作流。
@@ -189,15 +190,32 @@ opencode run '加载 layouttk skill。用 examples/public_layouts/pattern_boxes.
 
 ---
 
+## 与 gdspy、gdstk、KLayout 对比
+
+**layouttk** 面向需要现代 Python 3.11+ / 无 GUI 命令行处理 GDSII 与 OASIS 的工程场景：可作为已停止维护的 `gdspy` 的直接替代方案，作为 `gdstk` 在大文件流式抽层、保层级裁片与严格转换预检上的补充，并在 CI、内网与 AI Agent 场景下与 `KLayout` 协同工作：
+
+| 对比维度 | layouttk | gdspy | gdstk | KLayout |
+| --- | --- | --- | --- | --- |
+| **维护与运行形态** | 持续维护 Rust 内核；Python 3.11+ `abi3` wheel、Rust 库、静态 CLI | 已归档 / 停止维护 | C++ / Python 库 | 持续维护 C++ / Qt GUI + Python/Ruby API |
+| **GDSII 与 OASIS** | GDSII + OASIS 1.0，支持字段级 `check --json` 预检 | 仅 GDSII | GDSII + OASIS | GDSII、OASIS、DXF、DEF/LEF 等 |
+| **大文件抽层与裁片** | 解码期边读边筛（`extract`）+ 保层级裁片（`clip --keep-hierarchy`） | 全量加载 | 全量 / 部分读取 | 通过 `klayout.db` 脚本处理 |
+| **独立 CLI 与 AI 自动化** | 单文件静态二进制、`--format json`、JSONL `batch`、Agent Skill | 无 | 无 | `klayout -b -r script.py` |
+| **NumPy / PyTorch / 图像** | 紧凑 `PolygonBatch`（DLPack）+ `raster.add_mask` / `to_mask` / PNG | 手写顶点循环 | 手写顶点循环 | 手写图形遍历 |
+| **交互 GUI / DRC / LVS** | 无桌面 GUI（支持离线 SVG/HTML 预览）— 推荐配合 KLayout | Tkinter 简易预览 | 仅 SVG 导出 | 完整交互式 GUI、DRC 与 LVS |
+
+[详细对比与常见问题（FAQ）](https://layouttk.readthedocs.io/en/latest/zh-CN/alternatives.html) · [gdspy 1.6.13 功能对照](docs/gdspy-coverage.md) · [gdstk 与 KLayout 互操作示例](docs/zh-CN/interoperability.md)
+
+---
+
 ## 文档导航
 
 | 主题 | 简体中文文档 | English Guides |
 | --- | --- | --- |
 | **入门与命令行** | [快速入门](docs/quick-start.zh-CN.md) · [命令行手册](docs/zh-CN/command-line.md) | [Getting started](https://docs.rs/layouttk/latest/layouttk/guides/getting_started/) · [Command-line guide](https://docs.rs/layouttk/latest/layouttk/guides/command_line/) |
+| **对比与迁移** | [工具对比与 FAQ](https://layouttk.readthedocs.io/en/latest/zh-CN/alternatives.html) · [工具互操作](docs/zh-CN/interoperability.md) · [gdspy 功能对照](docs/gdspy-coverage.md) · [硅光交付](docs/zh-CN/silicon-photonics.md) | [vs gdspy / gdstk / KLayout](https://layouttk.readthedocs.io/en/latest/alternatives.html) · [Interoperability](https://docs.rs/layouttk/latest/layouttk/guides/interoperability/) · [gdspy matrix](https://docs.rs/layouttk/latest/layouttk/guides/gdspy_coverage/) · [Silicon photonics](https://docs.rs/layouttk/latest/layouttk/guides/silicon_photonics/) |
 | **Python 与示例** | [Python API](docs/zh-CN/python-api.md) · [工作流示例](docs/zh-CN/python-workflows.md) · [多边形草图](docs/zh-CN/polygon-drafts.md) | [Python API](https://docs.rs/layouttk/latest/layouttk/guides/python_api/) · [Python workflows](https://docs.rs/layouttk/latest/layouttk/guides/python_workflows/) |
-| **迁移与硅光** | [工具互操作](docs/zh-CN/interoperability.md) · [gdspy 功能对照](docs/gdspy-coverage.md) · [硅光交付](docs/zh-CN/silicon-photonics.md) | [Interoperability](https://docs.rs/layouttk/latest/layouttk/guides/interoperability/) · [gdspy matrix](https://docs.rs/layouttk/latest/layouttk/guides/gdspy_coverage/) · [Silicon photonics](https://docs.rs/layouttk/latest/layouttk/guides/silicon_photonics/) |
-| **性能与设计** | [大文件筛层基准](docs/benchmarks.md) · [调研与路线图](docs/upstream-research-and-roadmap.md) · [社区需求](docs/community-needs.md) | [Benchmarks](https://docs.rs/layouttk/latest/layouttk/guides/benchmarks/) · [Roadmap](https://docs.rs/layouttk/latest/layouttk/guides/upstream_research_and_roadmap/) |
-| **构建与发布** | [三平台验证](docs/ci.md) · [发布流程](docs/releasing.md) | [Wheel verification](https://docs.rs/layouttk/latest/layouttk/guides/ci/) · [Release process](https://docs.rs/layouttk/latest/layouttk/guides/releasing/) |
+| **AI 索引与基准** | [AI 索引 (`llms.txt`)](https://layouttk.readthedocs.io/en/latest/llms.txt) · [完整上下文 (`llms-full.txt`)](https://layouttk.readthedocs.io/en/latest/llms-full.txt) · [大文件筛层基准](docs/benchmarks.md) | [AI index (`llms.txt`)](https://layouttk.readthedocs.io/en/latest/llms.txt) · [Full context (`llms-full.txt`)](https://layouttk.readthedocs.io/en/latest/llms-full.txt) · [Benchmarks](https://docs.rs/layouttk/latest/layouttk/guides/benchmarks/) |
+| **构建与发布** | [三平台验证](docs/ci.md) · [发布流程](docs/releasing.md) · [调研与路线图](docs/upstream-research-and-roadmap.md) | [Wheel verification](https://docs.rs/layouttk/latest/layouttk/guides/ci/) · [Release process](https://docs.rs/layouttk/latest/layouttk/guides/releasing/) · [Roadmap](https://docs.rs/layouttk/latest/layouttk/guides/upstream_research_and_roadmap/) |
 
 <details>
 <summary>格式覆盖范围与技术边界</summary>

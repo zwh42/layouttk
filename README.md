@@ -12,8 +12,9 @@
   <a href="https://github.com/zwh42/layouttk/blob/main/README.zh-CN.md">Simplified Chinese</a> ·
   <a href="https://zwh42.github.io/layouttk/">Homepage</a> ·
   <a href="https://layouttk.readthedocs.io/">Manual</a> ·
+  <a href="https://layouttk.readthedocs.io/en/latest/alternatives.html">vs gdspy / gdstk / KLayout</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/gallery.html">Gallery</a> ·
-  <a href="https://zwh42.github.io/layouttk/llms.txt">AI Index (llms.txt)</a>
+  <a href="https://layouttk.readthedocs.io/en/latest/llms.txt">AI Index (llms.txt)</a>
 </p>
 
 **layouttk** is a fast, headless GDSII and OASIS toolkit powered by a single Rust core. Use it as a zero-dependency Python library, a Rust crate, or a standalone single-binary CLI designed for CI pipelines, air-gapped EDA servers, and AI coding agents.
@@ -226,14 +227,31 @@ Use `layouttk::file_workflows::{inventory, verify, clip_file}` for low-memory fi
 
 ---
 
+## How layouttk compares to gdspy, gdstk, and KLayout
+
+**layouttk** is built as an actively maintained Python/Rust alternative to archived `gdspy`, a large-file streaming and conversion-preflight counterpart to `gdstk`, and a lightweight headless CLI/Python companion to `KLayout`:
+
+| Capability | layouttk | gdspy | gdstk | KLayout |
+| --- | --- | --- | --- | --- |
+| **Runtime & maintenance** | Active Rust core; Python 3.11+ `abi3` wheels, Rust crate, static CLI | Archived / unmaintained | C++ / Python library | Active C++ / Qt GUI + Python/Ruby API |
+| **GDSII & OASIS** | GDSII + OASIS 1.0 with field-level `check --json` preflight | GDSII only | GDSII + OASIS | GDSII, OASIS, DXF, DEF/LEF, etc. |
+| **Large-file extract & clip** | Decode-time layer filter (`extract`) + `clip --keep-hierarchy` | Full load | Full / partial read | Scripted via `klayout.db` |
+| **Headless CLI & AI agents** | Single static binary, `--format json`, JSONL `batch`, Agent Skill | None | None | `klayout -b -r script.py` |
+| **NumPy / PyTorch / images** | Packed `PolygonBatch` (DLPack) + `raster.add_mask` / `to_mask` / PNG | Manual loops | Manual loops | Manual loops |
+| **Interactive GUI / DRC / LVS** | Headless only (offline SVG/HTML preview) — pair with KLayout | Tkinter viewer | SVG export | Full GUI viewer, editor, DRC & LVS |
+
+[Detailed comparison & FAQ](https://layouttk.readthedocs.io/en/latest/alternatives.html) · [gdspy 1.6.13 migration matrix](https://docs.rs/layouttk/0.5.0/layouttk/guides/gdspy_coverage/) · [gdstk & KLayout exchange example](https://docs.rs/layouttk/0.5.0/layouttk/guides/interoperability/)
+
+---
+
 ## Documentation
 
 | Topic | Guides & References |
 | --- | --- |
 | **Getting started** | [English tutorial](https://docs.rs/layouttk/0.5.0/layouttk/guides/getting_started/) · [Online manual (Read the Docs)](https://layouttk.readthedocs.io/) · [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/) |
-| **CLI & automation** | [Command-line guide](https://docs.rs/layouttk/0.5.0/layouttk/guides/command_line/) · [Offline agent workflows](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [AI index (`llms.txt`)](https://zwh42.github.io/layouttk/llms.txt) |
+| **Comparison & migration** | [layouttk vs gdspy, gdstk & KLayout (FAQ)](https://layouttk.readthedocs.io/en/latest/alternatives.html) · [gdspy, gdstk & KLayout interop](https://docs.rs/layouttk/0.5.0/layouttk/guides/interoperability/) · [gdspy 1.6.13 coverage matrix](https://docs.rs/layouttk/0.5.0/layouttk/guides/gdspy_coverage/) · [Silicon photonics guide](https://docs.rs/layouttk/0.5.0/layouttk/guides/silicon_photonics/) |
+| **CLI & automation** | [Command-line guide](https://docs.rs/layouttk/0.5.0/layouttk/guides/command_line/) · [Offline agent workflows](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [AI index (`llms.txt`)](https://layouttk.readthedocs.io/en/latest/llms.txt) · [Full AI context (`llms-full.txt`)](https://layouttk.readthedocs.io/en/latest/llms-full.txt) |
 | **Python & examples** | [Python API](https://docs.rs/layouttk/0.5.0/layouttk/guides/python_api/) · [Python workflows](https://docs.rs/layouttk/0.5.0/layouttk/guides/python_workflows/) · [Illustrated Python workflows](https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html) · [Layout gallery](https://layouttk.readthedocs.io/en/latest/gallery.html) |
-| **Migration & interop** | [gdspy, gdstk & KLayout interop](https://docs.rs/layouttk/0.5.0/layouttk/guides/interoperability/) · [gdspy 1.6.13 coverage matrix](https://docs.rs/layouttk/0.5.0/layouttk/guides/gdspy_coverage/) · [Silicon photonics guide](https://docs.rs/layouttk/0.5.0/layouttk/guides/silicon_photonics/) |
 | **Performance & design** | [Large-file filtering benchmarks](https://docs.rs/layouttk/0.5.0/layouttk/guides/benchmarks/) · [Upstream study & roadmap](https://docs.rs/layouttk/0.5.0/layouttk/guides/upstream_research_and_roadmap/) · [Community requirements](https://docs.rs/layouttk/0.5.0/layouttk/guides/community_needs/) |
 | **CI & releases** | [Three-platform wheel verification](https://docs.rs/layouttk/0.5.0/layouttk/guides/ci/) · [Release process](https://docs.rs/layouttk/0.5.0/layouttk/guides/releasing/) · [Rust API on docs.rs](https://docs.rs/layouttk/0.5.0/layouttk/) |
 

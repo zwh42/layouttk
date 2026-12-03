@@ -1,12 +1,47 @@
 {% extends "!layout.html" %}
 {% block extrahead %}
   {{ super() }}
+  {% if page_noindex %}
+    <meta name="robots" content="noindex, follow">
+  {% endif %}
   {% if page_description %}
     <meta name="description" content="{{ page_description | e }}">
+  {% endif %}
+  {% if pageurl %}
+    <meta property="og:type" content="{{ og_type | default('article') | e }}">
+    <meta property="og:site_name" content="layouttk">
+    <meta property="og:title" content="{{ og_title | default('layouttk') | e }}">
+    {% if page_description %}
+      <meta property="og:description" content="{{ page_description | e }}">
+    {% endif %}
+    <meta property="og:url" content="{{ pageurl | e }}">
+    {% if og_locale %}
+      <meta property="og:locale" content="{{ og_locale | e }}">
+    {% endif %}
+    {% if og_locale_alternate %}
+      <meta property="og:locale:alternate" content="{{ og_locale_alternate | e }}">
+    {% endif %}
+    {% if og_image %}
+      <meta property="og:image" content="{{ og_image | e }}">
+      {% if og_image_alt %}
+        <meta property="og:image:alt" content="{{ og_image_alt | e }}">
+      {% endif %}
+    {% endif %}
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ og_title | default('layouttk') | e }}">
+    {% if page_description %}
+      <meta name="twitter:description" content="{{ page_description | e }}">
+    {% endif %}
+    {% if og_image %}
+      <meta name="twitter:image" content="{{ og_image | e }}">
+    {% endif %}
   {% endif %}
   {% for language, url in language_alternates | default({}) | items %}
     <link rel="alternate" hreflang="{{ language }}" href="{{ url | e }}">
   {% endfor %}
+  {% if page_jsonld %}
+    <script type="application/ld+json">{{ page_jsonld | safe }}</script>
+  {% endif %}
 {% endblock %}
 
 {% block document %}

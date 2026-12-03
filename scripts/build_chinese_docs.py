@@ -33,6 +33,7 @@ def main():
     entries[:] = [entry for entry in entries if not entry.findtext("{*}loc", "").startswith(chinese_base)]
     entries.extend(chinese_urls)
     ET.register_namespace("", "http://www.sitemaps.org/schemas/sitemap/0.9")
+    ET.register_namespace("xhtml", "http://www.w3.org/1999/xhtml")
     sitemap.write(html / "sitemap.xml", encoding="utf-8", xml_declaration=True)
 
 
