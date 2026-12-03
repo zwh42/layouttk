@@ -131,6 +131,8 @@ layouttk inventory roi-hier.oas --top WIN_1 --format json
 
 The clip report should show `output_kind: "hierarchical"` and one reference in `WIN_1`. Read back the file and check that the inventory lists `PAD` in the dependencies of `WIN_1`.
 
+Check the placed bounds with `layouttk query bounds roi-hier.oas --cell WIN_1`. The result is `[[2000,3000],[3000,3500]]` in the original root DBU. Clipping the same window without `--keep-hierarchy` gives the same placed material with flat records. When comparing the two files with `verify`, check `geometry_equal` separately from `stored_equal`.
+
 ## Find a command for your task
 
 Run `layouttk --help` for the commands in your installed version. For a particular task, run the command with `--help` to see what to enter, a copyable example, and what the result means. For example, `layouttk geometry offset --help` shows the JSON for growing or shrinking shapes. Use `layouttk create -h` or `layouttk edit -h` for a short reminder.

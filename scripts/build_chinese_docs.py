@@ -20,7 +20,7 @@ def main():
         subprocess.run(
             [
                 sys.executable, "-m", "sphinx", "-W", "-b", "html", "-d", doctrees,
-                "-c", "docs/en", "-D", "language=zh_CN", "-D", "html_extra_path=",
+                "-c", "docs/en", "-D", "language=zh_CN",
                 "-D", f"html_baseurl={chinese_base}", "docs/zh-CN", str(chinese),
             ],
             cwd=root,

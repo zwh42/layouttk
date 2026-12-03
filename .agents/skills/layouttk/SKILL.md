@@ -16,7 +16,7 @@ For a single operation, use `--format json` and read `schema_version`, `status`,
 
 ## Load an example when needed
 
-- Follow the [简体中文](references/workflows.zh-CN.md) or [English](references/workflows.en.md) examples for layer delivery, clipping a photonics window, and locating a delivery mismatch. Run them with [sample.json](assets/sample.json) and [shift.json](assets/shift.json).
-- The [English public-layout guide](https://layouttk.readthedocs.io/en/stable/public-layouts.html) and [简体中文](https://layouttk.readthedocs.io/en/stable/zh-CN/public-layouts.html) show how to generate an ASAP7 OASIS array, render an openEBL layer to PNG, and write one rectangle per placed shape. Use the expected dimensions, box count, and source-layer verification fields as completion checks.
+- Follow the [简体中文](references/workflows.zh-CN.md) or [English](references/workflows.en.md) examples for layer delivery, clipping a photonics window, and locating a delivery mismatch. Use [CLI automation](references/automation.md#compare-flat-and-hierarchical-window-outputs) to verify which window retains a child reference.
+- The [English public-layout guide](https://layouttk.readthedocs.io/en/latest/public-layouts.html) and [简体中文](https://layouttk.readthedocs.io/en/latest/zh-CN/public-layouts.html) show how to generate an ASAP7 OASIS array, render an openEBL layer to PNG, and write one rectangle per placed shape. Use the expected dimensions, box count, and source-layer verification fields as completion checks.
 - [Python workflows](references/python.md) covers `LayerSet` filters, `Region` geometry, and NumPy, PyTorch and binary mask exchange.
 - [Mona Lisa](assets/mona-lisa/README.md) includes a local JPEG, a Python script, and verified OASIS and PNG outputs for image-to-layout conversion.

@@ -131,6 +131,8 @@ layouttk inventory roi-hier.oas --top WIN_1 --format json
 
 裁片报告应显示 `output_kind: "hierarchical"`，且 `WIN_1` 有一条引用。读回文件后，清单中 `WIN_1` 的依赖应包含 `PAD`。
 
+运行 `layouttk query bounds roi-hier.oas --cell WIN_1` 查看放置范围，应得到原根坐标下的 `[[2000,3000],[3000,3500]]` DBU。对同一窗口执行默认平坦裁片，会得到相同的放置几何和平坦存储记录。用 `verify` 比较两个文件时，分别读取 `geometry_equal` 和 `stored_equal`。
+
 ## 按任务查命令
 
 运行 `layouttk --help` 查看本机版本支持的命令。选定一个命令后，加 `--help` 查看要填写的字段、可复制的例子和结果说明。例如，`layouttk geometry offset --help` 会给出扩张或收缩图形所需的 JSON。只想快速回忆用法，可运行 `layouttk create -h` 或 `layouttk edit -h`。

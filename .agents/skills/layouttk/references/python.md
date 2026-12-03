@@ -25,7 +25,29 @@ Coordinates are integer DBU. When creating a separate layout from input coordina
 
 ## Build a hierarchical mask
 
-With a wheel that provides `layouttk.shapes` and `layouttk.templates`, use `shapes.disk`, `shapes.ellipse` and the outline helpers to create filled regions in DBU, then insert on a layer with `cell.add_region`. Use `templates.add_block(top, die, window, gap=(x, y), margin=...)` to fit an existing die definition into a rectangular window as a compact reference array. `templates.add_range_block` places ordered variants and `templates.add_wafer_grid` fits a lattice inside a circular clearance. Use `templates.alignment_mark` for a cross and `templates.vernier` for editable ticks on two layers. Read back the file with `Layout.read` and check the dependencies and layer regions. [Mask construction example](https://github.com/zwh42/layouttk/blob/main/docs/en/python-workflows.md#build-a-hierarchical-mask-with-alignment-marks)
+With layouttk 0.5.0 or later, build a six-die mask on a 1 nm grid. The block fits the annular device using its local bounds and stores the placements in one reference array.
+
+```python
+from layouttk import Layer, Layout, hierarchy, shapes, templates
+
+device = Layer(7, 1)
+layout = Layout("MASK", dbu_nm=1)
+top, die = layout.add_cell("TOP"), layout.add_cell("DIE")
+ring = shapes.disk((0, 0), 100, inner_radius=45, vertices=64)
+die.add_region(ring, layer=device)
+assert templates.add_block(top, die, ((0, 0), (840, 560)),
+                           gap=(100, 100), margin=20) == 6
+
+layout.write("mask.oas")
+restored = Layout.read("mask.oas", top="TOP")
+assert set(hierarchy.dependencies(restored, "TOP")) == {"DIE"}
+placed = restored.cell("TOP").region(device)
+assert placed.area == 6 * ring.area
+assert placed.bounds == ((20, 20), (820, 520))
+assert not placed.contains((120, 120))
+```
+
+Use `templates.add_range_block` for ordered variants, `templates.add_wafer_grid` for a circular clearance, and `templates.alignment_mark` and `templates.vernier` for marks on process layers. [Mask with alignment marks](https://github.com/zwh42/layouttk/blob/main/docs/en/python-workflows.md#build-a-hierarchical-mask-with-alignment-marks)
 
 ## Exchange polygons and masks
 

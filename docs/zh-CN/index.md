@@ -1,10 +1,10 @@
-# layouttk 简体中文文档
+# GDSII 与 OASIS 版图工具
 
 layouttk 是用于处理 GDSII 和 OASIS 版图的开源工具，提供 Python 库、Rust 库和命令行。它能生成层级版图，按层筛选几何，提取顶层单元及其依赖，并预检格式转换。版图坐标以整数数据库单位（DBU）保存。
 
 在 [GDSII 与 OASIS 版图示例集](gallery.rst)查看 SKY130、ASAP7 和硅光版图。从[快速入门](getting-started.md)生成一份可在 KLayout 中打开的版图。处理现有文件时，可先用[命令行](command-line.md)查看顶层单元、图层和精度。从 gdspy、gdstk 或 KLayout 迁移时，先核对[坐标单位和互操作示例](interoperability.md)。
 
-[项目主页](https://zwh42.github.io/layouttk/) · [GitHub](https://github.com/zwh42/layouttk) · [PyPI](https://pypi.org/project/layouttk/) · [crates.io](https://crates.io/crates/layouttk)
+[项目主页](https://zwh42.github.io/layouttk/) · [GitHub](https://github.com/zwh42/layouttk) · [PyPI](https://pypi.org/project/layouttk/) · [crates.io](https://crates.io/crates/layouttk) · [AI 文档索引](https://layouttk.readthedocs.io/en/latest/llms.txt)
 
 交付窗口版图时，可用 `clip --keep-hierarchy` 保留完全落在窗口内部的子单元和紧凑规则子阵列。构建掩模时，可用 Python 放置器件阵列、对准标记和游标。[命令行指南](command-line.md) · [Python 工作流](python-workflows.md) · [真实版图图解](python-visual-workflows.rst)
 
