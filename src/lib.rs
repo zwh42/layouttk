@@ -243,16 +243,112 @@ pub fn check_write(layout: &Layout, format: Format) -> Result<()> {
     write_to(layout, io::sink(), format)
 }
 
-/// Finish serialization in the destination directory before replacing the target.
-pub fn write(layout: &Layout, path: impl AsRef<Path>) -> Result<()> {
-    let path = path.as_ref();
-    let format = Format::from_path(path)?;
+fn staged_file(path: &Path) -> io::Result<tempfile::NamedTempFile> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    tempfile::NamedTempFile::new_in(parent)
+}
+
+/// Finish serialization in the destination directory before replacing the target.
+pub fn write(layout: &Layout, path: impl AsRef<Path>) -> Result<()> {
+    let path = path.as_ref();
+    let format = Format::from_path(path)?;
+    let mut tmp = staged_file(path)?;
     write_to(layout, tmp.as_file_mut(), format)?;
     tmp.persist(path).map_err(|e| e.error)?;
     Ok(())
+}
+
+// Stop at the output budget even if a compact input would expand on export.
+struct LimitedOutput<W> {
+    inner: W,
+    remaining: u64,
+}
+
+impl<W: Write> Write for LimitedOutput<W> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if data.len() as u64 > self.remaining {
+            return Err(io::Error::new(
+                io::ErrorKind::FileTooLarge,
+                "Output exceeds the configured byte limit",
+            ));
+        }
+        let count = self.inner.write(data)?;
+        self.remaining -= count as u64;
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// Encode a new file of at most `max_bytes` bytes. Return its encoded length.
+///
+/// The extension selects the codec. The destination appears only after a
+/// successful write and sync. Existing files, including symlinks, are never
+/// replaced. The byte limit applies to the encoded stream, not to RAM.
+pub fn write_new(layout: &Layout, path: impl AsRef<Path>, max_bytes: u64) -> Result<u64> {
+    let path = path.as_ref();
+    let format = Format::from_path(path)?;
+    // Reject existing names early, including dangling symlinks. The final
+    // no-clobber publication also handles a name created during encoding.
+    match path.symlink_metadata() {
+        Ok(_) => return Err(io::Error::from(io::ErrorKind::AlreadyExists).into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let mut tmp = staged_file(path)?;
+    let mut output = LimitedOutput {
+        inner: tmp.as_file_mut(),
+        remaining: max_bytes,
+    };
+    write_to(layout, &mut output, format)?;
+    let size = max_bytes - output.remaining;
+    tmp.as_file().sync_all()?;
+    tmp.persist_noclobber(path).map_err(|err| err.error)?;
+    Ok(size)
+}
+
+#[cfg(test)]
+mod output_tests {
+    use super::*;
+
+    #[test]
+    fn output_limit_stops_writes_before_crossing_the_budget() {
+        let mut output = LimitedOutput {
+            inner: Vec::new(),
+            remaining: 4,
+        };
+        output.write_all(&[1, 2, 3]).unwrap();
+        let error = output.write_all(&[4, 5]).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);
+        assert_eq!(output.inner, [1, 2, 3]);
+        output.write_all(&[4]).unwrap();
+        assert_eq!(output.remaining, 0);
+    }
+
+    #[test]
+    fn new_files_fit_exactly_or_leave_the_directory_unchanged() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut layout = Layout::new("LIMIT", 1e-9).unwrap();
+        layout.add_cell("TOP").unwrap();
+        for suffix in ["gds", "oas"] {
+            let path = directory.path().join(format!("out.{suffix}"));
+            let size = write_new(&layout, &path, u64::MAX).unwrap();
+            assert_eq!(size, path.metadata().unwrap().len());
+            let original = std::fs::read(&path).unwrap();
+            assert!(matches!(write_new(&layout, &path, size),
+                Err(Error::Io(e)) if e.kind() == io::ErrorKind::AlreadyExists));
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+            std::fs::remove_file(&path).unwrap();
+            assert!(matches!(write_new(&layout, &path, size - 1),
+                Err(Error::Io(e)) if e.kind() == io::ErrorKind::FileTooLarge));
+            assert_eq!(directory.path().read_dir().unwrap().count(), 0);
+            assert_eq!(write_new(&layout, &path, size).unwrap(), size);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
 }

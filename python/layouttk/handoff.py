@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, BinaryIO, Literal
 
 from ._native import Layout
 from .metadata import Layer
@@ -44,6 +44,16 @@ def _stamp(info: os.stat_result) -> tuple[int, ...]:
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
+def _stable_digest(path: Path, source: BinaryIO, before: os.stat_result, subject: str) -> str:
+    digest = hashlib.file_digest(source, "sha256").hexdigest()
+    # Reopen the path to catch replacements. Compare two handle snapshots
+    # because Windows can report different metadata via stat and fstat.
+    with path.open("rb") as current:
+        if _stamp(before) != _stamp(os.fstat(current.fileno())):
+            raise ValueError(f"{subject} changed during inspection")
+    return digest
+
+
 def _inspect(path: Path) -> dict[str, Any]:
     # The Rust decoder and hashlib read separately. Detect replacement or
     # modification between the reads without holding another copy of the file.
@@ -52,12 +62,7 @@ def _inspect(path: Path) -> dict[str, Any]:
         layout = Layout.read(path)
         header = source.read(4)
         source.seek(0)
-        digest = hashlib.file_digest(source, "sha256").hexdigest()
-        # Reopen the path to catch replacements. Compare two handle snapshots
-        # because Windows can report different metadata via stat and fstat.
-        with path.open("rb") as current:
-            if _stamp(before) != _stamp(os.fstat(current.fileno())):
-                raise ValueError("layout changed during inspection")
+        digest = _stable_digest(path, source, before, "layout")
     return {
         "format": "oas" if header == b"%SEM" else "gds",
         "sha256": digest,
@@ -164,3 +169,71 @@ def verify(path: str | os.PathLike[str], receipt: Mapping[str, Any]) -> bool:
     evidence = {key: Evidence(**value) for key, value in receipt["evidence"].items()}
     current = manifest(path, evidence=evidence, **receipt["requirements"])
     return current["complete"] is True and current == receipt
+
+
+def verify_delivery(
+    path: str | os.PathLike[str],
+    receipt: Mapping[str, Any],
+    *,
+    reports: Mapping[str, str | os.PathLike[str]],
+    process: str,
+    pdk_revision: str,
+    top: str,
+    dbu_nm: float,
+    allowed_layers: Layer | Iterable[tuple[int, int]],
+    checks: Mapping[str, str | None],
+) -> dict[str, Any]:
+    """Check a trusted receipt and the attached report bytes against a receiver's policy.
+
+    Supply all paths directly. An omitted or absent report is marked missing.
+    A malformed receipt, unreadable file or concurrent modification raises.
+    This checks the declared results without interpreting report contents.
+    """
+    if receipt.get("schema_version") != 1:
+        raise ValueError("unsupported handoff schema version")
+    if not isinstance(checks, Mapping):
+        raise TypeError("checks must map check names to revisions")
+    if not isinstance(reports, Mapping):
+        raise TypeError("reports must map check names to file paths")
+    for name in reports:
+        _name(name, "report name")
+    evidence = {key: Evidence(**value) for key, value in receipt["evidence"].items()}
+    # A receiver can add a check, change a revision or explicitly exclude one.
+    # Never allow the attached checklist to relax those local requirements.
+    applicable = {name for name, revision in checks.items() if revision is not None}
+    current = manifest(
+        path, process=process, pdk_revision=pdk_revision, top=top, dbu_nm=dbu_nm,
+        allowed_layers=allowed_layers, checks=checks,
+        evidence={key: item for key, item in evidence.items() if key in applicable},
+    )
+    statuses = {}
+    for name in sorted(applicable | set(reports) | set(evidence)):
+        if name not in applicable:
+            statuses[name] = "unexpected"
+        elif name not in reports:
+            statuses[name] = "missing"
+        elif name not in evidence:
+            statuses[name] = "no_digest"
+        else:
+            report = Path(reports[name])
+            try:
+                source = report.open("rb")
+            except FileNotFoundError:
+                statuses[name] = "missing"
+                continue
+            with source:
+                before = os.fstat(source.fileno())
+                digest = _stable_digest(report, source, before, f"{name} report")
+            statuses[name] = "matched" if digest == evidence[name].report_sha256 else "mismatch"
+
+    matches = current == receipt
+    return {
+        "complete": matches and current["complete"] and all(
+            status == "matched" for status in statuses.values()
+        ),
+        "receipt_matches": matches,
+        "policy_matches": current["requirements"] == receipt["requirements"],
+        "problems": current["problems"],
+        "checks": current["checks"],
+        "reports": statuses,
+    }

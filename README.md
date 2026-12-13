@@ -19,9 +19,11 @@
   <a href="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
-**layouttk** uses one Rust core for chip, mask and photonic layouts. Generate a design in Python, inspect it in a native viewer and compare the exported files from the command line. The Python library, CLI and read-only MCP server run without a display.
+**layouttk** uses one Rust core for chip, mask and photonic layouts. Generate a design in Python, inspect it in a native viewer and compare the exported files from the command line. The Python library, CLI and MCP server run without a display.
 
-**Desktop editing is available from source.** The 0.6.0 desktop downloads are read-only. Build the `codex/desktop-editing` branch to move individual direct references, edit shared labels, undo, redo and save a new file. See `docs/en/desktop.rst` in that checkout.
+**Desktop editing is available from source.** The 0.6.0 desktop downloads are read-only. Build the `codex/desktop-editing` branch to move individual direct references, edit shared labels, undo, redo and save a new file. Choose a light or dark canvas or follow the system. See `docs/en/desktop.rst` in that checkout.
+
+**Python features on the same branch.** Build from the checkout with `python -m pip install ".[mcp]"` in a fresh environment with Rust 1.95+ and Python 3.11+. Use `photonics.audit_connections()` to compare placed ports with the intended pairs and `handoff.verify_delivery()` to check the actual report files against the receiver’s requirements. These additions are outside the 0.6.0 release.
 
 ## Get layouttk
 
@@ -215,7 +217,7 @@ Use `layouttk::file_workflows::{inventory, verify, clip_file}` for file scanning
 
 Pass `--format json` to read a structured CLI result or use `layouttk batch job.jsonl` for ordered jobs. Explore commands offline with `layouttk describe --json query bounds` and `layouttk guide --lang en`.
 
-Register `layouttk-mcp --root /path/to/layouts` as a local stdio server. Its read-only tools `layout_metadata`, `layout_check` and `layout_verify` inspect files under that directory. Check `report.can_write` after preflight, and `geometry_equal` and `stored_equal` after comparison. Use the CLI or Python for writes.
+Register `layouttk-mcp --root /path/to/layouts` as a local stdio server. Its read-only tools `layout_metadata`, `layout_check` and `layout_verify` inspect files under that directory. Check `report.can_write` after preflight, and `geometry_equal` and `stored_equal` after comparison. In 0.6.0 use the CLI or Python for writes. A source build also offers `layout_convert`, `layout_extract`, `layout_clip` and `layout_line_space` when started with `--output-dir out`. Create `out` under the root first. Each output needs a new filename. The default limit is 512 MiB per file.
 
 [Agent Skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) · [ASAP7 and SiEPIC examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Offline exercises](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [Example bundle](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip) · [llms.txt](https://layouttk.readthedocs.io/en/latest/llms.txt) · [Full index](https://layouttk.readthedocs.io/en/latest/llms-full.txt)
 

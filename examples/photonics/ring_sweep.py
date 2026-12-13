@@ -11,7 +11,7 @@ from layouttk import Layer, Layout
 from layouttk import photonics as pic
 
 
-def build() -> tuple[Layout, dict]:
+def build(*, audit: bool = False) -> tuple[Layout, dict]:
     """Build a synthetic teaching layout. All lengths are DBU on a 1 nm grid."""
     layout = Layout("RINGS", dbu_nm=1)
     top = layout.add_cell("RING_SWEEP")
@@ -23,6 +23,9 @@ def build() -> tuple[Layout, dict]:
     turn = pic.bend(layout, "TURN", strip, 5_000, recognition=marks)
 
     instances = []
+    terminals = {}
+    external = []
+    expected = []
     for row, gap in enumerate((150, 200, 250)):
         ring = pic.ring_bus(
             layout, f"RING_{gap}", strip, 5_000, gap, length=20_000, recognition=marks
@@ -35,16 +38,20 @@ def build() -> tuple[Layout, dict]:
         rising = turn.connect(top, resonator["opt2"])
         outgoing = turn.connect(top, rising["opt2"], reflect_x=True)
         terminal = transition.connect(top, outgoing["opt2"], port="opt2")
-        for device, pins in (
-            (transition, incoming),
-            (lead, access),
-            (ring, resonator),
-            (turn, rising),
-            (turn, outgoing),
-            (transition, terminal),
+        for role, device, pins in (
+            ("input", transition, incoming),
+            ("lead", lead, access),
+            ("ring", ring, resonator),
+            ("rise", turn, rising),
+            ("exit", turn, outgoing),
+            ("output", transition, terminal),
         ):
+            key = f"g{gap}.{role}"
+            if audit:
+                terminals.update({f"{key}.{name}": pin for name, pin in pins.items()})
             instances.append(
                 {
+                    **({"id": key} if audit else {}),
                     "gap": gap,
                     "cell": device.cell.name,
                     "ports": [
@@ -60,7 +67,18 @@ def build() -> tuple[Layout, dict]:
                     ],
                 }
             )
-    return layout, {
+        if audit:
+            external.extend((f"g{gap}.input.opt1", f"g{gap}.output.opt1"))
+            # The output taper is reversed. Its narrow opt2 faces the exit bend.
+            for a, b in (
+                ("input.opt2", "lead.opt1"),
+                ("lead.opt2", "ring.opt1"),
+                ("ring.opt2", "rise.opt1"),
+                ("rise.opt2", "exit.opt1"),
+                ("exit.opt2", "output.opt2"),
+            ):
+                expected.append((f"g{gap}.{a}", f"g{gap}.{b}"))
+    manifest = {
         "schema_version": 1,
         "top": top.name,
         "dbu_nm": layout.dbu_nm,
@@ -68,12 +86,18 @@ def build() -> tuple[Layout, dict]:
         "device_layer": marks.device,
         "instances": instances,
     }
+    if audit:
+        report = pic.audit_connections(terminals, external=external, expected=expected)
+        if not report["ok"]:
+            raise ValueError(f"terminal audit failed: {report['issues']}")
+        manifest["connectivity"] = report
+    return layout, manifest
 
 
-def generate(output: Path) -> None:
+def generate(output: Path, *, audit: bool = False) -> None:
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"choose a new output directory: {output}")
-    layout, manifest = build()
+    layout, manifest = build(audit=audit)
     output.parent.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=output.parent) as temporary:
         stage = Path(temporary) / "rings"
@@ -89,9 +113,15 @@ def generate(output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    output = parser.parse_args().directory
+    parser.add_argument(
+        "--audit",
+        action="store_true",
+        help="Check all 15 connections and six external ports (development build)",
+    )
+    args = parser.parse_args()
+    output = args.directory
     try:
-        generate(output)
+        generate(output, audit=args.audit)
     except (ValueError, OSError, OverflowError) as exc:
         parser.exit(1, f"{parser.prog}: {exc}\n")
     print(json.dumps({"manifest": str(output / "pins.json")}))

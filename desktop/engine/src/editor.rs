@@ -7,38 +7,12 @@ use layouttk::hierarchy::scene::SceneIndex;
 use layouttk::{Element, Format, Layout, Point, TableEntry};
 use serde::Serialize;
 use std::collections::VecDeque;
-use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use tempfile::NamedTempFile;
 
 const MAX_EDITS: usize = 100;
 const MAX_TEXT_BYTES: usize = 8 * 1024 * 1024;
-
-// Stop at the output budget even if a compact input would expand on export.
-struct LimitedOutput<W> {
-    inner: W,
-    remaining: u64,
-}
-
-impl<W: Write> Write for LimitedOutput<W> {
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        if data.len() as u64 > self.remaining {
-            return Err(io::Error::new(
-                io::ErrorKind::FileTooLarge,
-                "Output exceeds the desktop limit of 512 MiB",
-            ));
-        }
-        let count = self.inner.write(data)?;
-        self.remaining -= count as u64;
-        Ok(count)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
-    }
-}
 
 pub enum Edit {
     Move { dx: i64, dy: i64 },
@@ -332,7 +306,7 @@ impl Editor {
                 "Expected an absolute output file path",
             ));
         };
-        let format = Format::from_path(path)?;
+        Format::from_path(path)?;
         let dir = parent.canonicalize()?;
         let destination = dir.join(name);
         let exists = || {
@@ -344,26 +318,11 @@ impl Editor {
         if path == self.source || destination == self.resolved_source {
             return Err(exists());
         }
-        // lstat also rejects dangling symlinks. persist_noclobber protects the
-        // final publication if a different writer creates the name meanwhile.
-        match fs::symlink_metadata(&destination) {
-            Ok(_) => return Err(exists()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
-        }
         let response = self.inventory(id)?;
-        let mut tmp = NamedTempFile::new_in(dir)?;
-        let output = LimitedOutput {
-            inner: tmp.as_file_mut(),
-            remaining: FILE_LIMIT,
-        };
-        layouttk::write_to(self.scene.layout(), output, format)?;
-        tmp.as_file().sync_all()?;
-        tmp.persist_noclobber(destination).map_err(|e| {
-            if e.error.kind() == io::ErrorKind::AlreadyExists {
-                exists()
-            } else {
-                e.error.into()
+        layouttk::write_new(self.scene.layout(), destination, FILE_LIMIT).map_err(|error| {
+            match error {
+                layouttk::Error::Io(e) if e.kind() == io::ErrorKind::AlreadyExists => exists(),
+                other => Failure::from(other),
             }
         })?;
         Ok(response)
@@ -375,19 +334,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn output_limit_stops_writes_before_crossing_the_budget() {
-        let mut output = LimitedOutput {
-            inner: Vec::new(),
-            remaining: 4,
-        };
-        output.write_all(&[1, 2, 3]).unwrap();
-        let error = output.write_all(&[4, 5]).unwrap_err();
-        assert_eq!(
-            Failure::from(layouttk::Error::from(error)).code,
-            "file_limit"
-        );
-        assert_eq!(output.inner, [1, 2, 3]);
-        output.write_all(&[4]).unwrap();
-        assert_eq!(output.remaining, 0);
+    fn oversized_save_maps_to_file_limit() {
+        let directory = tempfile::tempdir().unwrap();
+        let layout = Layout::new("LIMIT", 1e-9).unwrap();
+        let target = directory.path().join("small.gds");
+        let error = layouttk::write_new(&layout, &target, 1).unwrap_err();
+        assert_eq!(Failure::from(error).code, "file_limit");
+        assert!(!target.exists());
     }
 }

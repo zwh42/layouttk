@@ -174,10 +174,11 @@ and a bundled Agent Skill (``.agents/skills/layouttk/SKILL.md``). Static Linux
 x86_64 musl, macOS arm64, and Windows x64 archives run without Python, Rust, or
 network access.
 
-The local read-only MCP server offers ``layout_metadata`` for summaries,
-``layout_check`` for format preflight and
-``layout_verify`` for comparison. Use the CLI or Python to write files.
-See :doc:`command-line`.
+The 0.6.0 MCP server offers three read-only tools, ``layout_metadata``,
+``layout_check`` and ``layout_verify``. Use the CLI or Python for writes in
+that release. Builds from ``codex/desktop-editing`` can also generate test
+patterns, convert, extract and clip over MCP when started with
+``--output-dir``. See :doc:`command-line`.
 
 Next steps
 ----------

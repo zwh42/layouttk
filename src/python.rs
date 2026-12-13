@@ -190,6 +190,11 @@ impl PyLayout {
         Ok(())
     }
 
+    /// Bounded, create-only output for local MCP tools.
+    fn _write_new(&self, py: Python<'_>, path: PathBuf, max_bytes: u64) -> PyResult<u64> {
+        Ok(py.detach(|| crate::write_new(&self.inner, path, max_bytes))?)
+    }
+
     /// Report destination format constraints and metadata normalizations, with element locations.
     #[pyo3(signature=(format, *, regrid_factor=1))]
     fn diagnostics(

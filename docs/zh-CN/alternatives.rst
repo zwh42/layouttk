@@ -118,7 +118,7 @@ AI Coding Agent 如何在离线或内网环境中稳定调用 layouttk？
 
 独立 CLI 支持结构化 ``--format json`` 输出、JSONL 顺序批处理 ``layouttk batch``、离线参数自省 ``layouttk describe --json``、内置中英文手册 ``layouttk guide`` 以及随包附带的 Agent Skill（``.agents/skills/layouttk/SKILL.md``）。Linux x86_64 静态 musl、macOS arm64 与 Windows x64 发行包均无需 Python、Rust 或联网即可运行。
 
-本地 MCP 服务保持只读。可以用 ``layout_metadata`` 查询元数据，用 ``layout_check`` 预检格式和 ``layout_verify`` 比较版图。写文件使用 CLI 或 Python。详见 :doc:`command-line`。
+0.6.0 的本地 MCP 服务提供三个只读工具，可用 ``layout_metadata`` 查询元数据、``layout_check`` 预检格式、``layout_verify`` 比较版图。该版本用 CLI 或 Python 写文件。从 ``codex/desktop-editing`` 分支构建后，可在启动 MCP 时指定 ``--output-dir``，开启测试图形生成、转换、提取和裁片。详见 :doc:`command-line`。
 
 延伸阅读
 --------

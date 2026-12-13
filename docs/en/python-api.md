@@ -13,6 +13,8 @@ Import the modules with `from layouttk import patterns, photonics, handoff`. All
 | [Generate a line and space matrix](https://layouttk.readthedocs.io/en/latest/test-patterns.html) | `patterns.line_space_matrix(widths, gaps, count=10, length=10_000)` | A new layout and a JSON-ready manifest with dimensions, group IDs and positions in top-cell DBU. |
 | [Connect photonic components](https://layouttk.readthedocs.io/en/latest/photonics-design.html) | `photonics.straight`, `taper`, `bend`, `ring_bus`, `Component.place`, `Component.connect` | Place a reusable component and obtain a dictionary of transformed ports in the parent cell. Use `read_ports` for local recognition and `check_connection` for a placed pair. |
 | [Check a submission](https://layouttk.readthedocs.io/en/latest/handoff.html) | `handoff.manifest(path, **policy)`, `handoff.Evidence`, `handoff.verify(path, receipt)` | A file digest, checklist and status for each supplied external report. Verification returns a Boolean. Foundry signoff remains external. |
+| Audit placed terminals (source builds) | `photonics.audit_connections(ports, external=(), expected=None)` | Returns `ok`, observed connections, external IDs and issues. Supply all expected pairs to detect incorrect connections even when the core geometry matches. |
+| Verify attachments (source builds) | `handoff.verify_delivery(path, receipt, reports=files, **policy)` | Returns `complete`, `receipt_matches`, `policy_matches`, `problems`, `checks` and per-report digest results in `reports`. The receiving party supplies the policy and paths. |
 
 ## From KLayout Python or Ruby
 

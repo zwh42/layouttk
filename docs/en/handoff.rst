@@ -57,3 +57,43 @@ Reading the receipt
   verification tools, authenticate the receipt, or read external reports.
   Independently validate the policy and compare each attached report's
   digest with its ``report_sha256`` before accepting the delivery.
+
+Verify the attached reports (development branch)
+------------------------------------------------
+
+In a source build of ``codex/desktop-editing``, the receiver can supply
+a separate policy and explicit report paths. Continue the example above.
+The test below models a new DRC run whose report says that all checks passed.
+
+.. code-block:: python
+
+   from dataclasses import replace
+   from pathlib import Path
+
+   report = Path("demo.drc")
+   report.write_bytes(b"Demo DRC passed")
+   passed = replace(result, status="passed",
+                    report_sha256=hashlib.sha256(report.read_bytes()).hexdigest())
+   receipt = handoff.manifest("demo.oas", **policy, evidence={"DRC": passed})
+
+   def receive():
+       return handoff.verify_delivery(
+           "demo.oas", receipt, reports={"DRC": report}, **policy
+       )
+
+   assert receive()["complete"]
+   report.write_bytes(b"Different report")
+   assert receive()["reports"] == {"DRC": "mismatch"}
+   assert not receive()["complete"]
+
+Use a trusted receipt and obtain the policy independently from the receiving
+process. The function opens only the paths supplied by the caller.
+``policy_matches`` compares the requirements. ``receipt_matches`` compares
+the entire receipt recomputed under that policy. Check ``complete`` for
+the overall result, including the evidence status and report bytes.
+
+Each required report is ``matched``, ``mismatch``, ``missing`` (no path or
+missing file) or ``no_digest`` (an attachment without evidence). Extra evidence
+or attachments are ``unexpected``. Only ``matched`` satisfies a required report.
+Malformed input, unreadable reports or changes during hashing can raise
+exceptions. Hashes do not authenticate the issuer or interpret the report.

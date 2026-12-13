@@ -51,3 +51,39 @@
   ``verify(path, receipt)`` 根据可信清单重新核对，检查项未满足或文件改变时返回假。
   它不会运行外部验证程序、鉴别清单真伪或读取外部报告。
   接收前请独立复核工艺要求，并检查所附报告的摘要是否与各项 ``report_sha256`` 一致。
+
+核对报告附件（开发分支）
+--------------------------
+
+从 ``codex/desktop-editing`` 构建 Python 包后，接收方可单独提供交付要求和各项报告的文件路径。
+接着上例，模拟重新运行 DRC 并获得一份通过报告，再替换报告内容。
+
+.. code-block:: python
+
+   from dataclasses import replace
+   from pathlib import Path
+
+   report = Path("demo.drc")
+   report.write_bytes(b"Demo DRC passed")
+   passed = replace(result, status="passed",
+                    report_sha256=hashlib.sha256(report.read_bytes()).hexdigest())
+   receipt = handoff.manifest("demo.oas", **policy, evidence={"DRC": passed})
+
+   def receive():
+       return handoff.verify_delivery(
+           "demo.oas", receipt, reports={"DRC": report}, **policy
+       )
+
+   assert receive()["complete"]
+   report.write_bytes(b"Different report")
+   assert receive()["reports"] == {"DRC": "mismatch"}
+   assert not receive()["complete"]
+
+请使用可信清单，按接收方要求独立填写 ``policy``。函数仅打开调用方指定的路径。
+``policy_matches`` 表示工艺和检查要求一致，``receipt_matches`` 表示按这些要求重新生成的整份清单一致。
+判断总体结果请看 ``complete``，它还会核对各项检查状态和实际报告的文件摘要。
+
+必需附件会显示为 ``matched``（摘要匹配）、``mismatch``（摘要不同）、
+``missing``（未提供路径或文件不存在）或 ``no_digest``（有附件但缺少证据记录）。
+多余的附件或证据标为 ``unexpected``。只有 ``matched`` 满足对应的附件要求。
+输入格式有误、文件不可读或核对期间文件发生变化可能引发异常。摘要核对无法确认报告签发方身份或判断报告内容。

@@ -108,3 +108,52 @@ and compares names, centers, directions and widths against the manifest.
 This checks geometric connections and recognition data. Optical performance,
 process rules, model library mapping and fabrication approval require the
 selected process and its tools. See :doc:`silicon-photonics`.
+
+Audit circuit connections (source builds only)
+-----------------------------------------------
+
+Install the Python library from the root of the ``codex/desktop-editing``
+checkout with ``python -m pip install .`` in a new environment. The following
+API and the example's ``--audit`` option are unavailable in 0.6.0.
+
+Run the taper example above, then check the whole circuit. Each key identifies
+one placed terminal, even if several instances use the same local port name.
+Both placement dictionaries must use the same parent coordinates and DBU grid.
+
+.. code-block:: python
+
+   terminals = {f"taper.{name}": p for name, p in placed.items()}
+   terminals.update({f"bend.{name}": p for name, p in turn.items()})
+   report = pic.audit_connections(
+       terminals,
+       external=["taper.opt1", "bend.opt2"],
+       expected=[("taper.opt2", "bend.opt1")],
+   )
+   assert report["ok"], report["issues"]
+   assert report["connections"] == [["bend.opt1", "taper.opt2"]]
+
+Every ``external`` port must stand alone. Each other terminal needs exactly
+one peer at its integer DBU center. ``check_connection`` verifies their
+directions, cross sections and, when available, snapped edges.
+Use ``expected`` for the complete list of intended pairs. This catches swapped
+logical connections even when all the physical seams align. Omit it to
+discover compatible pairs. An empty list means that no internal pairs are
+allowed.
+
+The JSON-ready report lists observed ``connections``, declared ``external``
+IDs and ``issues``. Each issue has a ``code``, affected ``ports`` and a
+``message``. For example, a 1 DBU gap produces two ``open`` terminals and a
+``missing_pair`` if the pair was expected. Three or more coincident terminals
+produce ``multiple``. Duplicate declarations, mixed grids and an empty input
+raise ``ValueError``.
+
+.. code-block:: sh
+
+   python examples/photonics/ring_sweep.py --audit work/rings-audited
+
+The ``connectivity`` section of ``pins.json`` records 15 pairs and six external
+terminals. The example checks placement snapshots before export. After
+editing, rebuild the snapshots. For a separate check,
+``tests/test_photonics_connectivity.py`` reconstructs all 36 terminals from
+the saved GDSII and OASIS files with KLayout. This audit covers connections
+between components. Internal routing and optical coupling require separate checks.

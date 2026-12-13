@@ -23,15 +23,28 @@ What ships in 0.6.0
   PinRec and DevRec markers.
 * The :doc:`handoff module <handoff>` ties manually supplied external check
   results to the layout digest. Process signoff remains external.
-  MCP writes and native MULTIGON remain open.
+  The 0.6.0 MCP tools are read-only. Native MULTIGON remains open.
 
-Desktop editing in development
+Development branch features
 ------------------------------
 
 Build the :doc:`native clients and engine <desktop>` from ``codex/desktop-editing``
 to move a single direct reference, edit a shared label, undo, redo and save
 the full working copy under a new name. These features require a source
 build. The 0.6.0 desktop archives remain read-only.
+The new canvas follows the system or uses an explicit light or dark palette.
+
+To check the Python additions, install the same branch from source.
+
+#. Enable a dedicated output directory in the :doc:`MCP example <command-line>`.
+   Generate a test matrix, extract, clip, convert and read the results back.
+   Reusing a filename must leave the existing file intact.
+#. Run the :doc:`ring example <photonics-design>` with ``--audit``. Expect 15
+   pairs and six external terminals. Swapping two port IDs leaves the core
+   geometry intact but produces two missing and two unexpected pairs.
+#. Follow the :doc:`report attachment check <handoff>`. Replace one report
+   while leaving the layout unchanged. Expect ``mismatch`` and a false
+   ``complete`` flag. The receiver still supplies the process and signoff rules.
 
 Capabilities and gaps at the 0.5.1 release
 ------------------------------------------
@@ -92,7 +105,7 @@ choice of exact conversion or rounding.
 * **Local MCP server.** Install ``layouttk[mcp]`` for three read-only tools.
   ``layout_metadata`` shares the scanner behind ``inventory --summary``.
   ``layout_check`` preflights conversion and ``layout_verify`` compares files.
-  Future write operations should also return output paths.
+  Source builds with writes enabled return root-relative paths and byte counts.
 * **Desktop GUI.** The native clients manage the viewport, layer styles and
   selection. On the editing branch, the shared engine manages the working
   copy, history and file writes. Python, CLI and MCP remain headless.

@@ -136,3 +136,57 @@ def test_invalid_requirements_and_evidence(tmp_path):
     path.write_bytes(b"invalid")
     with pytest.raises(LayoutError):
         handoff.manifest(path, **REQUIREMENTS)
+
+
+@pytest.mark.parametrize("extension", ["gds", "oas"])
+def test_verify_actual_report_files_and_receiver_policy(tmp_path, extension):
+    path = tmp_path / f"chip.{extension}"
+    write_chip(path)
+    drc = evidence(path)
+    port_bytes = b"ports: opt1 -> opt2\n"
+    ports = replace(drc, rule_revision="P2", report_sha256=hashlib.sha256(port_bytes).hexdigest())
+    supplied = {"DRC": drc, "ports": ports}
+    receipt = json.loads(json.dumps(handoff.manifest(path, **REQUIREMENTS, evidence=supplied)))
+    reports = {"DRC": tmp_path / "drc.rpt", "ports": tmp_path / "ports.rpt"}
+    reports["DRC"].write_bytes(b"sample report")
+    reports["ports"].write_bytes(port_bytes)
+
+    def check(attachments=reports, policy=REQUIREMENTS, original=receipt):
+        return handoff.verify_delivery(path, original, reports=attachments, **policy)
+
+    assert check() == {
+        "complete": True, "receipt_matches": True, "policy_matches": True,
+        "problems": [], "checks": receipt["checks"],
+        "reports": {"DRC": "matched", "ports": "matched"},
+    }
+    assert check(attachments={})["reports"] == {"DRC": "missing", "ports": "missing"}
+    assert not check(attachments={})["complete"]
+    extra = check(attachments=reports | {"LVS": tmp_path / "absent"})
+    assert not extra["complete"] and extra["reports"]["LVS"] == "unexpected"
+    swapped = check(attachments={"DRC": reports["ports"], "ports": reports["DRC"]})
+    assert not swapped["complete"] and swapped["receipt_matches"]
+    assert swapped["reports"] == {"DRC": "mismatch", "ports": "mismatch"}
+    for policy in (
+        dict(REQUIREMENTS, process="Other"),
+        dict(REQUIREMENTS, pdk_revision="A2"),
+        dict(REQUIREMENTS, checks={"DRC": "D1", "ports": "P3"}),
+        dict(REQUIREMENTS, checks={"DRC": "D1", "LVS": "L1", "ports": "P2"}),
+    ):
+        result = check(policy=policy)
+        assert not result["complete"] and not result["policy_matches"]
+    weaker = handoff.manifest(path, **dict(REQUIREMENTS, checks={"LVS": None}))
+    assert weaker["complete"]
+    result = check(original=weaker)
+    assert not result["complete"] and result["reports"]["DRC"] == "no_digest"
+    reports["DRC"].unlink()
+    result = check()
+    assert not result["complete"] and result["reports"]["DRC"] == "missing"
+    reports["DRC"].write_bytes(b"sample report")
+    failed = handoff.manifest(
+        path, **REQUIREMENTS, evidence=dict(supplied, DRC=replace(drc, status="failed"))
+    )
+    assert not check(original=failed)["complete"]
+    write_chip(path, x=1)
+    result = check()
+    assert not result["complete"] and not result["receipt_matches"]
+    assert result["checks"]["ports"] == "stale"

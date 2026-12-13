@@ -23,7 +23,17 @@ For a single operation, use `--format json` and read `schema_version`, `status`,
 
 ## Read-only MCP checks
 
-When listed by the server, call `layout_check` with `{"path":"chip.oas","to":"gds"}` and inspect `structuredContent.report.can_write` and `diagnostics`. Call `layout_verify` with `{"left":"chip.oas","right":"copy.gds","layers":[[7,0]]}` to compare layer 7/0. Omit `layers` to include all layers. Set `left_top` and `right_top` for inputs with multiple roots. Both files must resolve inside the configured root and use compatible physical grids. Check `geometry_equal` and `stored_equal` separately. MCP `isError` means the operation did not complete. Use the CLI for writes.
+When listed by the server, call `layout_check` with `{"path":"chip.oas","to":"gds"}` and inspect `structuredContent.report.can_write` and `diagnostics`. Call `layout_verify` with `{"left":"chip.oas","right":"copy.gds","layers":[[7,0]]}` to compare layer 7/0. Omit `layers` to include all layers. Set `left_top` and `right_top` for inputs with multiple roots. Both files must resolve inside the configured root and use compatible physical grids. Check `geometry_equal` and `stored_equal` separately. MCP `isError` means the operation did not complete. The 0.6.0 server is read-only. Use the CLI or Python for writes with that release.
+
+## Create new files over MCP (development source only)
+
+Use the server's tool list. Builds from `codex/desktop-editing` expose four additional tools only when started with `--output-dir`. For example, with an existing `results` directory under `/path/to/layouts`, configure `layouttk-mcp --root /path/to/layouts --output-dir results`. The output directory must resolve inside the root. Use a single unused filename for `output` with a `.gds`, `.gdsii`, `.gds2`, `.oas` or `.oasis` extension. No overwrites. `--max-output-bytes` defaults to 512 MiB per file.
+
+- `layout_line_space` with `{"output":"lines.oas","widths":[100],"gaps":[150]}` makes ten lines on `1/0` at 1 nm per DBU. Each axis accepts 1–32 distinct positive integer DBU values. Total lines are limited to the smaller of 100,000 and `--placement-limit`.
+- `layout_convert` with `{"path":"results/lines.oas","output":"lines.gds"}` converts the entire file. Use `layout_extract` with `{"path":"results/lines.oas","output":"group.oas","top":"W100_S150","layers":[[1,0]]}` for a subset. Supply `top`, `layers` or both for extraction. Both tools support exact grid refinement with `regrid_factor`.
+- `layout_clip` with `{"path":"results/lines.oas","output":"roi.oas","top":"TOP","window":[[0,0],[100,10000]],"layers":[[1,0]]}` clips one window to `WIN_1`. Set `keep_hierarchy` to retain eligible interior references. Clipping omits labels and source properties and respects `--placement-limit` and 4,000,000 output vertices.
+
+After each call, check `isError` first. A preflight refusal gives `structuredContent.status` of `error` with `report.diagnostics` and no `report.file`. On `ok`, check `schema_version` is 1. Read `report.file` relative to `--root` and inspect `target_format`, `size_bytes`, `dbu_nm` and `diagnostics` in the report. Pass `report.file` unchanged to `layout_metadata`. Verify the conversion with `layout_verify` and expect both equality flags to be true for this example. From the root, check `layouttk query bounds results/group.oas --cell W100_S150` for a width of 2350 DBU and `layouttk query bounds results/roi.oas --cell WIN_1` for 100 DBU.
 
 ## Load an example when needed
 

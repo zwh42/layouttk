@@ -145,7 +145,7 @@ codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts
 
 ### 通过 MCP 预检和核验版图
 
-开发版新增两个只读工具，调用前先确认服务端列出的工具。三个工具都接受相对 `--root` 的路径或该目录内的绝对路径。解析符号链接后，每个输入都必须是目录内的普通文件。
+0.6.0 的 MCP 服务提供三个只读工具。调用前先确认服务端列出的工具。三个工具都接受相对 `--root` 的路径或该目录内的绝对路径。解析符号链接后，每个输入都必须是目录内的普通文件。
 
 | 工具 | 参数示例 | 如何读取 `structuredContent` |
 | --- | --- | --- |
@@ -155,6 +155,39 @@ codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts
 `to` 可选 `gds` 或 `oas`，`regrid_factor` 默认为 1。核验要求两个输入的物理网格兼容。某个文件只有一个根时可省略它的顶层名。省略 `layers` 比较全部层。`tolerance_dbu` 默认为 0.25，控制路径和圆的轮廓采样。
 
 服务对每个输入分别应用 `--max-file-bytes`（文件大小）和 `--oas-budget-bytes`（OASIS 解码器的保留数据预算），各默认 512 MiB。核验时两份版图可同时驻留内存。需要展开放置与图形时，`--placement-limit` 默认限制每个输入展开 1,000,000 项。展开前，MCP 还会按共享单元的最大放大倍率估算轮廓顶点数，每个输入固定上限为 1,000,000 个顶点。路径越界、参数错误、读取失败、网格不兼容或超预算时，MCP 返回 `isError`，原因见 `content`。已完成的预检或核验即使发现格式限制或版图差异，仍返回结构化报告。
+
+### 通过 MCP 写出新文件（仅限开发分支源码）
+
+`codex/desktop-editing` 分支的 MCP 默认只读。如需开启四个写出工具，请在装有 Rust 1.95 或更高版本的环境中，从该分支的源码根目录安装到新的 Python 3.11+ 虚拟环境。先在 `/path/to/layouts` 下创建空目录 `results`，再向 stdio 客户端注册同一环境中的可执行文件。
+
+```sh
+python -m pip install ".[mcp]"
+codex mcp add layouttk-output -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts --output-dir results
+```
+
+`--output-dir` 必须解析为 `--root` 内已有的目录，相对路径以 `--root` 为基准。`output` 只接受未使用的单个文件名，扩展名决定输出格式，可选 GDSII（`.gds`、`.gdsii`、`.gds2`）或 OASIS（`.oas`、`.oasis`）。禁止夹带子目录、使用以点开头的文件名或 Windows 设备名，也不能覆盖已有文件。`--max-output-bytes` 默认限制每份输出为 512 MiB。读回结果时仍受输入预算约束。
+
+按顺序调用下表中的工具，每次检查返回值再继续。后续读取时，输入 `path` 相对于 `--root`，因此要带上 `results/`。
+
+| 工具 | 参数 |
+| --- | --- |
+| `layout_line_space` | `{"output":"lines.oas","widths":[100],"gaps":[150]}` |
+| `layout_convert` | `{"path":"results/lines.oas","output":"lines.gds"}` |
+| `layout_extract` | `{"path":"results/lines.oas","output":"group.oas","top":"W100_S150","layers":[[1,0]]}` |
+| `layout_clip` | `{"path":"results/lines.oas","output":"roi.oas","top":"TOP","window":[[0,0],[100,10000]],"layers":[[1,0]]}` |
+
+- `layout_line_space` 为每种线宽和间距组合生成一组条纹。每个轴分别接受 1 至 32 个互不重复的正整数，单位为 DBU。每组默认 `count=10` 条线（至少 2 条），线长 `length=10000` DBU，网格 `dbu_nm=1.0`。总线数不能超过 100,000 和 `--placement-limit` 中较小的值。
+- `layout_convert` 转换整份文件。`layout_extract` 至少要指定 `top` 或非空 `layers`，也可同时指定。两者均可用 `regrid_factor`（默认 1）精确细化网格，保持物理尺寸不变。
+- `layout_clip` 需指定 `top` 和一个 `window`，窗口格式为 `[[xmin,ymin],[xmax,ymax]]`，使用该单元坐标系的整数 DBU。省略 `layers` 表示选择全部层。结果单元为 `WIN_1`，沿用原坐标。默认 `tolerance_dbu=0.25`、`keep_hierarchy=false`。将 `keep_hierarchy` 设为 `true` 可保留完全落在窗口内的合适引用。裁片省略标签和源属性，受 `--placement-limit` 及 4,000,000 个输出顶点上限约束。
+
+成功时，`structuredContent` 包含 `schema_version: 1`、`status: "ok"` 和 `report`。报告包含 `file`（相对于 `--root`）、`target_format`、`size_bytes`、`dbu_nm` 和 `diagnostics`。目标编码预检未通过时，返回 `status: "error"` 和诊断，无 `report.file` 字段。其他失败会设置 `isError`，原因见 `content`。
+
+将 `report.file` 传给 `layout_metadata` 读回。用 `{"left":"results/lines.oas","right":"results/lines.gds"}` 调用 `layout_verify`，预期 `geometry_equal` 和 `stored_equal` 均为真。生成 `lines.oas` 时出现 `library.name` 警告是预期行为，OASIS 没有库名字段。安装独立 CLI 后，在 `--root` 目录执行以下检查。十条线的边界应为 `[[0,0],[2350,10000]]` DBU，裁出的第一条线边界应为 `[[0,0],[100,10000]]` DBU。
+
+```sh
+layouttk query bounds results/group.oas --cell W100_S150
+layouttk query bounds results/roi.oas --cell WIN_1
+```
 
 ## 从大文件裁出窗口
 

@@ -19,9 +19,11 @@
   <a href="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
-**layouttk** 用同一套 Rust 内核处理芯片、掩模和光子版图。你可以用 Python 生成设计，在原生桌面查看器中审图，再用命令行比较导出的文件。Python 库、CLI 和只读 MCP 服务都能在无显示环境中运行。
+**layouttk** 用同一套 Rust 内核处理芯片、掩模和光子版图。你可以用 Python 生成设计，在原生桌面查看器中审图，再用命令行比较导出的文件。Python 库、CLI 和 MCP 服务都能在无显示环境中运行。
 
-**桌面编辑目前需从源码构建。** 0.6.0 桌面下载包只支持审图。按[桌面指南](docs/zh-CN/desktop.rst)构建 `codex/desktop-editing` 分支，即可移动单个直接引用、修改共享标签、撤销、重做并另存为新文件。
+**桌面编辑目前需从源码构建。** 0.6.0 桌面下载包只支持审图。按[桌面指南](docs/zh-CN/desktop.rst)构建 `codex/desktop-editing` 分支，即可移动单个直接引用、修改共享标签、撤销、重做并另存为新文件。画布可跟随系统或指定浅色、深色。
+
+**同一开发分支的 Python 功能。** 在装有 Rust 1.95+ 和 Python 3.11+ 的独立环境中，从仓库根目录执行 `python -m pip install ".[mcp]"`。用 `photonics.audit_connections()` 核对放置后的端口与预期接线，用 `handoff.verify_delivery()` 按接收方要求核对实际报告附件。0.6.0 发行包不包含这两项功能。
 
 ## 安装与下载
 
@@ -215,7 +217,7 @@ fn extract() -> layouttk::Result<()> {
 
 用 `--format json` 获取结构化 CLI 结果，或用 `layouttk batch job.jsonl` 按顺序执行多个任务。运行 `layouttk describe --json query bounds` 和 `layouttk guide --lang zh-CN` 离线查看参数和指南。
 
-在 MCP 客户端中将 `layouttk-mcp --root /path/to/layouts` 注册为本地 stdio 服务。`layout_metadata`、`layout_check` 和 `layout_verify` 三个只读工具可检查指定目录下的文件。预检后读取 `report.can_write`，比较后分别读取 `geometry_equal` 和 `stored_equal`。写操作使用 CLI 或 Python。
+在 MCP 客户端中将 `layouttk-mcp --root /path/to/layouts` 注册为本地 stdio 服务。`layout_metadata`、`layout_check` 和 `layout_verify` 三个只读工具可检查指定目录下的文件。预检后读取 `report.can_write`，比较后分别读取 `geometry_equal` 和 `stored_equal`。0.6.0 的写操作使用 CLI 或 Python。开发分支可先在根目录下建好 `out` 目录，启动时加 `--output-dir out` 即可使用 `layout_convert`、`layout_extract`、`layout_clip` 和 `layout_line_space`。输出必须使用新文件名，单个文件默认上限为 512 MiB。
 
 [Agent Skill](.agents/skills/layouttk/SKILL.md) · [ASAP7 与 SiEPIC 示例](docs/zh-CN/public-layouts.md) · [离线练习](.agents/skills/layouttk/references/workflows.zh-CN.md) · [实例包](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip) · [llms.txt](https://layouttk.readthedocs.io/en/latest/llms.txt) · [完整索引](https://layouttk.readthedocs.io/en/latest/llms-full.txt)
 

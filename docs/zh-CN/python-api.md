@@ -13,6 +13,8 @@
 | [生成线宽与间距矩阵](test-patterns.rst) | `patterns.line_space_matrix(widths, gaps, count=10, length=10_000)` | 返回新版图和可写入 JSON 的清单，记录尺寸、编号和顶层 DBU 坐标。 |
 | [连接光子器件](photonics-design.rst) | `photonics.straight`、`taper`、`bend`、`ring_bus`、`Component.place`、`Component.connect` | 放置器件后返回父单元坐标中的端口字典。用 `read_ports` 读取局部标记，用 `check_connection` 核对放置后的一对端口。 |
 | [核对交付清单](handoff.rst) | `handoff.manifest(path, **policy)`、`handoff.Evidence`、`handoff.verify(path, receipt)` | 清单含文件摘要、检查项和外部报告状态。核对函数返回布尔值，代工厂签核仍需另行完成。 |
+| 核对放置端口（源码版） | `photonics.audit_connections(ports, external=(), expected=None)` | 返回 `ok`、实际连接、外部端口与问题清单。提供完整的预期端口对后，可检出芯层几何一致时的错接。 |
+| 核验附件（源码版） | `handoff.verify_delivery(path, receipt, reports=files, **policy)` | 返回 `complete`、`receipt_matches`、`policy_matches`、`problems`、`checks` 和逐项摘要核对结果 `reports`。接收方独立指定要求和文件路径。 |
 
 ## 从 KLayout Python 或 Ruby 迁移
 

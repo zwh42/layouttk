@@ -6,11 +6,17 @@
 
 - [桌面审图](desktop.rst)已有 macOS SwiftUI、Windows WPF 和 Linux GTK4 三个只读界面。Rust 内核提供带索引的视口查询、版图比较和格式预检。在[一亿次放置的阵列基准](https://github.com/nanoOPC/layouttk/blob/main/desktop/benchmark.md)中，两种格式分别验证了 64 个小视窗。MCP 新增只读工具 `layout_check` 和 `layout_verify`。
 - Python 的 `patterns` 可生成[线宽与间距测试版图](test-patterns.rst)和清单。`photonics` 支持[按端口连接器件](photonics-design.rst)，可写入和读回 PinRec 与 DevRec 标记。
-- [交付核对](handoff.rst)模块 `handoff` 将人工提供的外部检查结果关联到版图文件摘要。工艺签核仍由外部完成。MCP 写操作和原生 MULTIGON 仍待开发。
+- [交付核对](handoff.rst)模块 `handoff` 将人工提供的外部检查结果关联到版图文件摘要。工艺签核仍由外部完成。0.6.0 的 MCP 仅限只读。原生 MULTIGON 仍需对应规范、样本与独立读器。
 
-## 开发中的桌面编辑
+## 开发分支的新增功能
 
-从 `codex/desktop-editing` 分支构建[原生客户端与引擎](desktop.rst)，可移动单个直接引用、修改共享标签、撤销、重做并将完整工作副本另存为新文件。这些功能目前需要从源码构建，0.6.0 桌面下载包仍为只读版本。
+从 `codex/desktop-editing` 分支构建[原生客户端与引擎](desktop.rst)，可移动单个直接引用、修改共享标签、撤销、重做并将完整工作副本另存为新文件。这些功能目前需要从源码构建，0.6.0 桌面下载包仍为只读版本。画布现可跟随系统或选择深浅外观。
+
+同一分支的 Python 包需从源码安装。可按以下步骤复验。
+
+1. 在 [MCP 操作示例](command-line.md)中显式指定输出目录。生成线宽矩阵、抽层、裁片、转换后独立读回，再用同名输出验证不会覆盖已有文件。
+2. 用 [微环示例](photonics-design.rst)的 `--audit` 核对 15 对连接和 6 个外部端口。交换两条连接的标识，芯层轮廓不变，仍应检出两对缺失连接和两对意外连接。
+3. 运行[交付附件核对](handoff.rst)，在版图不变时替换一份报告。该项应变为 `mismatch`，整体 `complete` 为假。实际工艺、签核规则与接收要求仍由接收方提供。
 
 ## 0.5.1 发布时的能力与差距
 
@@ -33,7 +39,7 @@ Rust 内核和公开 crate 负责文件、层级、几何、网格换算和目�
 
 - **PyPI 库**供工程师构建和编辑设计。`pip install layouttk` 提供 Python 3.11+ 库。NumPy、PyTorch、图像和 MCP 按需安装。
 - **独立 CLI**供终端、CI 和离线服务器使用，单独分发。保留已有参数、退出码、`--format json` 与 JSONL `batch`。仓库 [Skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) 提供可重放的操作示例。
-- **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。这三项工具均为只读操作。后续写操作还应返回产物路径。
+- **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。这三项工具均为只读操作。源码版开启写入后返回相对根目录的产物路径和文件字节数。
 - **独立桌面 GUI** 通过 GitHub Releases 单独分发。原生界面管理视口、图层样式和选择状态。编辑分支由共享引擎管理工作副本、历史记录和文件写出。Python、CLI 和 MCP 仍可在无显示环境中运行。
 
 ## 两个现在就能复验的案例

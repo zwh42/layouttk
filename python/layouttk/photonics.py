@@ -6,11 +6,13 @@ process map, never from guessing a process from a numeric layer or a width.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from math import isclose, isfinite, remainder
 from operator import index
 from types import MappingProxyType
+from typing import Literal, TypedDict
 
 from . import _native, hierarchy, shapes
 from ._native import Layout
@@ -20,9 +22,12 @@ from .region import Point, Region
 
 __all__ = [
     "Component",
+    "ConnectionIssue",
+    "ConnectionReport",
     "CrossSection",
     "Port",
     "Recognition",
+    "audit_connections",
     "bend",
     "check_connection",
     "read_ports",
@@ -145,6 +150,134 @@ def check_connection(left: Port, right: Port) -> None:
         raise ValueError(f"{pair}: ports must face opposite directions")
     if left._facet and right._facet and set(left._facet) != set(right._facet):
         raise ValueError(f"{pair}: terminal edges differ after grid snapping")
+
+
+_IssueCode = Literal[
+    "missing_port",
+    "open",
+    "multiple",
+    "external_connected",
+    "incompatible",
+    "missing_pair",
+    "unexpected_pair",
+]
+
+
+class ConnectionIssue(TypedDict):
+    """A circuit diagnostic with instance-qualified terminal IDs."""
+
+    code: _IssueCode
+    ports: list[str]
+    message: str
+
+
+class ConnectionReport(TypedDict):
+    """JSON-ready result with observed compatible pairs and declared boundaries."""
+
+    ok: bool
+    connections: list[list[str]]
+    external: list[str]
+    issues: list[ConnectionIssue]
+
+
+def audit_connections(
+    ports: Mapping[str, Port],
+    *,
+    external: Iterable[str] = (),
+    expected: Iterable[tuple[str, str]] | None = None,
+) -> ConnectionReport:
+    """Audit placed terminals in one parent frame on a common DBU grid.
+
+    Use stable keys such as "input.opt2". Each external terminal must stand
+    alone. Other terminals must pair at exactly the same integer center and
+    pass check_connection. If supplied, expected specifies the complete set
+    of intended internal pairs, independent of direction and input order.
+
+    Results describe the supplied snapshots. Re-read edited devices before
+    auditing. This check cannot infer connectivity inside a component.
+    """
+
+    def identifier(name: str) -> str:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("terminal IDs must be nonempty strings")
+        return name
+
+    if not ports:
+        raise ValueError("expected at least one placed terminal")
+    if isinstance(external, str) or isinstance(expected, str):
+        raise ValueError("provide a collection of external IDs or expected pairs")
+    boundary: set[str] = set()
+    for name in external:
+        if identifier(name) in boundary:
+            raise ValueError(f"duplicate external terminal {name!r}")
+        boundary.add(name)
+    declared = boundary.copy()
+    intended: set[tuple[str, str]] = set()
+    if expected is not None:
+        for pair in expected:
+            if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+                raise ValueError("expected a pair of terminal IDs")
+            for name in pair:
+                if identifier(name) in declared:
+                    raise ValueError(f"terminal {name!r} declared more than once")
+                declared.add(name)
+            intended.add((min(pair), max(pair)))
+
+    # Reject inconsistent grids even for isolated external terminals.
+    groups: dict[Point, list[str]] = defaultdict(list)
+    grids = []
+    for name in sorted(identifier(key) for key in ports):
+        port = ports[name]
+        if not isinstance(port, Port):
+            raise TypeError(f"expected a Port for {name!r}")
+        grids.append(port.dbu_nm)
+        x, y = port.center
+        groups[x, y].append(name)
+    if not isclose(min(grids), max(grids), rel_tol=1e-12):
+        raise ValueError("placed terminals must use the same DBU")
+
+    issues: list[ConnectionIssue] = []
+
+    def issue(code: _IssueCode, ids: list[str], message: str) -> None:
+        issues.append({"code": code, "ports": ids, "message": message})
+
+    for name in sorted(declared.difference(ports)):
+        issue("missing_port", [name], "Declared terminal is absent")
+    connected: set[tuple[str, str]] = set()
+    for center, names in groups.items():
+        if len(names) == 1:
+            if names[0] not in boundary:
+                issue("open", names, f"No peer at {center}")
+            continue
+        if boundary.intersection(names):
+            issue(
+                "external_connected", names, f"External terminal shares center {center}"
+            )
+        if len(names) > 2:
+            issue("multiple", names, f"Ambiguous connection at {center}")
+            continue
+        left, right = names
+        try:
+            check_connection(ports[left], ports[right])
+        except ValueError as error:
+            issue("incompatible", names, str(error))
+        else:
+            connected.add((left, right))
+    if expected is not None:
+        for pair in sorted(intended - connected):
+            issue("missing_pair", list(pair), "Expected connection is absent")
+        for pair in sorted(connected - intended):
+            issue(
+                "unexpected_pair",
+                list(pair),
+                "Connection is absent from the expected pairs",
+            )
+    return {
+        "ok": not issues,
+        "connections": [list(pair) for pair in sorted(connected)],
+        "external": sorted(boundary),
+        "issues": issues,
+    }
 
 
 @dataclass(frozen=True, slots=True)

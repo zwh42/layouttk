@@ -90,3 +90,43 @@ DBU、截面标识、图层、宽度或落格后的端面边缘不匹配时，�
 
 以上步骤核验几何连接和识别数据。光学性能、工艺规则、模型库映射和流片签核仍需所选工艺与对应工具验证。
 另见 :doc:`silicon-photonics`。
+
+核对整条光路的端口连接（仅限源码构建）
+----------------------------------------
+
+在新环境中，从 ``codex/desktop-editing`` 分支的仓库根目录运行
+``python -m pip install .``。0.6.0 尚未提供以下接口和示例的 ``--audit`` 选项。
+
+先执行上面的锥形波导示例，再核对整条光路。即使多个实例有同名的局部端口，
+每个放置后的端口也要有唯一的标识。两个放置结果须使用同一父坐标系和 DBU 网格。
+
+.. code-block:: python
+
+   terminals = {f"taper.{name}": p for name, p in placed.items()}
+   terminals.update({f"bend.{name}": p for name, p in turn.items()})
+   report = pic.audit_connections(
+       terminals,
+       external=["taper.opt1", "bend.opt2"],
+       expected=[("taper.opt2", "bend.opt1")],
+   )
+   assert report["ok"], report["issues"]
+   assert report["connections"] == [["bend.opt1", "taper.opt2"]]
+
+列入 ``external`` 的外部端口应单独占用一个坐标。其余端口在同一整数 DBU 坐标上应恰有一个对端。
+程序调用 ``check_connection`` 核对方向、截面和可用的落格端面。
+如需核对设计意图，用 ``expected`` 列出全部预期连接。这样即使每处端面都吻合，
+也能发现两条光路的端口标识接反。省略该参数时只识别实际连接，传入空列表则要求没有内部连接。
+
+返回的报告可以写成 JSON，包含实际连接 ``connections``、声明的外部端口 ``external`` 和问题列表
+``issues``。每项问题记录代码 ``code``、相关端口 ``ports`` 和说明 ``message``。
+例如，两个应当对接的端口相差 1 DBU，会报两处悬空（``open``）和一处缺失连接（``missing_pair``）。
+三个及以上端口重合时报告 ``multiple``。重复声明端口、混用网格或输入为空时抛出 ``ValueError``。
+
+.. code-block:: sh
+
+   python examples/photonics/ring_sweep.py --audit work/rings-audited
+
+查看 ``pins.json`` 中的 ``connectivity``，应有 15 对连接和 6 个外部端口。
+示例核对的是写出前的放置快照，编辑版图后需重新生成快照。
+``tests/test_photonics_connectivity.py`` 另用 KLayout 从写出的 GDSII 和 OASIS
+分别重建全部 36 个端口并核对连接。器件内部走线和光学耦合仍需单独验证。

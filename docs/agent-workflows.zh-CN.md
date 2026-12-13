@@ -1,6 +1,6 @@
 # 面向 coding agent 与 Python 工作流的版图工具
 
-本页的 CLI 和 Python 示例可在 0.6.0 上运行，无需图形界面。迁移脚本时可参考[工具互操作](zh-CN/interoperability.md)，用 KLayout 的 `klayout.db` 独立读回并逐层核对。
+除注明开发分支的 MCP 写出流程外，本页的 CLI 和 Python 示例可在 0.6.0 上运行，无需图形界面。迁移脚本时可参考[工具互操作](zh-CN/interoperability.md)，用 KLayout 的 `klayout.db` 独立读回并逐层核对。
 
 **0.6.0** 可从 GitHub Releases 单独下载[只读桌面查看器](zh-CN/desktop.rst)。从 PyPI 安装 Python 包后，可以[生成测试图形](zh-CN/test-patterns.rst)、[按端口连接光子器件](zh-CN/photonics-design.rst)和[核对交付清单](zh-CN/handoff.rst)。交付清单记录外部检查结果，工艺签核仍需由外部完成。后续目标和验收条件见[产品路线图](zh-CN/roadmap.md)。
 
@@ -13,7 +13,7 @@
 | Python 数组集成 | `PolygonBatch.from_layout()` 读单元内局部存储的普通多边形，`from_region()` 导出填充材料，`add_to()` 将数组复制进 Rust。 | NumPy 和 CPU PyTorch 可共享兼容缓冲区，设备传输显式复制。标签、属性和引用关系由 `Layout` 持有。 |
 | 图像与版图互换 | `raster.add_mask()`、`raster.to_mask()` 和 `raster.write_png()` 支持二值数组与窗口图像。 | 图像第 0 行在上方，按像素中心采样。灰度化与阈值由调用方决定。 |
 | CLI 自动化 | `create`、`edit`、`boolean`、`verify`、`clip` 等命令支持 `--format json` 和 JSONL `batch`。 | `verify` 需要兼容的物理网格。区分 `different`（发现差异）与 `error`（比较未完成）。 |
-| Agent 集成 | 本地 MCP 通过 `layout_metadata` 查询 DBU（nm）、顶层单元、图层编号和内嵌名称。另有格式预检 `layout_check` 和版图比较 `layout_verify`。 | [MCP 服务](zh-CN/command-line.md)保持只读。生成、提取、裁片、转换等写操作使用 CLI 或 Python。 |
+| Agent 集成 | 本地 MCP 通过 `layout_metadata` 查询 DBU（nm）、顶层单元、图层编号和内嵌名称。另有格式预检 `layout_check` 和版图比较 `layout_verify`。 | 0.6.0 的 [MCP 服务](zh-CN/command-line.md)只读，写文件可用 CLI 或 Python。开发分支允许显式开启写出工具。 |
 
 大文件筛层的性能主张以[仓库基准](en/benchmarks.md)的具体输入和输出为限。OASIS 的保留数据预算不等于进程 RSS 上限。将 `layouttk` 包装成 agent 工具时，返回摘要、诊断和输出文件路径即可，大块二进制版图与数组通过文件或 Python 缓冲区交接。
 
@@ -23,6 +23,19 @@
 2. 转换前读 `check --json` 的 `can_write` 和 `diagnostics`。使用统一的 `--format json` 时，这两个字段位于 `report`。
 3. 写出后读回目标。按相同的根、层和网格比较，分别检查 `geometry_equal` 与 `stored_equal`。只选图形层会遗漏其他层上的文字变化。
 4. 用独立读器核对预期尺寸与层级。对数组和图像另测孔洞及同网格的裁剪窗口。参见[批处理示例](../.agents/skills/layouttk/references/automation.md)和[真实版图回归](../tests/test_public_layouts.py)。
+
+## 让 Agent 通过 MCP 生成和读回测试图形（仅限开发分支）
+
+在 `codex/desktop-editing` 分支的源码根目录用 `python -m pip install ".[mcp]"` 安装。在 `/path/to/layouts` 下准备空目录 `results`。将下面的可执行文件和参数交给 stdio 客户端。
+
+```sh
+layouttk-mcp --root /path/to/layouts --output-dir results
+```
+
+1. 先查工具列表。省略 `--output-dir` 时仍只有三个只读工具。输出目录相对于 `--root`，解析后必须是根目录内的已有目录。`output` 只传新文件名，扩展名可用 `.gds`、`.gdsii`、`.gds2`、`.oas` 或 `.oasis`。每次写出均拒绝覆盖，`--max-output-bytes` 默认每个文件 512 MiB。
+2. 用 `{"output":"lines.oas","widths":[100],"gaps":[150]}` 调用 `layout_line_space`。确认 `isError` 为假、`structuredContent.schema_version` 为 1 且 `status` 为 `ok`。检查 `report.file`、`target_format`、`size_bytes`、`dbu_nm` 和 `diagnostics`。若预检返回 `status: "error"`，报告只有诊断等信息，没有 `file`，应停止后续读取。其他失败看 `isError` 和 `content`。
+3. 将 `report.file` 原样传给 `layout_metadata`，本例输入为 `{"path":"results/lines.oas"}`。应读到顶层 `TOP`、1 nm 网格及 `1/0` 图形层。用 `{"path":"results/lines.oas","output":"lines.gds"}` 调用 `layout_convert`。再用 `layout_verify` 比较两份输出，预期 `geometry_equal` 与 `stored_equal` 均为真。
+4. 用 `layout_extract` 筛选 `W100_S150` 和 `1/0` 层，或用 `layout_clip` 在 `TOP` 中裁出 `[[0,0],[100,10000]]` DBU 的第一条线。前者读回宽 2350 DBU，后者在 `WIN_1` 中读回宽 100 DBU。完整参数和边界查询命令见[命令行手册](zh-CN/command-line.md)。
 
 ## 复验线宽与间距矩阵
 

@@ -145,7 +145,7 @@ Call `layout_metadata` with `{"path":"mask.oas"}`. Its `structuredContent` has t
 
 ### Preflight and compare over MCP
 
-The development version adds two read-only tools. Check the server's tool list before use. All three tools accept relative paths under `--root` or absolute paths inside it. Each input must resolve to a regular file within that directory, including after symlink resolution.
+The 0.6.0 server offers three read-only tools. Check the server's tool list before use. All three tools accept relative paths under `--root` or absolute paths inside it. Each input must resolve to a regular file within that directory, including after symlink resolution.
 
 | Tool | Example arguments | Read from `structuredContent` |
 | --- | --- | --- |
@@ -155,6 +155,39 @@ The development version adds two read-only tools. Check the server's tool list b
 `to` accepts `gds` or `oas`. The default `regrid_factor` is 1. Verification requires compatible grids. Omit the top name for any file with a single root. Omit `layers` to compare all layers. The default `tolerance_dbu` of 0.25 controls path and circle sampling.
 
 The server applies `--max-file-bytes` and `--oas-budget-bytes` per input, each defaulting to 512 MiB. Verification can retain both layouts. The OASIS budget covers decoded data retained by the reader. The default `--placement-limit` is 1,000,000 per input when verification must expand placements and shapes. Before expanding geometry, MCP also checks a fixed budget of 1,000,000 estimated outline vertices per input. Shared cells use their largest placement scale for this estimate. A rejected path, invalid request, read failure, incompatible grid or exceeded budget sets MCP's `isError` flag with a reason in `content`. A completed preflight or comparison returns a structured report even when it finds an incompatibility or difference.
+
+### Write new files over MCP (development source only)
+
+The `codex/desktop-editing` branch keeps MCP read-only by default. To enable four output tools, install from that checkout in a fresh Python 3.11+ environment with Rust 1.95 or later available. Create an empty `results` directory under `/path/to/layouts` first. Register the executable from the same environment with your stdio client.
+
+```sh
+python -m pip install ".[mcp]"
+codex mcp add layouttk-output -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts --output-dir results
+```
+
+`--output-dir` must resolve to an existing directory inside `--root`. Relative directory names are resolved from `--root`. Pass a single unused filename as `output`. The suffix selects GDSII (`.gds`, `.gdsii`, `.gds2`) or OASIS (`.oas`, `.oasis`). The server rejects paths with subdirectories, names starting with a dot, Windows device names and overwrites. `--max-output-bytes` defaults to 512 MiB per output file. Input limits still apply when reading the result.
+
+Call these tools in order, checking each response before continuing. A subsequent input `path` is relative to `--root`, so it includes `results/`.
+
+| Tool | Arguments |
+| --- | --- |
+| `layout_line_space` | `{"output":"lines.oas","widths":[100],"gaps":[150]}` |
+| `layout_convert` | `{"path":"results/lines.oas","output":"lines.gds"}` |
+| `layout_extract` | `{"path":"results/lines.oas","output":"group.oas","top":"W100_S150","layers":[[1,0]]}` |
+| `layout_clip` | `{"path":"results/lines.oas","output":"roi.oas","top":"TOP","window":[[0,0],[100,10000]],"layers":[[1,0]]}` |
+
+- `layout_line_space` creates one group per width and gap combination. Each axis takes 1 to 32 distinct positive integer DBU values. Defaults are `count=10` lines per group (minimum 2), `length=10000` DBU and `dbu_nm=1.0`. The total line count cannot exceed the smaller of 100,000 and `--placement-limit`.
+- `layout_convert` converts the entire file. `layout_extract` requires `top`, a nonempty list of `layers` or both. Both tools accept `regrid_factor` (default 1) to refine the grid exactly while preserving physical dimensions.
+- `layout_clip` requires `top` and one `window` in that cell's integer DBU, written as `[[xmin,ymin],[xmax,ymax]]`. Omit `layers` to include all layers. The result uses `WIN_1` in the original coordinates. The defaults are `tolerance_dbu=0.25` and `keep_hierarchy=false`. Set `keep_hierarchy` to `true` to retain eligible interior references. Clipping omits labels and source properties. It respects `--placement-limit` and a maximum of 4,000,000 output vertices.
+
+On success, `structuredContent` has `schema_version: 1`, `status: "ok"` and a `report` with `file` (relative to `--root`), `target_format`, `size_bytes`, `dbu_nm` and `diagnostics`. An encoder preflight refusal returns `status: "error"` with diagnostics and no `report.file`. Other failures set `isError`. Read `content` for the reason.
+
+Read back `report.file` with `layout_metadata`. Compare the conversion with `layout_verify` using `{"left":"results/lines.oas","right":"results/lines.gds"}` and expect both `geometry_equal` and `stored_equal` to be true. An OASIS `library.name` warning is expected when creating `lines.oas` because the format has no library name field. With the standalone CLI, run the following checks from `--root`. Expect `[[0,0],[2350,10000]]` DBU for the ten lines and `[[0,0],[100,10000]]` DBU for the clipped first line.
+
+```sh
+layouttk query bounds results/group.oas --cell W100_S150
+layouttk query bounds results/roi.oas --cell WIN_1
+```
 
 ## Clip windows from a large file
 
