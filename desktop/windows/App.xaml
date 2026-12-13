@@ -3,38 +3,27 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ThemeMode="System" StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- Ring resonator and two waveguides, shared with the macOS icon. -->
+        <!-- Keep the existing resource key for windows created by the native shell. -->
         <DrawingImage x:Key="Resonator">
             <DrawingImage.Drawing>
                 <DrawingGroup>
-                    <GeometryDrawing>
+                    <GeometryDrawing Brush="White">
                         <GeometryDrawing.Geometry>
-                            <RectangleGeometry Rect="0,0,100,100" RadiusX="22" RadiusY="22"/>
+                            <RectangleGeometry Rect="1,1,98,98" RadiusX="22" RadiusY="22"/>
                         </GeometryDrawing.Geometry>
-                        <GeometryDrawing.Brush>
-                            <LinearGradientBrush StartPoint="0.3,0" EndPoint="0.7,1">
-                                <GradientStop Color="#197FFB" Offset="0"/>
-                                <GradientStop Color="#2347D6" Offset=".56"/>
-                                <GradientStop Color="#191364" Offset="1"/>
-                            </LinearGradientBrush>
-                        </GeometryDrawing.Brush>
-                    </GeometryDrawing>
-                    <GeometryDrawing>
-                        <GeometryDrawing.Geometry>
-                            <EllipseGeometry Center="50,50" RadiusX="17" RadiusY="17"/>
-                        </GeometryDrawing.Geometry>
-                        <GeometryDrawing.Pen><Pen Brush="White" Thickness="9"/></GeometryDrawing.Pen>
-                    </GeometryDrawing>
-                    <GeometryDrawing Geometry="M20,18 H57 C73,18 70,42 85,42">
                         <GeometryDrawing.Pen>
-                            <Pen Brush="#ABFBFF" Thickness="8" StartLineCap="Round" EndLineCap="Round"/>
+                            <Pen Brush="#E8E4F3" Thickness="1.5"/>
                         </GeometryDrawing.Pen>
                     </GeometryDrawing>
-                    <GeometryDrawing Geometry="M80,82 H43 C27,82 30,58 15,58">
-                        <GeometryDrawing.Pen>
-                            <Pen Brush="#4DE8FF" Thickness="8" StartLineCap="Round" EndLineCap="Round"/>
-                        </GeometryDrawing.Pen>
-                    </GeometryDrawing>
+                    <DrawingGroup Transform="0.72,0,0,0.72,14,14">
+                        <GeometryDrawing Brush="#6D3DE1" Geometry="M6 6H22V48A30 30 0 0 0 52 78H94V94H52A46 46 0 0 1 6 48Z"/>
+                        <GeometryDrawing Brush="#6D3DE1" Geometry="M33 6H49V48A3 3 0 0 0 52 51H94V67H52A19 19 0 0 1 33 48Z"/>
+                        <GeometryDrawing Brush="#6D3DE1">
+                            <GeometryDrawing.Geometry>
+                                <EllipseGeometry Center="78,22" RadiusX="15" RadiusY="15"/>
+                            </GeometryDrawing.Geometry>
+                        </GeometryDrawing>
+                    </DrawingGroup>
                 </DrawingGroup>
             </DrawingImage.Drawing>
         </DrawingImage>

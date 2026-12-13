@@ -1,24 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="576" height="144" viewBox="0 0 576 144" role="img" aria-label="layouttk">
   <title>layouttk</title>
-  <g transform="translate(9 15) scale(1.14)">
-  <defs>
-    <linearGradient id="face" x1=".3" y1="0" x2=".7" y2="1">
-      <stop stop-color="#2875F4"/><stop offset=".55" stop-color="#243BBF"/><stop offset="1" stop-color="#141153"/>
-    </linearGradient>
-  </defs>
-  <rect x=".5" y=".5" width="99" height="99" rx="23" fill="url(#face)" stroke="#2875F4" stroke-opacity=".75"/>
-  <g fill="none" stroke-linecap="round" stroke-width="8">
-    <circle cx="50" cy="50" r="17" stroke="white" stroke-width="9"/>
-    <path d="M20 18H57C73 18 70 42 85 42" stroke="#ABFBFF"/>
-    <path d="M80 82H43C27 82 30 58 15 58" stroke="#4DE8FF"/>
-  </g>
-  </g>
-  <g fill="none" stroke="#F4F8FF" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M156 33V99"/>
-    <circle cx="205" cy="76" r="23"/>
-    <path d="M228 53V99M251 53L273 99M296 53L270 111Q265 123 253 123"/>
-    <circle cx="333" cy="76" r="23"/>
-    <path d="M377 53V80C377 106 417 106 417 80V53M417 80V99M445 37V84Q445 99 460 99M433 55H459"/>
-    <path d="M486 37V84Q486 99 501 99M474 55H500M522 33V99M556 53L523 80M537 69L558 99" stroke="#59DDFD"/>
+  <g transform="translate(9 22)">  <g fill="#B498FF">
+    <path d="M6 6H22V48A30 30 0 0 0 52 78H94V94H52A46 46 0 0 1 6 48Z"/>
+    <path d="M33 6H49V48A3 3 0 0 0 52 51H94V67H52A19 19 0 0 1 33 48Z"/>
+    <circle cx="78" cy="22" r="15"/>
+  </g></g>
+  <g transform="translate(135 30)" fill="#F6F4FC" fill-rule="evenodd">
+    <path d="M0 0H14V79H0Z"/>
+    <path d="M70 20H84V79H70V71C66 77 59 81 51 81C34 81 23 68 23 50C23 32 34 19 51 19C59 19 66 22 70 28ZM54 31C44 31 37 39 37 50S44 69 54 69S71 61 71 50S64 31 54 31Z"/>
+    <path d="M90 20H105L122 63L137 20H152L127 85Q121 101 105 101H97V89H104Q113 89 115 79Z"/>
+    <path d="M181 19C199 19 212 32 212 50S199 81 181 81S150 68 150 50S163 19 181 19ZM181 31C171 31 164 39 164 50S171 69 181 69S198 61 198 50S191 31 181 31Z"/>
+    <path d="M220 20H234V54C234 64 239 69 247 69S262 63 262 52V20H276V79H262V72C258 78 252 81 243 81C229 81 220 72 220 56Z"/>
+    <path transform="translate(292)" d="M0 4H14V20H29V32H14V59Q14 67 22 67H29V79H19Q0 79 0 60V32H-8V20H0Z"/>
+    <g fill="#B498FF">
+      <path transform="translate(339)" d="M0 4H14V20H29V32H14V59Q14 67 22 67H29V79H19Q0 79 0 60V32H-8V20H0Z"/>
+      <path d="M377 0H391V47L416 20H434L408 47L436 79H418L398 56L391 63V79H377Z"/>
+    </g>
   </g>
 </svg>

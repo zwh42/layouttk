@@ -15,38 +15,45 @@ ${body}
   return bytes;
 }
 
+// Ink and a single optical-layer accent. The neutral fallback also works on
+// package indexes that strip <picture> and force their own page background.
 const themes = {
-  light: ["#101D36", "#244EE5", "#1C81FB", "#244EE5", "#191364"],
-  dark: ["#F4F8FF", "#59DDFD", "#2875F4", "#243BBF", "#141153"],
-  neutral: ["#4564C9", "#2875CE", "#1C81FB", "#244EE5", "#191364"]
+  light: { ink: "#211D2B", violet: "#6D3DE1" },
+  dark: { ink: "#F6F4FC", violet: "#B498FF" },
+  neutral: { ink: "#7955CB", violet: "#7955CB" }
 };
 
-// Opposing S-bends and the central resonator share the 100-unit desktop icon grid.
+// Two concentric 90° bends and one round contact. Square ends align to the
+// mask boundary. The outer bend has a 30-unit inner radius.
 function mark(t, small = false) {
-  return `  <defs>
-    <linearGradient id="face" x1=".3" y1="0" x2=".7" y2="1">
-      <stop stop-color="${t[2]}"/><stop offset=".55" stop-color="${t[3]}"/><stop offset="1" stop-color="${t[4]}"/>
-    </linearGradient>
-  </defs>
-  <rect x=".5" y=".5" width="99" height="99" rx="23" fill="url(#face)" stroke="${t[2]}" stroke-opacity=".75"/>
-  <g fill="none" stroke-linecap="round" stroke-width="${small ? 9 : 8}">
-    <circle cx="50" cy="50" r="17" stroke="white" stroke-width="${small ? 10 : 9}"/>
-    <path d="M20 18H57C73 18 70 42 85 42" stroke="#ABFBFF"/>
-    <path d="M80 82H43C27 82 30 58 15 58" stroke="#4DE8FF"/>
+  return `  <g fill="${t.violet}">
+    <path d="M6 6H22V48A30 30 0 0 0 52 78H94V94H52A46 46 0 0 1 6 48Z"/>
+    <path d="M33 6H49V48A3 3 0 0 0 52 51H94V67H52A19 19 0 0 1 33 48Z"/>
+    <circle cx="78" cy="22" r="${small ? 16 : 15}"/>
   </g>`;
 }
 
+// Give the glyph its own light tile on desktop launchers of either appearance.
+function icon(small = false) {
+  return `  <rect x="1" y="1" width="98" height="98" rx="22" fill="white" stroke="#E8E4F3" stroke-width="1.5"/>
+  <g transform="translate(14 14) scale(.72)">${mark(themes.light, small)}</g>`;
+}
+
+// Lettering is paths, so site, wheel and offline copies need no font files.
 function lockup(t) {
-  return `  <g transform="translate(9 15) scale(1.14)">
-${mark(t)}
-  </g>
-  <g fill="none" stroke="${t[0]}" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M156 33V99"/>
-    <circle cx="205" cy="76" r="23"/>
-    <path d="M228 53V99M251 53L273 99M296 53L270 111Q265 123 253 123"/>
-    <circle cx="333" cy="76" r="23"/>
-    <path d="M377 53V80C377 106 417 106 417 80V53M417 80V99M445 37V84Q445 99 460 99M433 55H459"/>
-    <path d="M486 37V84Q486 99 501 99M474 55H500M522 33V99M556 53L523 80M537 69L558 99" stroke="${t[1]}"/>
+  const tee = "M0 4H14V20H29V32H14V59Q14 67 22 67H29V79H19Q0 79 0 60V32H-8V20H0Z";
+  return `  <g transform="translate(9 22)">${mark(t)}</g>
+  <g transform="translate(135 30)" fill="${t.ink}" fill-rule="evenodd">
+    <path d="M0 0H14V79H0Z"/>
+    <path d="M70 20H84V79H70V71C66 77 59 81 51 81C34 81 23 68 23 50C23 32 34 19 51 19C59 19 66 22 70 28ZM54 31C44 31 37 39 37 50S44 69 54 69S71 61 71 50S64 31 54 31Z"/>
+    <path d="M90 20H105L122 63L137 20H152L127 85Q121 101 105 101H97V89H104Q113 89 115 79Z"/>
+    <path d="M181 19C199 19 212 32 212 50S199 81 181 81S150 68 150 50S163 19 181 19ZM181 31C171 31 164 39 164 50S171 69 181 69S198 61 198 50S191 31 181 31Z"/>
+    <path d="M220 20H234V54C234 64 239 69 247 69S262 63 262 52V20H276V79H262V72C258 78 252 81 243 81C229 81 220 72 220 56Z"/>
+    <path transform="translate(292)" d="${tee}"/>
+    <g fill="${t.violet}">
+      <path transform="translate(339)" d="${tee}"/>
+      <path d="M377 0H391V47L416 20H434L408 47L436 79H418L398 56L391 63V79H377Z"/>
+    </g>
   </g>`;
 }
 
@@ -55,34 +62,31 @@ for (const style of ["light", "dark"]) {
   exportArt("lockup-" + style, 576, 144, lockup(themes[style]), 1152);
 }
 exportArt("lockup", 576, 144, lockup(themes.neutral), 1152);
-exportArt("favicon", 100, 100, mark(themes.light, true), 64, false);
-exportArt("../desktop/linux/layouttk", 100, 100, mark(themes.light), 256, false);
+exportArt("favicon", 100, 100, icon(true), 64, false);
+exportArt("../desktop/linux/layouttk", 100, 100, icon(), 256, false);
 
-// Equal-pitch waveguides around a side-coupled ring, for link previews.
-const traces = Array.from({length: 6}, (_, i) => {
-  const step = 12 * i, bend = 90 - step, radius = 110 + step;
-  return `    <path d="M${690 + step} -24V115a${bend} ${bend} 0 0 0 ${bend} ${bend}H928a${radius} ${radius} 0 0 1 0 ${2 * radius}H470a${bend} ${bend} 0 0 0 -${bend} ${bend}V650"/>`;
+// A side-coupled ring and bus on a fine placement grid.
+const bends = Array.from({length: 7}, (_, i) => {
+  const r = 204 + 23*i;
+  return `    <path d="M${961-r} -10V296A${r} ${r} 0 0 0 961 ${296+r}H1210"/>`;
 }).join("\n");
 exportArt("social", 1200, 630, `  <defs>
-    <pattern id="mesh" width="42" height="42" patternUnits="userSpaceOnUse">
-      <path d="M42 0H0V42" fill="none" stroke="#87CCF7" stroke-opacity=".11"/>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1.1" fill="#E5DEF5"/>
     </pattern>
-    <radialGradient id="ink" cx=".82" cy=".4" r=".8">
-      <stop stop-color="#102D69"/><stop offset="1" stop-color="#091527"/>
-    </radialGradient>
   </defs>
-  <rect width="1200" height="630" fill="url(#ink)"/>
-  <rect width="1200" height="630" fill="url(#mesh)"/>
-  <g fill="none" stroke-width="5" stroke="#4084FD">
-${traces}
+  <rect width="1200" height="630" fill="#FFFFFF"/>
+  <rect x="576" width="624" height="630" fill="url(#grid)"/>
+  <g fill="none" stroke-width="3" stroke="#D7C9FA">
+${bends}
   </g>
-  <g fill="none" stroke-linecap="round">
-    <circle cx="928" cy="315" r="71" stroke="#70E7FC" stroke-width="18"/>
-    <path d="M650 263H737C780 263 767 225 812 225H928A90 90 0 0 1 928 405H812C767 405 780 367 737 367H650" stroke="#52D5F6" stroke-width="7"/>
-    <path d="M75 90H105M90 75V105M1095 540H1125M1110 525V555" stroke="#A9C9FF" stroke-width="3"/>
+  <g fill="none" stroke="#6D3DE1" stroke-width="13">
+    <path d="M798 -10V296A163 163 0 0 0 961 459H1210"/>
+    <circle cx="959" cy="297" r="122"/>
   </g>
-  <g transform="translate(68 206) scale(.94)">${lockup(themes.dark)}</g>
-  <text x="81" y="394" fill="#D0E4FF" font-family="Arial, sans-serif" font-size="35" font-weight="400">GDSII &amp; OASIS layout toolkit</text>`, 1200);
+  <path d="M959 276V318M938 297H980M1094 78V100M1083 89H1105" fill="none" stroke="#A187E6" stroke-width="2"/>
+  <g transform="translate(68 204) scale(.88)">${lockup(themes.light)}</g>
+  <text x="82" y="382" fill="#655F73" font-family="Arial, sans-serif" font-size="33">GDSII &amp; OASIS layout toolkit</text>`, 1200);
 
 // Windows reads a PNG payload per size from this little-endian ICO directory.
 const sizes = [16, 24, 32, 48, 64, 128, 256];
@@ -91,7 +95,7 @@ header.writeUInt16LE(1, 2);
 header.writeUInt16LE(sizes.length, 4);
 let offset = header.length;
 const icons = sizes.map((size, index) => {
-  const bytes = exportArt("", 100, 100, mark(themes.light, size <= 32), size, false);
+  const bytes = exportArt("", 100, 100, icon(size <= 32), size, false);
   const start = 6 + 16 * index;
   header[start] = header[start + 1] = size % 256;
   header.writeUInt16LE(1, start + 4);

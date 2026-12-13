@@ -30,26 +30,35 @@ func render(_ pixels: Int) -> Data {
         face.transform(using: AffineTransform(rotationByDegrees: 90))
     }
     face.close()
-    NSGradient(colors: [color(0x197FFB), color(0x2347D6), color(0x191364)])!.draw(in: face, angle: -67)
+    // A light ceramic tile with a fine rim at the system's optical margins.
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 22,
+                  color: color(0x291E46).withAlphaComponent(0.14).cgColor)
+    NSColor.white.setFill()
+    face.fill()
+    ctx.restoreGState()
+    color(0xE8E4F3).setStroke()
+    face.lineWidth = pixels <= 32 ? 13 : 5
+    face.stroke()
 
-    // A white resonator side-coupled to two rotationally symmetric bus waveguides.
-    let ring = NSBezierPath(ovalIn: CGRect(x: -138, y: -138, width: 276, height: 276))
-    ring.lineWidth = pixels <= 32 ? 80 : 72
-    NSColor.white.setStroke()
-    ring.stroke()
-
-    let bus = NSBezierPath()
-    bus.move(to: CGPoint(x: -247, y: 262))
-    bus.line(to: CGPoint(x: 58, y: 262))
-    bus.curve(to: CGPoint(x: 291, y: 62), controlPoint1: CGPoint(x: 187, y: 262),
-              controlPoint2: CGPoint(x: 163, y: 62))
-    bus.lineWidth = pixels <= 32 ? 72 : 64
-    bus.lineCapStyle = .round
-    for tint in [0xABFBFF, 0x4DE8FF] {
-        color(tint).setStroke()
-        bus.stroke()
-        bus.transform(using: AffineTransform(rotationByDegrees: 180))
+    // The launcher, GTK and WPF share the same top-down 100-unit mark.
+    let factor: CGFloat = 824 * (pixels <= 32 ? 0.76 : 0.72) / 100
+    ctx.scaleBy(x: factor, y: -factor)
+    ctx.translateBy(x: -50, y: -50)
+    ctx.setStrokeColor(color(0x6D3DE1).cgColor)
+    ctx.setLineWidth(16)
+    ctx.setLineCap(.butt)
+    for radius: CGFloat in [38, 11] {
+        ctx.move(to: CGPoint(x: 52 - radius, y: 6))
+        ctx.addLine(to: CGPoint(x: 52 - radius, y: 48))
+        ctx.addArc(center: CGPoint(x: 52, y: 48), radius: radius, startAngle: .pi,
+                   endAngle: .pi / 2, clockwise: true)
+        ctx.addLine(to: CGPoint(x: 94, y: 48 + radius))
+        ctx.strokePath()
     }
+    let dot: CGFloat = pixels <= 32 ? 16 : 15
+    ctx.setFillColor(color(0x6D3DE1).cgColor)
+    ctx.fillEllipse(in: CGRect(x: 78 - dot, y: 22 - dot, width: 2 * dot, height: 2 * dot))
     return image.representation(using: .png, properties: [:])!
 }
 
