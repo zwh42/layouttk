@@ -1,5 +1,6 @@
 """GTK 4 shell. The native controls hold UI state only."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -8,9 +9,20 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_foreign("cairo")
-from canvas import PALETTE, Canvas  # noqa: E402
+from canvas import MAX, MIN, PALETTE, Canvas  # noqa: E402
 from engine import EXAMPLE, Engine  # noqa: E402
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+
+def displacement(value):
+    """Interpret an exact signed DBU delta without passing it through a float."""
+    value = value.strip()
+    if len(value) > 20 or not re.fullmatch(r"[+-]?[0-9]+", value):
+        raise ValueError("Enter a signed integer in DBU for each offset.")
+    number = int(value)
+    if not MIN <= number <= MAX:
+        raise ValueError("Offsets must fit in signed 64-bit DBU.")
+    return number
 
 
 def box(*children, vertical=False, gap=6, margin=0):
@@ -209,7 +221,10 @@ class Viewer(Gtk.ApplicationWindow):
         self.engine = Engine()
         self.path = self.cell = None
         self.epoch = 0
-        self.busy = False
+        self.busy = self.confirming = False
+        self.editable = self.dirty = self.can_undo = self.can_redo = False
+        self.revision = self.saved_revision = 0
+        self.connect("close-request", self._close_requested)
         self.details = line()
         self.details.set_selectable(True)
         self.cursor = Gtk.Label()
@@ -264,6 +279,11 @@ class Viewer(Gtk.ApplicationWindow):
         action("open", self.choose_file, "<Control>o")
         action("example", lambda: self.open(EXAMPLE))
         action("compare", lambda: self.choose_file(compare=True), "<Control><Shift>o")
+        action("save-as", self.save_dialog, "<Control><Shift>s", "<Control>s")
+        action("undo", lambda: self.edit("undo"), "<Control>z")
+        action("redo", lambda: self.edit("redo"), "<Control><Shift>z", "<Control>y")
+        action("move", lambda: self.edit_dialog("move"), "<Control><Shift>m")
+        action("set-text", lambda: self.edit_dialog("set_text"), "<Control>e")
         action("fit", self.canvas.fit, "<Control>0")
         action("zoom-in", lambda: self.canvas.zoom(0.8), "<Control>plus", "<Control>equal")
         action("zoom-out", lambda: self.canvas.zoom(1.25), "<Control>minus")
@@ -288,8 +308,20 @@ class Viewer(Gtk.ApplicationWindow):
         bar.pack_start(
             action_button("open", "Open layout (Ctrl+O)", "document-open-symbolic", "Open")
         )
+        history = box(
+            action_button("undo", "Undo (Ctrl+Z)", "edit-undo-symbolic"),
+            action_button("redo", "Redo (Ctrl+Shift+Z)", "edit-redo-symbolic"),
+            gap=0,
+        )
+        history.add_css_class("linked")
+        bar.pack_start(history)
         bar.pack_start(self.spinner)
         menu = Gio.Menu()
+        selected = Gio.Menu()
+        selected.append("Move Instance…", "win.move")
+        selected.append("Edit Label…", "win.set-text")
+        menu.append_section("Selection", selected)
+        menu.append("Save a Copy…", "win.save-as")
         menu.append("Compare with…", "win.compare")
         menu.append("Check GDSII export", "win.check-gds")
         menu.append("Check OASIS export", "win.check-oas")
@@ -299,6 +331,9 @@ class Viewer(Gtk.ApplicationWindow):
             Gtk.MenuButton(
                 menu_model=menu, icon_name="open-menu-symbolic", tooltip_text="Layout actions"
             )
+        )
+        bar.pack_end(
+            action_button("save-as", "Save a copy (Ctrl+Shift+S)", "document-save-as-symbolic")
         )
         bar.pack_end(
             action_button("ruler", "Measure two points (Ctrl+M)", title="Measure", toggle=True)
@@ -336,6 +371,8 @@ class Viewer(Gtk.ApplicationWindow):
 
     def _busy(self, active):
         self.busy = active
+        if active:
+            self.epoch += 1
         self.spinner.set_spinning(active)
         self.nav.set_sensitive(not active)
         for name in (
@@ -354,6 +391,68 @@ class Viewer(Gtk.ApplicationWindow):
             self.lookup_action(name).set_enabled(
                 not active and (name in ("open", "example") or self.path is not None)
             )
+
+        self._edit_actions()
+
+    def _edit_actions(self):
+        item = self.canvas.selected or {}
+        movable = item.get("instance_element") is not None and item["kind"] != "proxy"
+        for name, enabled in (
+            ("save-as", self.path is not None),
+            ("move", movable),
+            ("set-text", item.get("kind") == "text"),
+            ("undo", self.can_undo),
+            ("redo", self.can_redo),
+        ):
+            self.lookup_action(name).set_enabled(self.editable and not self.busy and enabled)
+
+    @property
+    def unsaved(self):
+        # The engine always compares to the original file. A copy can be saved
+        # at any revision and undo/redo can return to that exact revision.
+        return self.dirty and self.revision != self.saved_revision
+
+    def _history(self, report):
+        self.editable = "revision" in report
+        self.can_undo = report.get("can_undo", False)
+        self.can_redo = report.get("can_redo", False)
+        self.dirty = report.get("dirty", False)
+        self.revision = report.get("revision", 0)
+        title = self.path.name + (" •" if self.unsaved else "")
+        self.title_label.set_text(title)
+        self.title_label.set_tooltip_text(str(self.path))
+        self.set_title(f"{title} — layouttk")
+
+    def _close_requested(self, _):
+        if self.busy or self.confirming:
+            return True
+        if not self.unsaved:
+            return False
+        self._confirm_discard(self.destroy)
+        return True
+
+    def _confirm_discard(self, proceed):
+        self.confirming = True
+        alert = Gtk.AlertDialog(
+            message=f"Save changes to {self.path.name} before continuing?",
+            detail="Save a copy to a new file or discard unsaved changes. The source stays intact.",
+            buttons=["Cancel", "Discard Changes", "Save a Copy…"],
+            cancel_button=0,
+            default_button=0,
+        )
+
+        def chosen(dialog, result):
+            self.confirming = False
+            try:
+                answer = dialog.choose_finish(result)
+            except GLib.Error:
+                return
+            if answer == 1:
+                proceed()
+            elif answer == 2:
+                self.save_dialog(proceed)
+
+        alert.choose(self, None, chosen)
 
     def _drop(self, target, file, x, y):
         if self.busy or not file.get_path():
@@ -390,7 +489,14 @@ class Viewer(Gtk.ApplicationWindow):
         dialog.open(self, None, finish)
 
     def open(self, path):
-        self.epoch += 1
+        if self.busy or self.confirming:
+            return
+        if self.unsaved:
+            self._confirm_discard(lambda: self._open(path))
+        else:
+            self._open(path)
+
+    def _open(self, path):
         self._busy(True)
 
         def opened(report, error):
@@ -400,18 +506,193 @@ class Viewer(Gtk.ApplicationWindow):
                 if self.path:
                     self.refresh()
                 return
-            self.path = path.resolve()
-            self.set_title(f"{path.name} — layouttk")
-            self.title_label.set_text(path.name)
-            self.title_label.set_tooltip_text(str(self.path))
+            self.path = path.absolute()
+            self.saved_revision = 0
+            self._history(report)
             self.canvas.nm = report["dbu_nm"]
             self.grid.set_text(f"{self.canvas.nm:.6g} nm / DBU")
             self.canvas.colors = self.nav.populate(report)
             self.pages.set_visible_child_name("view")
             self._busy(False)
-            self.choose_cell(self.nav.roots[0])
+            if self.nav.roots:
+                self.choose_cell(self.nav.roots[0])
+            else:
+                self.cell = None
+                self.subtitle.set_text("No cells")
+                self.canvas.clear_scene()
+                self.summary.set_text("Empty layout")
 
-        self.engine.request("open", opened, path=str(path.resolve()))
+        self.engine.request("open", opened, path=str(path.absolute()))
+
+    def save_dialog(self, proceed=None):
+        picker = Gtk.FileDialog(title="Save a copy to a new GDSII or OASIS file")
+        picker.set_initial_folder(Gio.File.new_for_path(str(self.path.parent)))
+        picker.set_initial_name(self.path.stem + "-edited" + self.path.suffix)
+
+        def finish(dialog, result):
+            try:
+                file = dialog.save_finish(result)
+            except GLib.Error as exc:
+                if not exc.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED):
+                    self.error(str(exc))
+                return
+            if not file.get_path():
+                self.error("Choose a local file.")
+                return
+            self.save_copy(Path(file.get_path()), proceed)
+
+        picker.save(self, None, finish)
+
+    def save_copy(self, destination, proceed=None):
+        if self.busy:
+            return
+        if destination.exists() or destination.is_symlink():
+            self.error("Choose a new file name. Existing files cannot be replaced.")
+            return
+        self._busy(True)
+
+        def saved(report, error):
+            if not error:
+                self.saved_revision = report["revision"]
+                self._history(report)
+            self._busy(False)
+            self.refresh()
+            if error:
+                self.error(error)
+                return
+            self._detail(f"Copy saved · {destination}")
+            if proceed:
+                proceed()
+
+        # Never resolve a final symlink into a different output path. The
+        # engine enforces no-replace semantics atomically at publication.
+        self.engine.request("save_as", saved, path=str(destination.absolute()))
+
+    def edit_dialog(self, op):
+        item = self.canvas.selected
+        if self.busy or not item or item["kind"] == "proxy":
+            return
+        moving = op == "move"
+        if moving:
+            cell, element = self.cell, item.get("instance_element")
+            if element is None:
+                return
+            title, action = "Move Instance", "Move"
+            note = (
+                "Moves the direct instance in this cell, including its contents. "
+                "Every use of the parent cell reflects this move."
+            )
+            inputs = [("ΔX (DBU)", "0"), ("ΔY (DBU)", "0")]
+        else:
+            if item["kind"] != "text":
+                return
+            cell, element = item["cell"], item["element"]
+            title, action = "Edit Label", "Apply"
+            note = (
+                "Changes this TEXT record in the definition and affects all instances of the cell."
+            )
+            inputs = [("Label", item["text"].replace("\x00", "�"))]
+        dialog = Gtk.Window(
+            title=title, transient_for=self, modal=True, default_width=440, resizable=False
+        )
+        scope = line(f"{cell}  ·  {'Reference' if moving else 'Text'} #{element}")
+        scope.set_tooltip_text(scope.get_text())
+        scope.add_css_class("heading")
+        content = box(
+            scope,
+            Gtk.Label(label=note, xalign=0, wrap=True, max_width_chars=48),
+            vertical=True,
+            margin=20,
+            gap=12,
+        )
+        entries = []
+        for caption, initial in inputs:
+            entry = Gtk.Entry(text=initial, hexpand=True, activates_default=True)
+            label = Gtk.Label(label=caption, xalign=0, width_chars=10)
+            label.set_mnemonic_widget(entry)
+            content.append(box(label, entry, gap=12))
+            entries.append(entry)
+        warning = Gtk.Label(xalign=0, wrap=True, max_width_chars=48, visible=False)
+        warning.add_css_class("error")
+        content.append(warning)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.connect("clicked", lambda *_: dialog.close())
+        apply = Gtk.Button(label=action)
+        apply.add_css_class("suggested-action")
+
+        def submit(*_):
+            try:
+                if moving:
+                    dx, dy = (displacement(entry.get_text()) for entry in entries)
+                    if not dx and not dy:
+                        raise ValueError("Change at least one offset.")
+                    params = {"dx": dx, "dy": dy}
+                else:
+                    text = entries[0].get_text()
+                    if not text.isascii() or "\x00" in text:
+                        raise ValueError("Use ASCII text without NUL characters.")
+                    if text == item["text"]:
+                        raise ValueError("Enter a different label.")
+                    params = {"text": text}
+            except ValueError as exc:
+                warning.set_text(str(exc))
+                warning.set_visible(True)
+                return
+            dialog.close()
+            self.edit(op, cell=cell, element=element, **params)
+
+        apply.connect("clicked", submit)
+        actions = box(cancel, apply, gap=8)
+        actions.set_halign(Gtk.Align.END)
+        content.append(actions)
+        dialog.set_child(content)
+        dialog.set_default_widget(apply)
+        escape = Gtk.EventControllerKey.new()
+
+        def key_pressed(_, key, *__):
+            if key == Gdk.KEY_Escape:
+                dialog.close()
+                return True
+            return False
+
+        escape.connect("key-pressed", key_pressed)
+        dialog.add_controller(escape)
+        entries[0].grab_focus()
+        entries[0].select_region(0, -1)
+        self._show_editor(dialog)
+
+    def _show_editor(self, dialog):
+        dialog.present()
+
+    def edit(self, op, **fields):
+        if self.busy:
+            return
+        self._busy(True)
+
+        def edited(report, error):
+            if not error:
+                self._history(report)
+                # Supported edits change extents, never the dependency graph
+                # or layer set. Retain expansion, search, visibility and camera.
+                for cell in report["cells"]:
+                    self.nav.cells[cell["name"]] = cell
+                self.canvas.bounds = self.nav.cells[self.cell]["bounds"]
+                self.canvas.clear_scene()
+            self._busy(False)
+            if error:
+                self.error(error)
+            else:
+                self._detail(
+                    {
+                        "move": "Instance moved",
+                        "set_text": "Label changed",
+                        "undo": "Change undone",
+                        "redo": "Change redone",
+                    }[op]
+                )
+            self.refresh()
+
+        self.engine.request(op, edited, **fields)
 
     def choose_cell(self, name):
         if name not in self.nav.cells:
@@ -459,6 +740,7 @@ class Viewer(Gtk.ApplicationWindow):
         self.engine.request("frame", ready, **fields)
 
     def _detail(self, value):
+        self._edit_actions()
         self.details.set_text(value)
         self.details.set_tooltip_text(value or None)
 

@@ -20,6 +20,8 @@ struct Inventory: Decodable, Sendable {
     let topCells: [String]
     let cells: [Cell]
     let layers: [Layer]
+    let revision: UInt64
+    let dirty, canUndo, canRedo: Bool
 }
 
 struct DrawItem: Decodable, Sendable {
@@ -31,6 +33,7 @@ struct DrawItem: Decodable, Sendable {
     let element: Int
     let path: String
     let localBounds: [Int]?
+    let instanceElement: Int?
 }
 
 struct Frame: Decodable, Sendable {
@@ -148,6 +151,18 @@ actor Engine {
         if let layers { args["layers"] = layers }
         return try request("frame", args)
     }
+
+    func move(cell: String, element: Int, dx: Int, dy: Int) throws -> Inventory {
+        try request("move", ["cell": cell, "element": element, "dx": dx, "dy": dy])
+    }
+
+    func setText(cell: String, element: Int, text: String) throws -> Inventory {
+        try request("set_text", ["cell": cell, "element": element, "text": text])
+    }
+
+    func undo() throws -> Inventory { try request("undo", [:]) }
+    func redo() throws -> Inventory { try request("redo", [:]) }
+    func saveAs(_ file: URL) throws -> Inventory { try request("save_as", ["path": file.path]) }
 
     func check(_ format: String) throws -> Preflight {
         try request("check", ["to": format])

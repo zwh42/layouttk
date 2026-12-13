@@ -24,11 +24,21 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <DockPanel Margin="14,10" LastChildFill="False">
-            <Button x:Name="OpenButton" Content="_Open…" Click="OpenClicked" ToolTip="Open a layout (Ctrl+O)"/>
-            <Button x:Name="Example" Margin="6,0,0,0" Content="Example" Click="ExampleClicked"
-                    ToolTip="Open the SiEPIC interferometer"/>
-            <StackPanel x:Name="Analysis" DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="False">
+        <WrapPanel Margin="14,8">
+            <StackPanel Orientation="Horizontal" Margin="0,2,16,2">
+                <Button x:Name="OpenButton" Content="_Open…" Click="OpenClicked" ToolTip="Open a layout (Ctrl+O)"/>
+                <Button x:Name="Example" Margin="6,0,0,0" Content="Example" Click="ExampleClicked"
+                        ToolTip="Open the SiEPIC interferometer"/>
+                <Button x:Name="SaveButton" Margin="6,0,0,0" Content="Save _As…" Click="SaveClicked" IsEnabled="False"
+                        ToolTip="Save a new copy without changing the original (Ctrl+Shift+S)"/>
+            </StackPanel>
+            <StackPanel x:Name="History" Orientation="Horizontal" Margin="0,2,16,2">
+                <Button x:Name="UndoButton" IsEnabled="False" Content="Undo" Click="UndoClicked"
+                        ToolTip="Undo the last edit (Ctrl+Z)"/>
+                <Button x:Name="RedoButton" IsEnabled="False" Content="Redo" Margin="4,0,0,0" Click="RedoClicked"
+                        ToolTip="Redo the last undone edit (Ctrl+Y)"/>
+            </StackPanel>
+            <StackPanel x:Name="Analysis" Orientation="Horizontal" Margin="0,2,16,2" IsEnabled="False">
                 <Button Content="_Compare…" Click="CompareClicked" ToolTip="Compare the selected cell with another file"/>
                 <ComboBox x:Name="Target" SelectedIndex="0" Margin="12,0,5,0" MinWidth="92"
                           AutomationProperties.Name="Target format">
@@ -37,14 +47,14 @@
                 </ComboBox>
                 <Button Content="_Preflight" Click="PreflightClicked" ToolTip="Check the full document for conversion issues"/>
             </StackPanel>
-            <StackPanel x:Name="Tools" Orientation="Horizontal" Margin="20,0,0,0" IsEnabled="False">
+            <StackPanel x:Name="Tools" Orientation="Horizontal" Margin="0,2,0,2" IsEnabled="False">
                 <Button Content="−" MinWidth="36" Click="ZoomOut" ToolTip="Zoom out (−)" AutomationProperties.Name="Zoom out"/>
                 <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn" ToolTip="Zoom in (+)" AutomationProperties.Name="Zoom in"/>
                 <Button Content="Fit" Click="FitClicked" ToolTip="Fit selected cell (F)"/>
                 <ToggleButton Margin="12,0,0,0" Content="Measure" x:Name="MeasureButton" Click="ToggleMeasure"
                               ToolTip="Mark two points to measure distance (M). Press Escape to clear."/>
             </StackPanel>
-        </DockPanel>
+        </WrapPanel>
         <Grid Grid.Row="1" x:Name="Workspace" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="232" MinWidth="160" MaxWidth="410"/>
@@ -95,9 +105,17 @@
                 <StackPanel Margin="12,8,16,14">
                     <TextBlock Text="Document" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="FileInfo" Style="{StaticResource Detail}"/>
+                    <TextBlock x:Name="EditStatus" Style="{StaticResource Detail}" FontWeight="SemiBold"
+                               AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
                     <Separator Margin="0,15"/>
                     <TextBlock Text="Selection" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="Selection" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
+                    <Button x:Name="MoveButton" Visibility="Collapsed" Content="Move instance…"
+                            HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="MoveClicked"
+                            ToolTip="Move the direct reference in the viewed cell by an exact DBU offset"/>
+                    <Button x:Name="LabelButton" Visibility="Collapsed" Content="Edit label…"
+                            HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="LabelClicked"
+                            ToolTip="Change this label in every instance of its defining cell"/>
                     <Separator Margin="0,15"/>
                     <TextBlock x:Name="ReportTitle" Text="Checks" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="Report" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>

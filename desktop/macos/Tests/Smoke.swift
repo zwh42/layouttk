@@ -25,6 +25,7 @@ struct Smoke {
         precondition(pins.items.contains { $0.text == "opt1" })
         let check = try await engine.check("gds")
         precondition(!check.canWrite && check.diagnostics.count == 29)
+        try await testEditing(engine: engine, info: info, top: top, example: example, pins: pins, view: view)
         let cursor = CGPoint(x: 258, y: 226)
         let target = view.world(cursor)
         view.zoom(by: 4, at: cursor)
@@ -45,6 +46,70 @@ struct Smoke {
         } catch is EngineError { }
         let same = try await engine.compare(gds, cell: sky.topCells[0])
         precondition(same.geometryEqual && same.storedEqual)
-        print("macOS smoke passed: bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight and comparison.")
+        print("macOS smoke passed: bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight, comparison, editing, undo/redo and Save As.")
+    }
+
+    @MainActor
+    static func testEditing(engine: Engine, info: Inventory, top: String, example: URL,
+                            pins: Frame, view: Viewport) async throws {
+        precondition(!info.dirty && !info.canUndo && !info.canRedo && info.revision == 0)
+        precondition(EditTarget.displacement(" -25 ") == -25 && EditTarget.displacement("+5") == 5)
+        precondition(EditTarget.displacement("1.2") == nil && EditTarget.displacement("99999999999999999999") == nil)
+        precondition(EditTarget.validLabel("A_PIN") && !EditTarget.validLabel("A\0B") && !EditTarget.validLabel("端口"))
+        let pin = pins.items.first { $0.text == "opt1" && $0.instanceElement != nil }!
+        let instance = pin.instanceElement!
+        let workspace = Workspace()
+        workspace.file = example
+        workspace.metadata = info
+        workspace.cell = top
+        workspace.selection = pin
+        precondition(workspace.moveTarget == .instance(parent: top, element: instance))
+        precondition(workspace.labelTarget == .label(definition: pin.cell, element: pin.element, original: "opt1"))
+        precondition(!workspace.hasUnsavedChanges && !workspace.canUndo && !workspace.canRedo)
+        workspace.editTarget = workspace.moveTarget
+        precondition(workspace.moveTarget == nil && workspace.labelTarget == nil && !workspace.ready)
+        workspace.editTarget = nil
+        let moved = try await engine.move(cell: top, element: instance, dx: -7, dy: 11)
+        precondition(moved.dirty && moved.canUndo && !moved.canRedo)
+        workspace.metadata = moved
+        precondition(workspace.hasUnsavedChanges && workspace.canUndo && !workspace.canRedo)
+        let edited = try await engine.setText(cell: pin.cell, element: pin.element, text: "A_PIN")
+        precondition(edited.dirty && edited.revision != moved.revision)
+        let stepBack = try await engine.undo()
+        precondition(stepBack.canUndo && stepBack.canRedo && stepBack.revision == moved.revision)
+        let restored = try await engine.undo()
+        precondition(!restored.dirty && restored.canRedo && !restored.canUndo)
+        workspace.metadata = restored
+        precondition(!workspace.hasUnsavedChanges && !workspace.canUndo && workspace.canRedo)
+        let same = try await engine.compare(example, cell: top)
+        precondition(same.geometryEqual && same.storedEqual)
+        _ = try await engine.redo()
+        let redone = try await engine.redo()
+        precondition(redone.revision == edited.revision && redone.canUndo && !redone.canRedo)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let copy = directory.appendingPathComponent("edited copy.oas")
+        let saved = try await engine.saveAs(copy)
+        precondition(saved.dirty && saved.revision == edited.revision)
+        let validator = NewLayoutDestination()
+        try validator.panel(validator, validate: directory.appendingPathComponent("new.gds"))
+        let data = try Data(contentsOf: copy)
+        do {
+            try validator.panel(validator, validate: copy)
+            fatalError("The destination validator accepted an existing file")
+        } catch is EngineError {}
+        do {
+            _ = try await engine.saveAs(copy)
+            fatalError("The worker accepted an existing file")
+        } catch is EngineError {}
+        let preserved = try Data(contentsOf: copy)
+        precondition(preserved == data)
+        let loaded = try await engine.open(copy)
+        precondition(!loaded.dirty && !loaded.canUndo && !loaded.canRedo)
+        let after = try await engine.frame(cell: top, window: view.window, layers: [[1, 10]], scale: view.dbuPerPoint)
+        let expected = [pin.points[0][0] - 7, pin.points[0][1] + 11]
+        precondition(after.items.contains { $0.text == "A_PIN" && $0.points.first == expected })
     }
 }

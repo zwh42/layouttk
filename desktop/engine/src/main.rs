@@ -1,9 +1,10 @@
-//! Single-document, read-only desktop worker. The owning window controls its lifetime.
+//! Single-document desktop worker. The owning window controls its lifetime.
 mod document;
+mod editor;
 
-use document::{compare, open_report, preflight, read_layout};
+use document::{compare, preflight, read_layout};
+use editor::{Edit, Editor};
 use layouttk::Layer;
-use layouttk::hierarchy::scene::SceneIndex;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, Read, Write};
@@ -32,6 +33,22 @@ enum Command {
         window: [i64; 4],
         layers: Option<Vec<[u32; 2]>>,
         dbu_per_pixel: f64,
+    },
+    Move {
+        cell: String,
+        element: usize,
+        dx: i64,
+        dy: i64,
+    },
+    SetText {
+        cell: String,
+        element: usize,
+        text: String,
+    },
+    Undo,
+    Redo,
+    SaveAs {
+        path: PathBuf,
     },
     Check {
         to: String,
@@ -74,6 +91,7 @@ impl From<layouttk::Error> for Failure {
         let code = match error {
             layouttk::Error::Invalid(_) => "invalid_layout",
             layouttk::Error::Unsupported(_) => "unsupported",
+            layouttk::Error::Io(ref e) if e.kind() == io::ErrorKind::FileTooLarge => "file_limit",
             layouttk::Error::Io(_) => "io",
         };
         Self::new(code, error)
@@ -126,13 +144,13 @@ fn success(id: i64, report: impl Serialize) -> Result<Vec<u8>> {
 
 #[derive(Default)]
 struct Session {
-    scene: Option<SceneIndex>,
+    editor: Option<Editor>,
 }
 
 impl Session {
-    fn current(&self) -> Result<&SceneIndex> {
-        self.scene
-            .as_ref()
+    fn current(&mut self) -> Result<&mut Editor> {
+        self.editor
+            .as_mut()
             .ok_or_else(|| Failure::new("no_document", "Open a layout first"))
     }
 
@@ -140,12 +158,28 @@ impl Session {
         let id = request.id;
         match request.command {
             Command::Open { path } => {
-                let scene = SceneIndex::new(read_layout(&path)?)?;
-                let reply = success(id, open_report(&scene)?)?;
+                let editor = Editor::open(&path)?;
+                let reply = editor.inventory(id)?;
                 // Keep the previous snapshot until the full metadata reply is ready.
-                self.scene = Some(scene);
+                self.editor = Some(editor);
                 Ok(reply)
             }
+            Command::Move {
+                cell,
+                element,
+                dx,
+                dy,
+            } => self
+                .current()?
+                .edit(id, &cell, element, Edit::Move { dx, dy }),
+            Command::SetText {
+                cell,
+                element,
+                text,
+            } => self.current()?.edit(id, &cell, element, Edit::Text(text)),
+            Command::Undo => self.current()?.undo(id),
+            Command::Redo => self.current()?.redo(id),
+            Command::SaveAs { path } => self.current()?.save_as(id, &path),
             Command::Frame {
                 cell,
                 window,
@@ -158,7 +192,7 @@ impl Session {
                         .map(|[number, datatype]| Layer { number, datatype })
                         .collect::<BTreeSet<_>>()
                 });
-                let items = self.current()?.render(
+                let items = self.current()?.scene().render(
                     &cell,
                     window,
                     layers.as_ref(),
@@ -167,10 +201,11 @@ impl Session {
                 )?;
                 success(id, items)
             }
-            Command::Check { to } => success(id, preflight(self.current()?.layout(), &to)?),
-            Command::Compare { path, cell } => {
-                success(id, compare(self.current()?, &read_layout(&path)?, &cell)?)
-            }
+            Command::Check { to } => success(id, preflight(self.current()?.scene().layout(), &to)?),
+            Command::Compare { path, cell } => success(
+                id,
+                compare(self.current()?.scene(), &read_layout(&path)?, &cell)?,
+            ),
         }
     }
 

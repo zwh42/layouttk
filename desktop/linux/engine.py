@@ -32,7 +32,7 @@ class Engine:
     def request(self, op, callback, **params):
         """Only the newest queued frame matters, including during a drag."""
         self.serial += 1
-        if op in ("frame", "open"):
+        if op in ("frame", "open", "move", "set_text", "undo", "redo"):
             self.queue = deque(job for job in self.queue if job[0]["op"] != "frame")
         self.queue.append((dict(id=self.serial, op=op, **params), callback))
         self._next()

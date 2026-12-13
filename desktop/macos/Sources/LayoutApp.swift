@@ -1,12 +1,30 @@
 import SwiftUI
 
+@MainActor
+final class LayoutDelegate: NSObject, NSApplicationDelegate {
+    weak var workspace: Workspace?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        workspace?.allowDiscard() == false ? .terminateCancel : .terminateNow
+    }
+}
+
 @main
 struct LayoutApp: App {
+    @NSApplicationDelegateAdaptor(LayoutDelegate.self) private var delegate
     @State private var model = Workspace()
     var body: some Scene {
         Window("layouttk", id: "main") {
             WorkspaceView(model: model)
                 .frame(minWidth: 780, minHeight: 510)
+                .onAppear { delegate.workspace = model }
+                .windowDismissBehavior(model.writing ? .disabled : .automatic)
+                .dismissalConfirmationDialog("Discard unsaved changes?", shouldPresent: model.hasUnsavedChanges) {
+                    Button("Discard Changes", role: .destructive) { model.discardDocument() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("The original file is unchanged. Use Save As to keep a copy of your edits.")
+                }
                 .onOpenURL { model.open($0) }
                 .task {
                     guard model.file == nil, model.loading == nil else { return }
@@ -28,6 +46,17 @@ struct LayoutApp: App {
                     Button("OASIS") { model.check("oas") }
                 }.disabled(model.file == nil)
             }
+            CommandGroup(replacing: .saveItem) {
+                Button("Save As…") { model.chooseDestination() }
+                    .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(!model.ready)
+            }
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { model.historyCommand(redo: false) }
+                    .keyboardShortcut("z").disabled(!model.canUndo && !model.editingField)
+                Button("Redo") { model.historyCommand(redo: true) }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(!model.canRedo && !model.editingField)
+            }
             CommandGroup(after: .toolbar) {
                 Button("Fit Cell") { model.fit() }.keyboardShortcut("0")
                 Button("Zoom In") { model.zoom(1.5) }.keyboardShortcut("=")
@@ -40,6 +69,12 @@ struct LayoutApp: App {
                 Button("Inspect") { model.tool = .inspect }.keyboardShortcut("1")
                 Button("Measure") { model.tool = .measure }.keyboardShortcut("2")
                 Button("Clear Selection") { model.clearSelection() }.keyboardShortcut(.escape, modifiers: [])
+                    .disabled(model.editTarget != nil)
+                Divider()
+                Button("Move Instance…") { model.editTarget = model.moveTarget }
+                    .keyboardShortcut("m", modifiers: [.command, .shift]).disabled(model.moveTarget == nil)
+                Button("Edit Label…") { model.editTarget = model.labelTarget }
+                    .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(model.labelTarget == nil)
             }
         }
     }
@@ -64,6 +99,9 @@ struct WorkspaceView: View {
             .inspector(isPresented: $model.inspector) {
                 Inspector(model: model).inspectorColumnWidth(min: 230, ideal: 270, max: 460)
             }
+        }
+        .sheet(item: $model.editTarget) { target in
+            EditSheet(model: model, target: target)
         }
         .alert("Layout Error", isPresented: Binding(get: { model.error != nil },
                 set: { if !$0 { model.error = nil } })) {
@@ -110,6 +148,11 @@ struct WorkspaceView: View {
     @ToolbarContentBuilder private var tools: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
             Button("Open…", systemImage: "folder") { model.chooseFile() }.help("Open Layout (⌘O)")
+                .disabled(model.writing)
+        }
+        ToolbarItem(placement: .navigation) {
+            Button("Save As…", systemImage: "square.and.arrow.down") { model.chooseDestination() }
+                .keyboardShortcut("s").help("Save a new copy (⌘S)").disabled(!model.ready)
         }
         ToolbarItem(placement: .principal) {
             Picker("Tool", selection: $model.tool) {
@@ -153,6 +196,12 @@ struct StatusBar: View {
                 } else { Text("Select two points · Hold Shift to constrain") }
             } else {
                 Text(model.cell).lineLimit(1).truncationMode(.middle)
+            }
+            if model.hasUnsavedChanges {
+                Label("Edited", systemImage: "pencil")
+            } else if let url = model.copyURL {
+                Label("Saved \(url.lastPathComponent)", systemImage: "checkmark.circle")
+                    .lineLimit(1).truncationMode(.middle).help(url.path)
             }
             Spacer()
             if let cursor = model.cursor {

@@ -39,6 +39,8 @@ pub struct SceneItem {
     pub cell: String,
     /// Zero-based index in the source cell, including unselected records.
     pub element: usize,
+    /// First reference record in the selected root, or None for direct shapes and proxies.
+    pub instance_element: Option<usize>,
     /// Reference record numbers and zero-based `[column,row]` or `[offset]` indices.
     pub path: String,
     /// Before ancestor transforms and repetition, in cell-local DBU.
@@ -330,13 +332,14 @@ impl SceneIndex {
             scene: Scene::default(),
             pending: Vec::new(),
         };
-        frame.enter(root, Placement::identity(), cell.to_owned())?;
+        frame.enter(root, Placement::identity(), cell.to_owned(), None)?;
         frame.run()
     }
 }
 
 struct Instance {
     cell: usize,
+    instance_element: Option<usize>,
     at: Placement,
     path: String,
 }
@@ -385,15 +388,28 @@ impl<'a> Frame<'a> {
             })
     }
 
-    fn enter(&mut self, cell: usize, at: Placement, path: String) -> Result<()> {
+    fn enter(
+        &mut self,
+        cell: usize,
+        at: Placement,
+        path: String,
+        instance_element: Option<usize>,
+    ) -> Result<()> {
         if path.len() > MAX_PATH_BYTES {
             return Err(Error::invalid("scene instance path exceeds 8192 bytes"));
         }
         if let Some(root) = &self.index.cells[cell].root
             && self.first_visible(cell).is_some()
         {
-            self.pending
-                .push((Rc::new(Instance { cell, at, path }), Task::Visit(root)));
+            self.pending.push((
+                Rc::new(Instance {
+                    cell,
+                    at,
+                    path,
+                    instance_element,
+                }),
+                Task::Visit(root),
+            ));
         }
         Ok(())
     }
@@ -486,6 +502,7 @@ impl<'a> Frame<'a> {
                             layer: [layer.number, layer.datatype],
                             cell: source.name.clone(),
                             element: id,
+                            instance_element: None,
                             path: format!("{}/#{}[{}..{},{}..{}]", parent.path, id, c0, c1, r0, r1),
                             points: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
                             text: None,
@@ -535,6 +552,7 @@ impl<'a> Frame<'a> {
                 target,
                 place,
                 format!("{}/{}#{}{}", parent.path, cell, id, suffix),
+                parent.instance_element.or(Some(id)),
             );
         }
         self.draw(parent, entry, base, at, layer, suffix)
@@ -640,6 +658,7 @@ impl<'a> Frame<'a> {
             layer: [layer.number, layer.datatype],
             cell: self.index.layout.cells[parent.cell].name.clone(),
             element: entry.id,
+            instance_element: parent.instance_element,
             path: format!("{}{}", parent.path, suffix),
             points,
             text,

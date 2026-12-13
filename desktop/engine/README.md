@@ -1,19 +1,21 @@
 # layouttk desktop engine
 
-Each native window starts its own `layouttk-engine` child process with private stdin and stdout pipes. It keeps one decoded layout and a cached Rust `SceneIndex`. The shell owns the camera, selection, rendering, platform file dialogs and commands. The worker reads local files, never opens a network listener and never writes a layout. It exits at EOF. A restart requires another `open`.
+Each native window starts its own `layouttk-engine` child process with private stdin and stdout pipes. It keeps one decoded layout and a cached Rust `SceneIndex`. The shell owns the camera, selection, rendering, platform file dialogs and commands. The worker reads local files and performs edits in memory. Only `save_as` writes a new local layout, always at an unused path. No network listener is opened. At EOF the worker exits and discards its working copy, so prompt before replacing or closing a modified document.
 
 Build and test from this directory.
 
 ```sh
 cargo build --release --locked
 cargo test --locked --all-features
+# Optional round trip with an independent reader.
+uv run --no-project --python 3.11 --with klayout==0.30.14 python tests/interop.py
 ```
 
 The executable is `target/release/layouttk-engine` (`.exe` on Windows). It uses the library in the repository root with all default features disabled. The command-line tool, Python installation and desktop runtime have separate dependency sets.
 
 ## Protocol v1
 
-Write one UTF-8 JSON object followed by LF per request. Read exactly one compact JSON object followed by LF per request in order. There is no startup greeting. Requests carry a signed 64-bit integer `id` and an `op`. Use monotonically increasing IDs to discard stale frames. Keep one frame in flight and coalesce camera updates while it renders. A completed `open` replaces the worker's document even if the shell discards the reply, so serialize document changes separately from viewport updates.
+Write one UTF-8 JSON object followed by LF per request. Read exactly one compact JSON object followed by LF per request in order. There is no startup greeting. Requests carry a signed 64-bit integer `id` and an `op`. Use monotonically increasing IDs to discard stale frames. Keep one frame in flight and coalesce camera updates while it renders. A completed `open` replaces the worker's document even if the shell discards the reply, so serialize document changes separately from viewport updates. Invalidate selections, stale frames and comparison bookmarks on document changes. Request a fresh frame after a successful edit, undo or redo.
 
 ```json
 {"id":1,"op":"open","path":"/absolute/path/to/chip.oas"}
@@ -22,7 +24,7 @@ Write one UTF-8 JSON object followed by LF per request. Read exactly one compact
 {"id":4,"op":"compare","cell":"TOP","path":"/absolute/path/to/revision.gds"}
 ```
 
-Successful processing returns `{"id":3,"ok":true,"report":{"can_write":true,"diagnostics":[]}}`. A failed operation returns e.g. `{"id":2,"ok":false,"code":"no_document","error":"Open a layout first"}`. A malformed or oversized request without a recoverable ID uses 0. Failure codes include `invalid_request`, `request_limit`, `response_limit`, `no_document`, `not_file`, `file_limit`, `io`, `invalid_layout`, `unsupported` and `ambiguous_top`. A negative preflight or a measured difference is a successful operation. Read the report flags.
+Successful processing returns `{"id":3,"ok":true,"report":{"can_write":true,"diagnostics":[]}}`. A failed operation returns e.g. `{"id":2,"ok":false,"code":"no_document","error":"Open a layout first"}`. A malformed or oversized request without a recoverable ID uses 0. Failure codes include `invalid_request`, `request_limit`, `response_limit`, `no_document`, `not_file`, `file_limit`, `io`, `invalid_layout`, `unsupported`, `ambiguous_top`, `invalid_edit`, `history_empty`, `history_limit` and `target_exists`. A negative preflight or a measured difference is a successful operation. Read the report flags.
 
 Coordinates are signed integer database units (DBU), positive Y upward. Bounds and windows use `[x0,y0,x1,y1]`. The GUI converts DBU to physical lengths using `dbu_nm` and maps Y into the platform's display coordinates.
 
@@ -31,7 +33,7 @@ Coordinates are signed integer database units (DBU), positive Y upward. Bounds a
 Supply an absolute path to a regular GDSII or OASIS file. Format detection uses file contents. The engine replaces its snapshot only after decoding, indexing and serializing the complete metadata report. If any step fails the previous document stays open. Subsequent changes on disk do not affect the loaded snapshot.
 
 ```json
-{"dbu_nm":1.0,"top_cells":["TOP"],"cells":[{"name":"TOP","bounds":[0,0,50,20],"dependencies":[]}],"layers":[{"number":1,"datatype":0,"name":null}]}
+{"revision":0,"dirty":false,"can_undo":false,"can_redo":false,"dbu_nm":1.0,"top_cells":["TOP"],"cells":[{"name":"TOP","bounds":[0,0,50,20],"dependencies":[]}],"layers":[{"number":1,"datatype":0,"name":null}]}
 ```
 
 `top_cells` contains every root. Each cell row lists its distinct direct dependencies. Bounds are conservative extents in that cell's own coordinates, including descendants and text anchors. Empty cells have null bounds. Allow a nonzero camera margin for point or line bounds. A layer name is the first applicable embedded shape or text name, or null. The numeric pair remains authoritative even for named layers.
@@ -41,14 +43,39 @@ Supply an absolute path to a regular GDSII or OASIS file. Format detection uses 
 Supply the cell to view, a nonempty window in its coordinates, and a positive finite scale in DBU per display pixel. `layers` is an allowlist of layer and datatype pairs. Omit it to show all layers. An empty list shows none.
 
 ```json
-{"items":[{"kind":"polygon","layer":[1,0],"cell":"TOP","element":0,"path":"TOP","points":[[0,0],[50,0],[50,20],[0,20]],"text":null,"local_bounds":[0,0,50,20]}],"truncated":false}
+{"items":[{"kind":"polygon","layer":[1,0],"cell":"TOP","element":0,"instance_element":null,"path":"TOP","points":[[0,0],[50,0],[50,20],[0,20]],"text":null,"local_bounds":[0,0,50,20]}],"truncated":false}
 ```
 
 - `polygon`, `path` and `circle` items carry complete, implicitly closed outlines in the selected cell's coordinates. Clip to the viewport while drawing. Curve sampling varies with scale.
 - `text` carries a label and a single point at its transformed anchor.
 - `proxy` represents a subpixel array block by a bounding box. Zoom in for individual objects. Treat proxy bounds and display approximations as preview data only.
 - `cell` and zero-based `element` identify the source definition and stored record. `path` identifies the placement, including reference and repetition indices. `local_bounds` refers to the original definition before parent transformations and repetition, or is null for a proxy.
+- `instance_element` is the zero-based index of the first reference in the selected root, even if the selected object is nested deeper in the hierarchy. Direct shapes, direct text and array proxies have a null value. Never parse `path` to infer an edit target.
 - `truncated` indicates incomplete coverage at a resource limit. Show the warning and ask the user to zoom in or filter layers.
+
+### move, set_text, undo and redo
+
+The following example assumes the selected root `TOP` contains a reference at index 2 and its child `PAD` has a label at index 1.
+
+```json
+{"id":5,"op":"move","cell":"TOP","element":2,"dx":25,"dy":-10}
+{"id":6,"op":"set_text","cell":"PAD","element":1,"text":"OUT"}
+{"id":7,"op":"undo"}
+{"id":8,"op":"redo"}
+{"id":9,"op":"save_as","path":"/absolute/path/to/chip-revision.oas"}
+```
+
+- To move the first placement under the displayed cell, pass the **displayed cell** as `cell` and the item's `instance_element` as `element`. The displacement is in that cell's signed integer DBU. It changes one direct reference record and leaves the target definition and sibling placements alone. If the displayed cell itself is reused elsewhere, each occurrence of that definition reflects the change. Array moves, wrong record types, unknown records and coordinate overflow are rejected.
+- To rename a label, use the **source definition** from the text item's `cell` and `element`. The replacement must be ASCII without NUL. This changes the entire stored text record, including every occurrence of a repeated label and every placement of that cell. It preserves position, style, repetition and record properties. The new string is detached from the original OASIS TEXTSTRING alias. The old table entry and its properties stay intact, and undo restores the binding. A new value that would implicitly capture unrelated table annotations is rejected.
+- Each successful command in this example returns the same inventory schema as `open`, including refreshed bounds and history flags. `revision` is zero when newly opened. Each actual edit gets a new revision within that session. Undo and redo restore previous revision numbers. An edit after undo discards the redo branch. Zero displacement or a replacement equal to the old text leaves the timeline unchanged.
+- `dirty` means the current revision differs from the opening revision. A save writes a copy and leaves `dirty`, `revision`, `can_undo`, `can_redo`, the source identity and the working document unchanged. To suppress a close prompt after a successful save, compare the current revision against the most recent saved revision for that document. Reset that saved marker on a successful open.
+- The engine validates and indexes the candidate before publishing the new state. An invalid edit, failed save or empty undo/redo leaves the previous working copy and history usable. `frame`, `check` and `compare` always use the current working copy.
+
+### save_as
+
+Supply an absolute local path. Its extension selects the target format, case insensitive (`.gds`, `.gdsii`, `.gds2`, `.oas` or `.oasis`). The parent directory must exist. Select a fresh name, even when exporting a second copy of the same revision. The operation rejects the original path and any existing destination, including links and dangling symlinks.
+
+The shared encoder writes all definitions, properties and layers, regardless of visibility. Encoding and flushing a temporary file in the destination directory precede publication without overwrite. If another writer creates the path in the meantime, the worker fails and leaves that file intact. Run `check` to inspect target-format limitations before saving. Neither preflight nor saving changes grid precision, expands compact arrays or converts the displayed outlines back into shapes.
 
 ### check
 
@@ -62,7 +89,9 @@ The report shares the CLI's `verify` fields, including separate `stored_equal` a
 
 ## Resource bounds
 
-A request including LF is limited to 1 MiB. Oversized lines are drained before the next request. Report JSON is capped at 32 MiB before the terminating LF. Error messages are capped at 8192 UTF-8 bytes before JSON escaping. Each input file is limited to 512 MiB. The decoder separately enforces the library's default 512 MiB retained OASIS data budget. Larger layouts can be filtered or clipped with the CLI before inspection. These file and decoder limits do not cap process memory.
+A request including LF is limited to 1 MiB. Oversized lines are drained before the next request. Report JSON is capped at 32 MiB before the terminating LF. Error messages are capped at 8192 UTF-8 bytes before JSON escaping. Each input and saved copy is limited to 512 MiB. The decoder separately enforces the library's default 512 MiB retained OASIS data budget. Larger layouts can be filtered or clipped with the CLI before inspection. These file and decoder limits do not cap process memory.
+
+Undo and redo share a history of at most 100 edits and 8 MiB of combined old and new label bytes. Older changes are evicted first. If the opening revision is no longer reachable, undoing all retained edits still leaves `dirty` true. History entries retain only changed fields, while applying an edit, undo or redo temporarily requires both the existing model and the candidate with their spatial indices.
 
 Frames allow 25,000 items, 500,000 output vertices, two million candidate contour points, 2 MiB of strings and one million traversal steps. The scene index allows four million layer memberships across all definitions. An instance path exceeding 8192 bytes fails its frame.
 

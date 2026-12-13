@@ -5,7 +5,8 @@ using System.Text.Json;
 
 namespace Layouttk;
 
-internal sealed record Document(double DbuNm, string[] TopCells, Cell[] Cells, Layer[] Layers);
+internal sealed record Document(double DbuNm, string[] TopCells, Cell[] Cells, Layer[] Layers,
+    bool Dirty, bool CanUndo, bool CanRedo, ulong Revision);
 internal sealed record Cell(string Name, long[]? Bounds, string[] Dependencies);
 internal sealed record Layer(uint Number, uint Datatype, string? Name)
 {
@@ -13,7 +14,7 @@ internal sealed record Layer(uint Number, uint Datatype, string? Name)
 }
 internal sealed record Frame(Item[] Items, bool Truncated);
 internal sealed record Item(string Kind, uint[] Layer, long[][] Points, string? Text,
-    string Cell, int Element, string Path, long[]? LocalBounds);
+    string Cell, int Element, string Path, long[]? LocalBounds, int? InstanceElement);
 internal sealed record Check(bool CanWrite, Diagnostic[] Diagnostics);
 internal sealed record Diagnostic(string? Cell, string Field, string Reason);
 internal sealed record Comparison(bool GeometryEqual, bool StoredEqual, bool LibraryPropertiesDiffer,
@@ -84,6 +85,18 @@ internal sealed class Engine : IDisposable
     public Task<Document> Open(string path) =>
         Send<Document>(id => new { id, op = "open", path = Path.GetFullPath(path) });
 
+    public Task<Document> Move(string cell, int element, long dx, long dy) =>
+        Send<Document>(id => new { id, op = "move", cell, element, dx, dy });
+
+    public Task<Document> SetText(string cell, int element, string text) =>
+        Send<Document>(id => new { id, op = "set_text", cell, element, text });
+
+    public Task<Document> Undo() => Send<Document>(id => new { id, op = "undo" });
+    public Task<Document> Redo() => Send<Document>(id => new { id, op = "redo" });
+
+    public Task<Document> SaveAs(string path) =>
+        Send<Document>(id => new { id, op = "save_as", path = Path.GetFullPath(path) });
+
     public Task<Frame> Render(string cell, long[] window, uint[][]? layers, double scale) =>
         Send<Frame>(id => new { id, op = "frame", cell, window, layers, dbu_per_pixel = scale });
 
@@ -106,6 +119,8 @@ internal sealed class Engine : IDisposable
             }
             var id = ++counter;
             var json = JsonSerializer.Serialize(request(id), Json);
+            if (Encoding.UTF8.GetByteCount(json) >= 1024 * 1024)
+                throw new InvalidDataException("Request exceeds 1 MiB. Shorten the label or select fewer layers.");
             await process.StandardInput.WriteAsync(json + "\n").ConfigureAwait(false);
             await process.StandardInput.FlushAsync().ConfigureAwait(false);
             string line = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false)

@@ -3,6 +3,7 @@ import SwiftUI
 struct Sidebar: View {
     @Bindable var model: Workspace
     @State private var filter = ""
+    @FocusState private var searchFocused: Bool
 
     // Use path-based expansion: shared definitions can occur under many parents.
     private struct Row: Identifiable {
@@ -38,6 +39,8 @@ struct Sidebar: View {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Find a cell", text: $filter).textFieldStyle(.plain)
+                        .focused($searchFocused)
+                        .onChange(of: searchFocused) { _, focused in model.searchFocused = focused }
                     if !filter.isEmpty {
                         Button("Clear", systemImage: "xmark.circle.fill") { filter = "" }
                             .buttonStyle(.plain).labelStyle(.iconOnly)
@@ -158,6 +161,16 @@ struct Inspector: View {
                 Section("Selection") {
                     LabeledContent("Kind", value: NSLocalizedString(item.kind.capitalized, comment: "Object type"))
                     if let text = item.text { Text(text).fontWeight(.medium) }
+                    if let target = model.moveTarget {
+                        Button("Move Instance…", systemImage: "arrow.up.and.down.and.arrow.left.and.right") {
+                            model.editTarget = target
+                        }.help("Move Instance (⇧⌘M)")
+                    }
+                    if let target = model.labelTarget {
+                        Button("Edit Label…", systemImage: "character.cursor.ibeam") {
+                            model.editTarget = target
+                        }.help("Edit Label (⇧⌘L)")
+                    }
                     LabeledContent("Layer", value: item.layer.map(String.init).joined(separator: "/"))
                     LabeledContent("Cell", value: item.cell)
                     LabeledContent("Record", value: String(item.element))

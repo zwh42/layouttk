@@ -1,6 +1,7 @@
 //! Exercise the same long-lived, line-oriented process used by native clients.
 use layouttk::{
-    Array, Element, Interval, Layer, LayerName, Layout, PathEnds, Point, Repetition, Transform,
+    Array, Element, Interval, Layer, LayerName, Layout, PathEnds, Point, Property, Repetition,
+    Transform,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
@@ -39,12 +40,18 @@ impl Engine {
         reply["report"].clone()
     }
 
-    fn failure(&mut self, request: Value, code: &str) {
+    fn rejected(&mut self, request: Value) -> Value {
         let reply = self.exchange(&request.to_string());
         assert_eq!(reply["id"], request["id"], "{reply}");
         assert_eq!(reply["ok"], false, "{reply}");
-        assert_eq!(reply["code"], code, "{reply}");
+        assert!(reply["code"].is_string(), "{reply}");
         assert!(reply["error"].is_string(), "{reply}");
+        reply
+    }
+
+    fn failure(&mut self, request: Value, code: &str) {
+        let reply = self.rejected(request);
+        assert_eq!(reply["code"], code, "{reply}");
     }
 }
 
@@ -61,6 +68,10 @@ impl Drop for Engine {
 }
 
 fn write_mask(path: &Path, label: &str, shift: i64) {
+    layouttk::write(&mask(label, shift), path).unwrap();
+}
+
+fn mask(label: &str, shift: i64) -> Layout {
     let mut chip = Layout::new("REVIEW", 1e-9).unwrap();
     chip.add_cell("TOP").unwrap();
     let leaf = chip.add_cell("PAD").unwrap();
@@ -93,7 +104,7 @@ fn write_mask(path: &Path, label: &str, shift: i64) {
         },
     )
     .unwrap();
-    layouttk::write(&chip, path).unwrap();
+    chip
 }
 
 #[test]
@@ -432,4 +443,300 @@ fn compare_limits_magnified_circles_and_round_path_caps() {
             .unwrap();
         assert!(error.to_string().contains("vertex limit"), "{error}");
     }
+}
+
+fn history(report: &Value, dirty: bool, undo: bool, redo: bool) {
+    assert_eq!(report["revision"].as_u64().unwrap() != 0, dirty, "{report}");
+    assert_eq!(report["dirty"], dirty, "{report}");
+    assert_eq!(report["can_undo"], undo, "{report}");
+    assert_eq!(report["can_redo"], redo, "{report}");
+}
+
+#[test]
+fn edits_target_one_instance_or_a_shared_definition_and_save_both_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap();
+    let path = folder.join("source.gds");
+    let mut chip = mask("IN", 0);
+    chip.cells[1].elements[1].set_properties(vec![Property::gds(7, b"PIN")]);
+    let die = chip.add_cell("DIE").unwrap();
+    for x in [0, 200] {
+        die.elements.push(Element::Reference {
+            cell: "TOP".into(),
+            origin: Point { x, y: 0 },
+            transform: Transform::default(),
+            array: None,
+        });
+    }
+    die.elements[1].set_properties(vec![Property::gds(8, b"KEEP")]);
+    layouttk::write(&chip, &path).unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let mut engine = Engine::start();
+    let initial = engine.report(json!({"id":1,"op":"open","path":path}));
+    history(&initial, false, false, false);
+
+    // Both instances lead to PAD#1 via TOP#0. Only DIE#1 should move.
+    let labels = |id, cell| {
+        json!({
+            "id":id, "op":"frame", "cell":cell, "window":[-100,-200,800,100],
+            "layers":[[1,10]], "dbu_per_pixel":0.25
+        })
+    };
+    let local = engine.report(labels(2, "PAD"));
+    assert_eq!(
+        local["items"][0].get("instance_element"),
+        Some(&Value::Null)
+    );
+    let moved = engine.report(json!({"id":3,"op":"move","cell":"DIE","element":1,"dx":37,"dy":-5}));
+    history(&moved, true, true, false);
+    assert_ne!(initial["cells"], moved["cells"]);
+    let changed =
+        engine.report(json!({"id":4,"op":"set_text","cell":"PAD","element":1,"text":"OUT"}));
+    history(&changed, true, true, false);
+    let edited = engine.report(labels(5, "DIE"));
+    let placed = edited["items"].as_array().unwrap();
+    assert_eq!(placed.len(), 2);
+    for (i, point) in [[320, -90], [557, -95]].into_iter().enumerate() {
+        let item = placed.iter().find(|p| p["instance_element"] == i).unwrap();
+        assert_eq!(item["points"], json!([point]));
+        assert_eq!(item["cell"], "PAD");
+        assert_eq!(item["element"], 1);
+        assert_eq!(item["text"], "OUT");
+    }
+
+    let compare = |id, file: &Path| json!({"id":id,"op":"compare","path":file,"cell":"DIE"});
+    assert_eq!(engine.report(compare(6, &path))["geometry_equal"], false);
+    for (id, name) in [(7, "副本.gds"), (9, "copy.oas")] {
+        let copy = folder.join(name);
+        let saved = engine.report(json!({"id":id,"op":"save_as","path":copy}));
+        assert_eq!(saved, changed);
+        let restored = layouttk::read(&copy, None).unwrap();
+        let elements = |name| {
+            &restored
+                .cells
+                .iter()
+                .find(|c| c.name == name)
+                .unwrap()
+                .elements
+        };
+        assert_eq!(elements("PAD")[1].properties(), &[Property::gds(7, b"PIN")]);
+        assert_eq!(
+            elements("DIE")[1].properties(),
+            &[Property::gds(8, b"KEEP")]
+        );
+        let same = engine.report(compare(id + 1, &copy));
+        assert_eq!(same["stored_equal"], true, "{same}");
+        assert_eq!(same["geometry_equal"], true, "{same}");
+    }
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+
+    history(
+        &engine.report(json!({"id":11,"op":"undo"})),
+        true,
+        true,
+        true,
+    );
+    let undone = engine.report(json!({"id":12,"op":"undo"}));
+    history(&undone, false, false, true);
+    assert_eq!(undone["cells"], initial["cells"]);
+    let same = engine.report(compare(13, &path));
+    assert_eq!(same["stored_equal"], true);
+    assert_eq!(same["geometry_equal"], true);
+    engine.failure(json!({"id":14,"op":"undo"}), "history_empty");
+    let redone = engine.report(json!({"id":15,"op":"redo"}));
+    history(&redone, true, true, true);
+    assert_eq!(redone["revision"], moved["revision"]);
+    assert_eq!(engine.report(json!({"id":16,"op":"redo"})), changed);
+    assert_eq!(engine.report(labels(17, "DIE")), edited);
+    let reverted = engine.report(json!({"id":18,"op":"undo"}));
+    // No-op edits must not discard the redo branch or allocate revisions.
+    for noop in [
+        json!({"id":19,"op":"set_text","cell":"PAD","element":1,"text":"IN"}),
+        json!({"id":20,"op":"move","cell":"DIE","element":1,"dx":0,"dy":0}),
+    ] {
+        assert_eq!(engine.report(noop), reverted);
+    }
+    let branch =
+        engine.report(json!({"id":21,"op":"set_text","cell":"PAD","element":1,"text":"PIN2"}));
+    history(&branch, true, true, false);
+    assert_ne!(branch["revision"], changed["revision"]);
+    engine.failure(json!({"id":22,"op":"redo"}), "history_empty");
+    assert_eq!(
+        engine.report(json!({"id":23,"op":"open","path":path})),
+        initial
+    );
+}
+
+#[test]
+fn failed_edits_and_saves_preserve_files_edits_and_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap();
+    let path = folder.join("source.oas");
+    let mut chip = mask("IN", 0);
+    chip.cells[0].elements[0]
+        .set_repetition(Some(array(2)))
+        .unwrap();
+    chip.cells[1].elements[1]
+        .set_repetition(Some(array(3)))
+        .unwrap();
+    chip.cells[1].elements[1].set_properties(vec![Property::gds(3, b"PORT")]);
+    layouttk::write(&chip, &path).unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":path}));
+    let rename = |id, text| json!({"id":id,"op":"set_text","cell":"PAD","element":1,"text":text});
+    engine.report(rename(2, "BUS"));
+    engine.report(rename(3, "DATA"));
+    history(
+        &engine.report(json!({"id":4,"op":"undo"})),
+        true,
+        true,
+        true,
+    );
+    for bad in [
+        json!({"id":5,"op":"move","cell":"TOP","element":0,"dx":1,"dy":0}),
+        json!({"id":6,"op":"move","cell":"PAD","element":1,"dx":1,"dy":0}),
+        json!({"id":7,"op":"set_text","cell":"PAD","element":0,"text":"NO"}),
+        json!({"id":8,"op":"set_text","cell":"PAD","element":2,"text":"NO"}),
+        json!({"id":9,"op":"move","cell":"ABSENT","element":0,"dx":1,"dy":0}),
+        json!({"id":10,"op":"open","path":folder.join("missing.oas")}),
+    ] {
+        engine.rejected(bad);
+    }
+
+    let other = folder.join("other.oas");
+    std::fs::write(&other, b"keep").unwrap();
+    let alias = folder.join("alias.oas");
+    std::fs::hard_link(&path, &alias).unwrap();
+    let impossible = folder.join("repeated.gds");
+    let save = |id, target: &Path| json!({"id":id,"op":"save_as","path":target});
+    for (i, target) in [&path, &other, &alias, &impossible, &folder.join("copy.xyz")]
+        .into_iter()
+        .enumerate()
+    {
+        engine.rejected(save(11 + i, target));
+    }
+    #[cfg(unix)]
+    {
+        let link = folder.join("dangling.oas");
+        let target = folder.join("absent.oas");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        engine.rejected(save(16, &link));
+        assert!(link.is_symlink());
+        assert!(!target.exists());
+    }
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert_eq!(std::fs::read(&alias).unwrap(), original);
+    assert_eq!(std::fs::read(&other).unwrap(), b"keep");
+    assert!(!impossible.exists());
+    let copy = folder.join("copy.oas");
+    history(&engine.report(save(17, &copy)), true, true, true);
+    let saved = layouttk::read(&copy, None).unwrap();
+    let label = &saved
+        .cells
+        .iter()
+        .find(|c| c.name == "PAD")
+        .unwrap()
+        .elements[1];
+    assert_eq!(label.properties(), &[Property::gds(3, b"PORT")]);
+    let Element::Repeated { element, array } = label.unadorned() else {
+        panic!("Expected a compact TEXT repetition");
+    };
+    assert_eq!(array.count(), 3);
+    assert!(matches!(element.as_ref(), Element::Text { text, .. } if text == "BUS"));
+    history(
+        &engine.report(json!({"id":18,"op":"redo"})),
+        true,
+        true,
+        false,
+    );
+    let frame = engine.report(json!({
+        "id":19, "op":"frame", "cell":"TOP", "window":[0,-200,31000,0],
+        "layers":[[1,10]], "dbu_per_pixel":1
+    }));
+    let items = frame["items"].as_array().unwrap();
+    assert_eq!(items.len(), 6);
+    assert!(items.iter().all(|item| item["text"] == "DATA"));
+    // Preserve the original path even if a different process removed its entry.
+    std::fs::remove_file(&path).unwrap();
+    engine.failure(save(20, &path), "target_exists");
+    assert!(!path.exists());
+    engine.failure(save(21, Path::new("relative.oas")), "invalid_request");
+    engine.failure(rename(22, "bad\0label"), "invalid_edit");
+}
+
+#[test]
+fn history_eviction_and_overflow_cannot_falsely_reset_dirty_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap().join("mask.gds");
+    write_mask(&path, "IN", 0);
+    let mut engine = Engine::start();
+    let movement = |id, dx| json!({"id":id,"op":"move","cell":"TOP","element":0,"dx":dx,"dy":0});
+    engine.report(json!({"id":1,"op":"open","path":path}));
+    engine.rejected(movement(2, i64::MAX));
+    for i in 0..101 {
+        engine.report(movement(i + 3, 1));
+    }
+    for i in 0..100 {
+        let state = engine.report(json!({"id":104+i,"op":"undo"}));
+        history(&state, true, i != 99, true);
+    }
+    engine.rejected(json!({"id":204,"op":"undo"}));
+    let frame = engine.report(json!({
+        "id":205, "op":"frame", "cell":"TOP", "window":[300,-100,405,-50],
+        "layers":[[1,10]], "dbu_per_pixel":1
+    }));
+    assert_eq!(frame["items"][0]["points"], json!([[321, -90]]));
+}
+
+#[test]
+fn rename_detaches_one_oasis_text_alias_and_undo_restores_its_binding() {
+    use layouttk::{TableEntry, TableProperties};
+
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap();
+    let source = folder.join("aliases.oas");
+    let mut chip = Layout::new("ALIASES", 1e-9).unwrap();
+    chip.add_cell("TOP").unwrap();
+    for id in [2_u16, 9] {
+        chip.table_properties.push(TableProperties {
+            entry: TableEntry::Text("IN".into()),
+            reference: Some(id.into()),
+            properties: vec![Property::gds(id, b"OWNER")],
+        });
+        chip.add_element(
+            "TOP",
+            Element::Text {
+                layer: Layer {
+                    number: 1,
+                    datatype: 10,
+                },
+                origin: Point { x: id.into(), y: 0 },
+                text: "IN".into(),
+                text_reference: Some(id.into()),
+                style: None,
+            },
+        )
+        .unwrap();
+    }
+    layouttk::write(&chip, &source).unwrap();
+    let before = layouttk::read(&source, None).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    engine.report(json!({"id":2,"op":"set_text","cell":"TOP","element":1,"text":"OUT"}));
+    let copy = folder.join("changed.oas");
+    engine.report(json!({"id":3,"op":"save_as","path":copy}));
+    let edited = layouttk::read(&copy, None).unwrap();
+    assert_eq!(edited.table_properties, before.table_properties);
+    assert_eq!(edited.cells[0].elements[0], before.cells[0].elements[0]);
+    assert!(matches!(
+        &edited.cells[0].elements[1],
+        Element::Text { text, text_reference: None, .. } if text == "OUT"
+    ));
+
+    let restored = folder.join("restored.oas");
+    let undone = engine.report(json!({"id":4,"op":"undo"}));
+    history(&undone, false, false, true);
+    engine.report(json!({"id":5,"op":"save_as","path":restored}));
+    assert_eq!(layouttk::read(&restored, None).unwrap(), before);
 }

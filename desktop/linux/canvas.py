@@ -302,7 +302,7 @@ class Canvas(Gtk.DrawingArea):
                     self.selected = item
                     n, d = item["layer"]
                     kind = item["kind"].title()
-                    label = "  " + item["text"] if item["text"] else ""
+                    label = "  " + item["text"].replace("\x00", "�") if item["text"] else ""
                     self.details(
                         f"{kind}{label}   ·   {n}/{d}   ·   {item['path']}   ·   "
                         f"{item['cell']} #{item['element']}   ·   Local {item['local_bounds']} DBU"

@@ -91,12 +91,13 @@ public sealed class LayoutCanvas : FrameworkElement
         nm = doc.DbuNm;
     }
 
-    internal void Reset(long[]? newBounds)
+    internal void Reset(long[]? newBounds, bool fit = true)
     {
         ClearFrame();
         bounds = newBounds;
+        bookmark = null;
         first = second = null;
-        Fit();
+        if (fit) Fit();
     }
 
     internal void Fit(long[]? location = null)
@@ -156,7 +157,8 @@ public sealed class LayoutCanvas : FrameworkElement
         rendered = view;
         drawing = new DrawingGroup();
         using var pen = drawing.Open();
-        foreach (var item in frame.Items)
+        // Keep labels visible and selectable above filled polygons, regardless of file order.
+        foreach (var item in frame.Items.Where(i => i.Kind != "text").Concat(frame.Items.Where(i => i.Kind == "text")))
         {
             if (item.Points.Length == 0) continue;
             var ink = colors.GetValueOrDefault((item.Layer[0], item.Layer[1]), Unknown);

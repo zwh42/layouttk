@@ -40,6 +40,26 @@ final class Workspace {
     var error: String?
     var frameError: String?
     var report: Report?
+    var editTarget: EditTarget?
+    var searchFocused = false
+    private(set) var writing = false
+    private var savedCopy: (revision: UInt64, url: URL)?
+    var copyURL: URL? {
+        guard let savedCopy, metadata?.revision == savedCopy.revision else { return nil }
+        return savedCopy.url
+    }
+    var hasUnsavedChanges: Bool { metadata?.dirty == true && copyURL == nil }
+    var ready: Bool { file != nil && loading == nil && editTarget == nil }
+    var canUndo: Bool { ready && metadata?.canUndo == true }
+    var canRedo: Bool { ready && metadata?.canRedo == true }
+    var moveTarget: EditTarget? {
+        guard ready, let item = selection, item.kind != "proxy", let element = item.instanceElement else { return nil }
+        return .instance(parent: cell, element: element)
+    }
+    var labelTarget: EditTarget? {
+        guard ready, let item = selection, item.kind == "text", let text = item.text else { return nil }
+        return .label(definition: item.cell, element: item.element, original: text)
+    }
     var dbuNm: Double { metadata?.dbuNm ?? 1 }
     var example: URL? { Bundle.main.url(forResource: "openebl-mzi", withExtension: "oas") }
     var binary: URL {
@@ -53,6 +73,7 @@ final class Workspace {
     private var autoFit = true
 
     func chooseFile(compare: Bool = false) {
+        guard !writing, editTarget == nil else { return }
         let panel = NSOpenPanel()
         panel.title = compare ? String(localized: "Compare with Layout") : String(localized: "Open Layout")
         panel.allowedContentTypes = ["gds", "gdsii", "gds2", "oas", "oasis"].compactMap {
@@ -65,6 +86,7 @@ final class Workspace {
     }
 
     func open(_ url: URL) {
+        guard allowDiscard() else { return }
         epoch &+= 1
         let token = epoch, executable = binary
         error = nil
@@ -80,6 +102,7 @@ final class Workspace {
                 }
                 engine = next
                 file = url
+                savedCopy = nil
                 metadata = info
                 layerOrder = Dictionary(uniqueKeysWithValues: info.layers.enumerated().map { ($1.id, $0) })
                 cells = Dictionary(uniqueKeysWithValues: info.cells.map { ($0.name, $0) })
@@ -89,6 +112,128 @@ final class Workspace {
                 if url != example { NSDocumentController.shared.noteNewRecentDocumentURL(url) }
             } catch {
                 if token == epoch { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    // Also called for dropped files, Finder open events and application termination.
+    func allowDiscard() -> Bool {
+        guard !writing, editTarget == nil else {
+            NSSound.beep()
+            return false
+        }
+        guard hasUnsavedChanges else { return true }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Discard unsaved changes?")
+        alert.informativeText = String(localized: "The original file is unchanged. Use Save As to keep a copy of your edits.")
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
+        alert.addButton(withTitle: String(localized: "Discard Changes")).hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    func move(parent: String, element: Int, dx: Int, dy: Int) {
+        apply(String(localized: "Moving instance…")) { engine in
+            try await engine.move(cell: parent, element: element, dx: dx, dy: dy)
+        }
+    }
+
+    func setText(definition: String, element: Int, text: String) {
+        apply(String(localized: "Editing label…")) { engine in
+            try await engine.setText(cell: definition, element: element, text: text)
+        }
+    }
+
+    func undo() {
+        guard canUndo else { return }
+        apply(String(localized: "Undoing…")) { try await $0.undo() }
+    }
+
+    func redo() {
+        guard canRedo else { return }
+        apply(String(localized: "Redoing…")) { try await $0.redo() }
+    }
+
+    var editingField: Bool { searchFocused || editTarget != nil }
+
+    func historyCommand(redo: Bool) {
+        // Keep native text editing undo separate from document history.
+        if let field = NSApp.keyWindow?.firstResponder as? NSTextView {
+            if redo { field.undoManager?.redo() } else { field.undoManager?.undo() }
+        } else if redo { self.redo() } else { undo() }
+    }
+
+    func discardDocument() {
+        epoch &+= 1
+        requestedFrame &+= 1
+        engine = nil
+        file = nil
+        savedCopy = nil
+        metadata = nil
+        loading = nil
+        cells = [:]
+        layerOrder = [:]
+        visible = []
+        expanded = []
+        cell = ""
+        report = nil
+        clearSelection()
+        replaceScene(Frame(items: [], truncated: false))
+    }
+
+    func chooseDestination() {
+        guard ready, let file else { return }
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Save As…")
+        panel.message = String(localized: "Choose a new .gds or .oas file. The original stays open.")
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        panel.nameFieldStringValue = file.deletingPathExtension().lastPathComponent
+            + "-edited." + file.pathExtension
+        if file != example { panel.directoryURL = file.deletingLastPathComponent() }
+        let validator = NewLayoutDestination()
+        panel.delegate = validator
+        withExtendedLifetime(validator) {
+            if panel.runModal() == .OK, let url = panel.url {
+                saveAs(url)
+            }
+        }
+    }
+
+    func saveAs(_ destination: URL) {
+        apply(String(localized: "Saving a copy…"), copyTo: destination) { engine in
+            try await engine.saveAs(destination)
+        }
+    }
+
+    private func apply(_ message: String, copyTo: URL? = nil, run: @escaping (Engine) async throws -> Inventory) {
+        guard ready, let engine else { return }
+        writing = true
+        loading = message
+        error = nil
+        // Invalidate the in-flight frame before asking the worker to mutate its snapshot.
+        requestedFrame &+= 1
+        Task {
+            defer {
+                writing = false
+                loading = nil
+                requestFrame()
+            }
+            do {
+                let info = try await run(engine)
+                metadata = info
+                if let copyTo {
+                    savedCopy = (info.revision, copyTo)
+                    NSDocumentController.shared.noteNewRecentDocumentURL(copyTo)
+                } else {
+                    // Moving and renaming preserve cell and layer identities. Refresh
+                    // bounds and diagnostics while leaving the view and filters intact.
+                    cells = Dictionary(uniqueKeysWithValues: info.cells.map { ($0.name, $0) })
+                    report = nil
+                    clearSelection()
+                    replaceScene(Frame(items: [], truncated: false))
+                }
+            } catch {
+                self.error = error.localizedDescription
             }
         }
     }
@@ -179,11 +324,11 @@ final class Workspace {
     private func requestFrame() {
         requestedFrame &+= 1
         frameError = nil
-        guard !frameRunning, engine != nil, viewport.size != .zero else { return }
+        guard !writing, !frameRunning, engine != nil, viewport.size != .zero else { return }
         frameRunning = true
         Task {
             defer { frameRunning = false }
-            while let engine {
+            while !writing, let engine {
                 let version = requestedFrame
                 // Omit the allowlist on the common all-layers path, even for very large layer tables.
                 let layers = visible.count == layerOrder.count ? nil : Array(visible)
@@ -216,7 +361,7 @@ final class Workspace {
     }
 
     private func inspectFile(_ message: String, run: @escaping (Engine) async throws -> Report) {
-        guard let engine, loading == nil else { return }
+        guard let engine, ready else { return }
         let token = epoch, root = cell
         loading = message
         Task {

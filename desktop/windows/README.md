@@ -1,7 +1,7 @@
 # layouttk for Windows
 
-The Windows viewer uses WPF with the system Fluent theme and a local
-[layouttk-engine](../engine/) process. It opens GDSII and OASIS files read-only.
+The Windows app uses WPF with the system Fluent theme and a local
+[layouttk-engine](../engine/) process. It edits a working snapshot and saves new GDSII or OASIS files.
 The viewer needs no Python installation, web server or network connection.
 
 ## Build and run
@@ -37,13 +37,37 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
   **Preflight** checks encoding of the whole document in the selected target
   format. Both checks include hidden layers.
 
+## Edit a working copy
+
+- Pick a shape in an instance and choose **Move instance…** in the inspector.
+  The dialog identifies the direct reference by its zero-based record number in
+  the viewed cell, even if you picked geometry several levels below. Enter
+  signed integer offsets in DBU. Positive X moves right and positive Y moves up. If you edit a child
+  cell, every placement of that child reflects the edit. Moving a single
+  array member is unsupported.
+- Pick a label and choose **Edit label…**. Check the defining cell and record
+  in the dialog. Replacement text must be ASCII without NUL. Changes apply
+  to every placement and repetition of the stored label.
+- Use **Ctrl+Z** to undo or **Ctrl+Y** to redo. The camera and layer mask stay
+  in place. Preflight and comparison operate on the current working copy.
+- Press **Ctrl+Shift+S** for **Save As…**, then choose a new name and format.
+  Existing files are protected. The original stays open with its undo history.
+  An asterisk indicates changes since the original or most recent saved copy.
+  Before closing or opening a different layout, choose **Yes** to save a
+  new copy, **No** to discard changes or **Cancel** to keep working.
+
 ## Windows smoke test
 
 This command starts WPF and checks document loading, rendering, layer hiding,
-zoom, self-comparison and preflight. It exits with code 1 on failure.
+zoom, self-comparison and preflight. On the two public samples it also checks
+label edits, undo/redo, viewport and layer preservation, copy readback and
+overwrite refusal. The interferometer exercises a 29, −36 DBU instance move.
+The test exits with code 1 on failure.
 
 ```powershell
-$app = Start-Process target/windows/Layouttk.exe -PassThru -Wait `
-  -ArgumentList '--smoke-test', 'tests/fixtures/public_layouts/sky130-inv.gds'
-if ($app.ExitCode -ne 0) { throw 'Viewer smoke test failed.' }
+foreach ($file in 'sky130-inv.gds', 'openebl-mzi.oas') {
+  $app = Start-Process target/windows/Layouttk.exe -PassThru -Wait `
+    -ArgumentList '--smoke-test', "tests/fixtures/public_layouts/$file"
+  if ($app.ExitCode -ne 0) { throw "Smoke test failed for $file" }
+}
 ```

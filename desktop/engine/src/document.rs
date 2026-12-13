@@ -11,7 +11,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
-const FILE_LIMIT: u64 = 512 * 1024 * 1024;
+pub const FILE_LIMIT: u64 = 512 * 1024 * 1024;
 const COMPARE: VerificationOptions = VerificationOptions {
     limit: 250_000,
     tolerance: 0.25,
@@ -79,7 +79,7 @@ fn contains(range: Interval, number: u32) -> bool {
     }
 }
 
-fn base(record: &Element) -> &Element {
+pub fn base(record: &Element) -> &Element {
     match record.unadorned() {
         Element::Repeated { element, .. } => element.unadorned(),
         other => other,

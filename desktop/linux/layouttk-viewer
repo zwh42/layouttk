@@ -5,7 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description="Review GDSII and OASIS layouts")
+parser = argparse.ArgumentParser(description="Inspect and edit GDSII and OASIS layouts")
 parser.add_argument("path", type=Path, nargs="?")
 parser.add_argument("--smoke-test", action="store_true", help="exercise a layout and quit")
 args = parser.parse_args()

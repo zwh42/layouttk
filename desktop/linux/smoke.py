@@ -3,10 +3,147 @@
 import sys
 import time
 import traceback
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import cairo
 from canvas import Camera
 from gi.repository import GLib
+
+
+def exercise_edits(window, path):
+    """Operate the real GTK forms and worker without presenting modal dialogs."""
+    from gi.repository import Gtk
+
+    from viewer import displacement
+
+    assert displacement("+9007199254740993") == 9007199254740993
+    assert displacement(str(-(2**63))) == -(2**63)
+    for invalid in ("", "1.5", "1_0", str(2**63)):
+        try:
+            displacement(invalid)
+        except ValueError:
+            continue
+        raise AssertionError(f"Unexpected accepted offset {invalid}")
+
+    def activate(name):
+        action = window.lookup_action(name)
+        assert action.get_enabled(), name
+        action.activate(None)
+
+    def form(name):
+        dialogs = []
+        window._show_editor = dialogs.append
+        try:
+            activate(name)
+        finally:
+            del window._show_editor
+        (dialog,) = dialogs
+        inputs = []
+        row = dialog.get_child().get_first_child()
+        while row:
+            if isinstance(row, Gtk.Box) and isinstance(row.get_last_child(), Gtk.Entry):
+                inputs.append(row.get_last_child())
+            row = row.get_next_sibling()
+        return inputs, dialog.get_default_widget()
+
+    canvas = window.canvas
+    assert not window.unsaved and not window.can_undo and not window.can_redo
+    assert not window.lookup_action("move").get_enabled()
+    assert not window.lookup_action("set-text").get_enabled()
+    activate("ruler")  # Back to selection.
+    labels = [i for i in canvas.items if i["kind"] == "text"]
+    if not labels:
+        return
+    original = path.read_bytes()
+    text_layer = tuple(labels[0]["layer"])
+    window.nav.visible_layers = {text_layer}
+    window.layers_changed()
+    yield
+    view = canvas.view
+    canvas.click(*view.screen(*labels[0]["points"][0]))
+    selected = canvas.selected
+    assert selected and selected["kind"] == "text"
+    source = selected["cell"], selected["element"]
+
+    def matches(text):
+        changed = [i for i in canvas.items if (i["cell"], i["element"]) == source]
+        return changed and all(i["text"] == text for i in changed)
+
+    (entry,), apply = form("set-text")
+    assert entry.get_text() == selected["text"]
+    entry.set_text("NO_ASCII_µ")
+    apply.emit("clicked")
+    assert not window.busy and not window.unsaved
+    entry.set_text("QA_LABEL")
+    apply.emit("clicked")
+    yield
+    assert matches("QA_LABEL")
+    assert window.unsaved and window.can_undo and not window.can_redo
+    assert view == canvas.view and window.nav.visible_layers == {text_layer}
+
+    # Cancelled Open and Close must not change the current snapshot.
+    requests = []
+    window._confirm_discard = requests.append
+    try:
+        window.open(path)
+        assert window.emit("close-request")
+        assert len(requests) == 2 and not window.busy and window.unsaved
+    finally:
+        del window._confirm_discard
+
+    activate("undo")
+    yield
+    assert matches(selected["text"]) and window.can_redo and not window.unsaved
+    activate("redo")
+    yield
+    assert matches("QA_LABEL") and window.unsaved
+    if any(i["instance_element"] is not None for i in canvas.items):
+        anchor = next(i for i in reversed(canvas.items) if i["instance_element"] is not None)
+        canvas.click(*view.screen(*anchor["points"][0]))
+        start = canvas.selected
+        assert start["instance_element"] is not None
+        x, y = start["points"][0]
+        (dx, dy), apply = form("move")
+        dx.set_text("1.5")
+        apply.emit("clicked")
+        assert not window.busy
+        dx.set_text("17")
+        dy.set_text("-23")
+        apply.emit("clicked")
+        yield
+        assert any(
+            item["instance_element"] == start["instance_element"]
+            and item["points"][0] == [x + 17, y - 23]
+            for item in canvas.items
+        )
+        assert view == canvas.view and window.nav.visible_layers == {text_layer}
+    with TemporaryDirectory() as directory:
+        copy = Path(directory) / ("edited" + path.suffix)
+        copy.write_bytes(b"existing")
+        window.save_copy(copy)
+        assert window.last_error and copy.read_bytes() == b"existing" and window.unsaved
+        window.last_error = None
+        copy.unlink()
+        window.save_copy(copy)
+        yield
+        assert copy.is_file() and not window.unsaved
+        assert window.path == path.absolute() and path.read_bytes() == original
+        results = []
+        window.engine.request(
+            "compare", lambda data, err: results.append(data), path=str(copy), cell=window.cell
+        )
+        yield
+        assert results[0]["geometry_equal"] and results[0]["stored_equal"]
+        activate("undo")
+        yield
+        assert window.unsaved == window.dirty
+        activate("redo")
+        yield
+        assert not window.unsaved and window.dirty
+        window.open(copy)
+        yield
+        assert not window.dirty and not window.can_undo and matches("QA_LABEL")
 
 
 def exercise(window, path):
@@ -75,6 +212,7 @@ def exercise(window, path):
         yield
         assert results[0]["can_write"]
         assert results[1]["geometry_equal"] and results[1]["stored_equal"]
+        yield from exercise_edits(window, path)
         print(f"GTK smoke passed · {window.cell} · {size} objects", flush=True)
 
     run = steps()

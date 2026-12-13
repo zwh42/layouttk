@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,6 +25,12 @@ public partial class MainWindow : Window
     private LayerRow[] layers = [];
     private readonly Dictionary<string, string?> parent = [];
     private Cell? active;
+    private Document? document;
+    private Item? selected;
+    private string sourcePath = "";
+    private ulong? copiedRevision;
+    private string? copiedPath;
+    private bool Pending => document is { Dirty: true } && document.Revision != copiedRevision;
     private long revision;
     private bool busy;
     private bool rendering;
@@ -60,6 +67,28 @@ public partial class MainWindow : Window
         else if (args.Length > 0) await Open(args[0]);
     }
 
+    private MessageBoxResult ConfirmReplace() => MessageBox.Show(this,
+        $"Save changes to {Path.GetFileName(sourcePath)} as a new file?\n\nChoose No to discard these edits.",
+        "Unsaved changes", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || smoke) return;
+        // Never terminate the worker in the middle of a save or an edit.
+        if (busy) { e.Cancel = true; return; }
+        if (!Pending) return;
+        var answer = ConfirmReplace();
+        e.Cancel = answer != MessageBoxResult.No;
+        if (answer == MessageBoxResult.Yes)
+            Dispatcher.InvokeAsync(SaveAndClose);
+    }
+
+    private async void SaveAndClose()
+    {
+        if (await SaveCopy()) Close();
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         closing = true;
@@ -93,40 +122,140 @@ public partial class MainWindow : Window
             await Open(files[0]);
     }
 
-    private async Task Run(string label, Func<Task> work)
+    private async Task<bool> Run(string label, Func<Task> work)
     {
-        if (busy || closing) return;
+        if (busy || closing) return false;
         busy = true;
         OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = false;
         Workspace.IsEnabled = Analysis.IsEnabled = Tools.IsEnabled = false;
+        History.IsEnabled = SaveButton.IsEnabled = false;
         refresh.Stop();
         revision++;
         Status.Text = label;
-        try { await work(); }
+        try { await work(); return true; }
         catch (Exception error)
         {
+            if (smoke) throw;
             if (!closing)
                 MessageBox.Show(this, error.Message, "layouttk", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
         }
         finally
         {
             busy = false;
             OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = Workspace.IsEnabled = true;
-            Analysis.IsEnabled = Tools.IsEnabled = active != null;
+            Analysis.IsEnabled = Tools.IsEnabled = SaveButton.IsEnabled = active != null;
+            History.IsEnabled = true;
             if (!closing) QueueFrame();
         }
     }
 
-    private Task Open(string file) => Run($"Opening {Path.GetFileName(file)}…", async () =>
+    private async Task Open(string file)
     {
-        var next = await engine.Open(file);
-        if (!closing) LoadDocument(file, next);
+        if (busy || closing) return;
+        if (Pending)
+        {
+            var answer = ConfirmReplace();
+            if (answer == MessageBoxResult.Cancel || (answer == MessageBoxResult.Yes && !await SaveCopy()))
+                return;
+        }
+        await Run($"Opening {Path.GetFileName(file)}…", async () =>
+        {
+            var next = await engine.Open(file);
+            if (!closing) LoadDocument(file, next);
+        });
+    }
+
+    private void SetRevision(Document doc)
+    {
+        document = doc;
+        UndoButton.IsEnabled = doc.CanUndo;
+        RedoButton.IsEnabled = doc.CanRedo;
+        Title = $"{(Pending ? "* " : "")}{Path.GetFileName(sourcePath)} — layouttk";
+        EditStatus.Visibility = Pending || copiedRevision == doc.Revision ? Visibility.Visible : Visibility.Collapsed;
+        EditStatus.Text = Pending ? "Unsaved changes" : $"Saved copy · {Path.GetFileName(copiedPath)}";
+        EditStatus.ToolTip = Pending ? "Use Save As to write a new file." : copiedPath;
+    }
+
+    private async Task<bool> SaveCopy()
+    {
+        if (busy || closing || document == null) return false;
+        var extension = Path.GetExtension(sourcePath).ToLowerInvariant();
+        bool gds = extension is ".gds" or ".gds2" or ".gdsii";
+        var picker = new SaveFileDialog {
+            Title = "Save a new layout copy",
+            FileName = Path.GetFileNameWithoutExtension(sourcePath) + "-edited",
+            Filter = "GDSII (*.gds)|*.gds|OASIS (*.oas)|*.oas",
+            FilterIndex = gds ? 1 : 2,
+            AddExtension = true, OverwritePrompt = false
+        };
+        picker.FileOk += (_, args) =>
+        {
+            if (!File.Exists(picker.FileName) && !Directory.Exists(picker.FileName)) return;
+            args.Cancel = true;
+            MessageBox.Show("Choose a new file name. Existing layouts cannot be replaced.", "Save As",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        };
+        return picker.ShowDialog(this) == true && await WriteCopy(picker.FileName);
+    }
+
+    private Task<bool> WriteCopy(string path) => Run("Saving a copy…", async () =>
+    {
+        // The worker creates a new file atomically. The source and undo stack stay open.
+        var doc = await engine.SaveAs(path);
+        copiedRevision = doc.Revision;
+        copiedPath = path;
+        SetRevision(doc);
     });
+
+    private async void SaveClicked(object sender, RoutedEventArgs e) => await SaveCopy();
+
+    private Task<bool> Edit(string action, Func<Task<Document>> operation) => Run(action, async () =>
+    {
+        if (active == null) throw new InvalidOperationException("Open a cell to edit.");
+        var updated = await operation();
+        SetRevision(updated);
+        // Edits preserve layer IDs, names and dependencies. Keep the tree, layer mask and camera.
+        cells = updated.Cells.ToDictionary(c => c.Name);
+        active = cells[active.Name];
+        Canvas.Reset(active.Bounds, fit: false);
+        ResetReport();
+    });
+
+    private async void UndoClicked(object sender, RoutedEventArgs e)
+    {
+        if (document?.CanUndo == true) await Edit("Undoing…", engine.Undo);
+    }
+
+    private async void RedoClicked(object sender, RoutedEventArgs e)
+    {
+        if (document?.CanRedo == true) await Edit("Redoing…", engine.Redo);
+    }
+
+    private async void MoveClicked(object sender, RoutedEventArgs e)
+    {
+        if (selected?.InstanceElement is not int element || active == null || document == null) return;
+        string cell = active.Name;
+        var dialog = new EditDialog(cell, element, document.DbuNm) { Owner = this };
+        if (dialog.ShowDialog() == true)
+            await Edit("Moving instance…", () => engine.Move(cell, element, dialog.OffsetX, dialog.OffsetY));
+    }
+
+    private async void LabelClicked(object sender, RoutedEventArgs e)
+    {
+        if (selected is not { Kind: "text", Text: string original } item || document == null) return;
+        var dialog = new EditDialog(item.Cell, item.Element, document.DbuNm, original) { Owner = this };
+        if (dialog.ShowDialog() == true)
+            await Edit("Editing label…", () => engine.SetText(item.Cell, item.Element, dialog.LabelText));
+    }
 
     private void LoadDocument(string file, Document doc)
     {
         active = null;
-        Title = $"{Path.GetFileName(file)} — layouttk";
+        sourcePath = file;
+        copiedRevision = null;
+        copiedPath = null;
+        SetRevision(doc);
         FileInfo.Text = $"{Path.GetFileName(file)}\n{doc.DbuNm:G8} nm/DBU\n" +
             $"{doc.Cells.Length:N0} cells    {doc.Layers.Length:N0} layers";
         FileInfo.ToolTip = file;
@@ -217,6 +346,11 @@ public partial class MainWindow : Window
     {
         active = cell;
         Canvas.Reset(cell.Bounds);
+        ResetReport();
+    }
+
+    private void ResetReport()
+    {
         ReportTitle.Text = "Checks";
         Report.Text = "Compare this cell with another layout or preflight the document for conversion.";
         Locations.Children.Clear();
@@ -224,6 +358,11 @@ public partial class MainWindow : Window
 
     private void Inspect(Item? item)
     {
+        selected = item;
+        MoveButton.Visibility = item is { InstanceElement: not null, Kind: not "proxy" }
+            ? Visibility.Visible : Visibility.Collapsed;
+        LabelButton.Visibility = item is { Kind: "text", Text: not null }
+            ? Visibility.Visible : Visibility.Collapsed;
         if (item == null)
         {
             Selection.Text = "Click a shape to see its source cell and instance path.";
@@ -319,7 +458,14 @@ public partial class MainWindow : Window
         if (busy) return;
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O)
             OpenClicked(sender, e);
-        else if (active == null || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return;
+        else if (active == null) return;
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
+            SaveClicked(sender, e);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z)
+            UndoClicked(sender, e);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Y)
+            RedoClicked(sender, e);
+        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) || Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
         else switch (e.Key)
         {
             case Key.OemPlus: case Key.Add: ZoomIn(sender, e); break;
@@ -411,5 +557,67 @@ public partial class MainWindow : Window
         if (!diff.GeometryEqual || !diff.StoredEqual || diff.LibraryPropertiesDiffer)
             throw new InvalidDataException("Self-comparison failed.");
         await engine.Preflight("gds");
+        if (frame.Items.FirstOrDefault(i => i.Kind == "text") is Item label)
+            await SmokeEdit(file, active.Name, label);
+    }
+
+    private async Task SmokeEdit(string file, string root, Item label)
+    {
+        var view = Canvas.Snapshot;
+        if (layers.FirstOrDefault(l => !l.Pair.SequenceEqual(label.Layer)) is LayerRow hidden)
+            hidden.Shown = false;
+        var mask = layers.Select(l => l.Shown).ToArray();
+        Inspect(label);
+        if (LabelButton.Visibility != Visibility.Visible)
+            throw new InvalidDataException("The selected TEXT record has no edit command.");
+        const string replacement = "LAYOUTTK_TEST";
+        await Edit("Renaming…", () => engine.SetText(label.Cell, label.Element, replacement));
+        if (!Pending || !UndoButton.IsEnabled || RedoButton.IsEnabled || Canvas.Snapshot != view ||
+            !mask.SequenceEqual(layers.Select(l => l.Shown)))
+            throw new InvalidDataException("Editing changed the camera, mask or history unexpectedly.");
+        var edited = await Request(view);
+        if (!edited.Items.Any(i => i.Text == replacement))
+            throw new InvalidDataException("Label did not change.");
+        var diff = await engine.Compare(file, root);
+        if (!diff.GeometryEqual || diff.StoredEqual)
+            throw new InvalidDataException("Label-only differences were not reported correctly.");
+
+        if (edited.Items.FirstOrDefault(i => i.Kind == "text" && i.InstanceElement != null)
+            is Item { InstanceElement: int index } instance)
+        {
+            Inspect(instance);
+            if (MoveButton.Visibility != Visibility.Visible)
+                throw new InvalidDataException("Missing instance move command.");
+            await Edit("Moving…", () => engine.Move(root, index, 29, -36));
+            var point = (await Request(view)).Items.First(i =>
+                i.Path == instance.Path && i.Cell == instance.Cell && i.Element == instance.Element).Points[0];
+            if (point[0] != instance.Points[0][0] + 29 || point[1] != instance.Points[0][1] - 36)
+                throw new InvalidDataException("Instance displacement was lost.");
+            await Edit("Undoing…", engine.Undo);
+        }
+        var directory = Directory.CreateTempSubdirectory("layouttk-test-");
+        try
+        {
+            var output = Path.Combine(directory.FullName, "layout copy" + Path.GetExtension(file));
+            await WriteCopy(output);
+            if (Pending || !(await engine.Compare(output, root)).StoredEqual)
+                throw new InvalidDataException("Saved copy differs from the current edit.");
+            var original = File.ReadAllBytes(output);
+            await Edit("Undoing…", engine.Undo);
+            if (Pending || !RedoButton.IsEnabled || !(await engine.Compare(file, root)).StoredEqual)
+                throw new InvalidDataException("Undo failed to restore the original records.");
+            try
+            {
+                await engine.SaveAs(output);
+                throw new InvalidOperationException("Existing output was accepted.");
+            }
+            catch (InvalidDataException) { /* Expected refusal from the worker. */ }
+            if (!original.SequenceEqual(File.ReadAllBytes(output)))
+                throw new InvalidDataException("The engine changed an existing file.");
+            await Edit("Redoing…", engine.Redo);
+            if (Pending || !(await engine.Compare(output, root)).StoredEqual)
+                throw new InvalidDataException("Redo did not restore the saved revision.");
+        }
+        finally { directory.Delete(true); }
     }
 }
