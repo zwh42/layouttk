@@ -224,3 +224,40 @@ pub(super) fn property_objects(py: Python<'_>, props: &[Property]) -> PyResult<P
         .call1((encode(py, props)?,))?
         .unbind())
 }
+
+/// Share the CLI's file comparison and report schema with read-only MCP clients.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+#[pyo3(signature=(left, right, left_top, right_top, layers, oas_budget_bytes, placement_limit, tolerance_dbu))]
+pub(super) fn _verify_json(
+    py: Python<'_>,
+    left: PathBuf,
+    right: PathBuf,
+    left_top: Option<String>,
+    right_top: Option<String>,
+    layers: Option<Vec<Tag>>,
+    oas_budget_bytes: usize,
+    placement_limit: usize,
+    tolerance_dbu: f64,
+) -> PyResult<String> {
+    py.detach(move || {
+        let selection = layers.map(|pairs| pairs.into_iter().map(layer).collect());
+        let verification = crate::file_workflows::verify_with_options(
+            crate::ReadOptions {
+                layers: selection.as_ref(),
+                oas_budget_bytes,
+            },
+            left,
+            right,
+            left_top.as_deref(),
+            right_top.as_deref(),
+            crate::file_workflows::VerificationOptions {
+                limit: placement_limit,
+                tolerance: tolerance_dbu,
+                vertex_limit: Some(1_000_000),
+            },
+        )?;
+        serde_json::to_string(&verification)
+            .map_err(|error| LayoutError::new_err(error.to_string()))
+    })
+}

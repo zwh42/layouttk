@@ -141,7 +141,20 @@ Install the optional extra with `python -m pip install "layouttk[mcp]"` or run `
 codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts
 ```
 
-Call `layout_metadata` with `{"path":"mask.oas"}`. Its `structuredContent` has the same fields as `inventory --summary --format json`. Paths may be relative to `--root` or absolute within it. The server reads regular files and resolves symlinks before checking the root. The input file limit and OASIS retained-data budget each default to 512 MiB, configurable with `--max-file-bytes` and `--oas-budget-bytes`. Failed calls set MCP's `isError` flag and include the reason in `content`.
+Call `layout_metadata` with `{"path":"mask.oas"}`. Its `structuredContent` has the same fields as `inventory --summary --format json`.
+
+### Preflight and compare over MCP
+
+The development version adds two read-only tools. Check the server's tool list before use. All three tools accept relative paths under `--root` or absolute paths inside it. Each input must resolve to a regular file within that directory, including after symlink resolution.
+
+| Tool | Example arguments | Read from `structuredContent` |
+| --- | --- | --- |
+| `layout_check` | `{"path":"mask.gds","to":"oas","regrid_factor":2}` | `report.can_write` and field-level `report.diagnostics`. A target constraint gives `status: "error"` and `can_write: false`. The server creates no file. |
+| `layout_verify` | `{"left":"mask.gds","right":"mask.oas","left_top":"TOP","right_top":"TOP","layers":[[67,20]]}` | `status` is `equal` or `different`. Check `report.geometry_equal`, `report.stored_equal`, `report.cell_differences` and `report.layer_differences` separately. |
+
+`to` accepts `gds` or `oas`. The default `regrid_factor` is 1. Verification requires compatible grids. Omit the top name for any file with a single root. Omit `layers` to compare all layers. The default `tolerance_dbu` of 0.25 controls path and circle sampling.
+
+The server applies `--max-file-bytes` and `--oas-budget-bytes` per input, each defaulting to 512 MiB. Verification can retain both layouts. The OASIS budget covers decoded data retained by the reader. The default `--placement-limit` is 1,000,000 per input when verification must expand placements and shapes. Before expanding geometry, MCP also checks a fixed budget of 1,000,000 estimated outline vertices per input. Shared cells use their largest placement scale for this estimate. A rejected path, invalid request, read failure, incompatible grid or exceeded budget sets MCP's `isError` flag with a reason in `content`. A completed preflight or comparison returns a structured report even when it finds an incompatibility or difference.
 
 ## Clip windows from a large file
 

@@ -1,0 +1,250 @@
+Product goals and development roadmap
+=====================================
+
+The goal is to design, review and deliver GDSII and OASIS layouts with one
+toolkit. An engineer could generate test patterns or photonic devices from a
+Python parameter sweep, inspect dimensions and hierarchy in a desktop app,
+then rerun checks and prepare a tapeout package through the CLI or MCP.
+All interfaces should agree on physical dimensions, instance positions and
+diagnostics for the same file.
+
+Progress in this checkout (unreleased)
+--------------------------------------
+
+* The :doc:`desktop viewer <desktop>` has read-only native interfaces for
+  macOS (SwiftUI), Windows (WPF) and Linux (GTK4). The Rust core provides
+  indexed viewport queries, layout comparison and format preflight. The
+  `100 million placement benchmark <https://github.com/nanoOPC/layouttk/blob/main/desktop/benchmark.md>`_
+  checks 64 small viewports per format. MCP
+  adds two read-only tools, ``layout_check`` and ``layout_verify``.
+* In Python, ``patterns`` generates :doc:`line and space patterns <test-patterns>`
+  and a manifest. The ``photonics`` module
+  :doc:`connects devices by port <photonics-design>` and reads and writes
+  PinRec and DevRec markers.
+* The :doc:`handoff module <handoff>` ties manually supplied external check
+  results to the layout digest. Process signoff remains external.
+  Desktop editing, MCP writes and native MULTIGON remain open.
+
+Capabilities and gaps at the 0.5.1 release
+------------------------------------------
+
+This baseline describes **layouttk 0.5.1** as reviewed on 2026-12-12.
+The milestones below preserve the original priorities and acceptance tests.
+
+**Migrating gdspy and gdstk scripts.** Python's ``Layout``, ``Cell``, ``Region``,
+``FlexPath`` and ``RobustPath`` support hierarchy, Booleans, offsets and
+variable-width paths. Polygon data can move between layouttk, NumPy and
+PyTorch. Migration requires API changes and checks of units, angles,
+rounding, arrays and properties in each script. Reusable parameter sweeps
+and device examples come first. See :doc:`gdspy-coverage` and
+:doc:`interoperability`.
+
+**KLayout workflows.** layouttk can filter layers during decoding, clip
+windows while retaining hierarchy, compare layers by XOR and export SVG or
+interactive offline HTML. Direct file opening, continuous navigation of
+large layouts, measurement and tracing a selection to its source instance
+are desktop goals. KLayout remains an independent reader for verification.
+
+**Test masks and photonics.** The ``shapes`` and ``templates`` modules cover
+strips, alignment marks, two-layer verniers, device arrays and wafer grids.
+Test engineers still need a way to look up the position, parameters and
+expected dimensions of each numbered structure. The :doc:`python-workflows`
+guide includes a mirrored, rotated GDSII taper with port labels. The
+repository also includes a SiEPIC openEBL interferometer in OASIS.
+Placing, connecting and checking devices requires process-specific port,
+cross-section and connectivity conventions. See :doc:`silicon-photonics`.
+
+**Format conversion and tapeout.** OASIS 1.0 support includes native circles,
+repetitions, name tables and typed properties. Path construction can sample
+curves at a chosen tolerance. Native MULTIGON needs its own data model,
+reader and writer, with measurable error bounds for polygon export.
+``check`` identifies fields the target encoder cannot represent. ``verify``
+compares placed geometry and stored records separately. Tapeout also
+requires checking the process layer map, manufacturing grid, top cell and
+manifest, and collecting the external reports required by the foundry.
+
+One core, four interfaces
+-------------------------
+
+The Rust core and public crate handle file I/O, hierarchy, geometry, grid
+conversion and target-format validation. Stored coordinates use signed
+integer database units (DBU). Results should identify the physical size of
+one DBU, the selected root and layers, and whether coordinates are local to
+a cell or refer to a placed instance. Grid changes call for an explicit
+choice of exact conversion or rounding.
+
+* **Python.** ``pip install layouttk`` installs the Python 3.11+ library from
+  PyPI for design and editing. NumPy, PyTorch, image and MCP dependencies
+  are optional.
+* **CLI.** The separately distributed binary runs in terminals, CI and
+  offline environments. Preserve existing arguments, exit codes,
+  ``--format json`` and JSONL ``batch`` behavior. The
+  `agent skill <https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md>`_
+  provides reproducible examples.
+* **Local MCP server.** In 0.5.1, ``layouttk[mcp]`` exposed one read-only
+  tool, ``layout_metadata``. It shares the scanner behind ``inventory --summary``.
+  New tools reuse existing operations and return structured summaries.
+  Future write operations should also return output paths.
+* **Desktop GUI.** The read-only interfaces manage the viewport, layer
+  styles and selection. Plans include separate distribution and use of the
+  shared core for edits and writes. Python, CLI and MCP workflows remain
+  headless.
+
+Two checks to run today
+-----------------------
+
+Run the 0.5.1 CLI at the repository root with a fresh work directory.
+The `public fixtures <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
+include provenance, hashes and licenses.
+
+.. code-block:: sh
+
+   mkdir -p work
+   layouttk extract tests/fixtures/public_layouts/sky130-inv.gds work/sky130-metal.oas \
+     --top sky130_fd_sc_hd__inv_1 --layer 68/20
+   layouttk query bounds work/sky130-metal.oas --cell sky130_fd_sc_hd__inv_1
+   layouttk verify tests/fixtures/public_layouts/sky130-inv.gds work/sky130-metal.oas --layer 68/20
+
+On a 1 nm grid the bounds are ``[[0,-240],[1380,2960]]`` DBU.
+``geometry_equal`` and ``stored_equal`` are both true for the selected
+``68/20`` layer. The comparison covers that layer alone.
+
+.. code-block:: sh
+
+   layouttk check tests/fixtures/public_layouts/openebl-mzi.oas --to gds --json
+
+**Expect exit code 1** and ``can_write`` set to false. GDSII cannot directly
+represent 26 shape repetitions and 3 irregular placement offset lists in
+the full file. For review, :doc:`public-layouts` shows how to add bounding
+boxes for 108 placed shapes in OASIS and verify the original ``1/0`` layer.
+Ports, text and properties need separate checks.
+
+Proposed milestones and acceptance tests
+----------------------------------------
+
+Start with a test layout whose dimensions can be checked by hand. It
+should expose both a shift that preserves area and a label change that
+preserves geometry.
+Desktop review, MCP and photonic design can then proceed in parallel using
+the same regression case. A tapeout pilot needs a specific process.
+MULTIGON work depends on the specification and independent samples.
+
+1. Reproduce a line and space test mask
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Generate a 3 × 3 matrix from a Python parameter table on a 1 nm grid. Each
+non-overlapping group occupies one subcell with ten vertical 10 µm lines on
+``1/0``. Combine widths of 80, 100 and 120 nm with edge-to-edge gaps of
+100, 150 and 200 nm. Place IDs, alignment marks and two-layer verniers on
+other layers. These dimensions are regression inputs only. A
+`runnable example in the Chinese workflow guide <https://github.com/nanoOPC/layouttk/blob/main/docs/agent-workflows.zh-CN.md#复验线宽与间距矩阵>`_
+covers the lines and labels.
+
+* Deliver the script, GDSII, OASIS and a manifest listing each ID, subcell,
+  origin in top-cell coordinates, width, gap and layer. Repeated runs with
+  the same parameters must reproduce the IDs and geometry.
+* Build a reference independently from the table in KLayout. Require empty
+  XOR on each layer, 9 groups, 90 lines and 90 µm² of material on ``1/0``.
+  The 100 nm group with 150 nm gaps spans ``10 × 100 + 9 × 150 = 2350`` nm.
+  Check each ID, position and reference.
+* For migration testing, use the same table and grid to compare against
+  gdspy GDSII and gdstk GDSII and OASIS outputs. Add a separate rotated
+  array case and check pitch, orientation, labels and geometry by layer.
+  Document API changes and any fields that cannot be preserved.
+* Compare the original against two separate copies across all layers,
+  including the ID labels. In one copy, change one TEXT ID. Expect
+  ``geometry_equal`` to be true, ``stored_equal`` to be false and the report
+  to name the cell containing the label. In the other copy, move one
+  vertical line horizontally by 1 DBU. The total area stays constant and
+  the XOR area on ``1/0`` must be 20,000 DBU². Start from the
+  `mask template tests <https://github.com/nanoOPC/layouttk/blob/main/tests/test_mask_templates.py>`_.
+
+2. Locate differences in a standalone desktop app
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Open both formats directly. Provide a cell tree, layer toggles, pan, zoom,
+measurement, picking and navigation to differences. Reuse file inventory
+and window queries, caching hierarchy bounds and spatial indexes. A selection
+should identify the instance path, array index and local and top coordinates.
+
+Open the original GDSII and OASIS files from step 1 without exporting HTML.
+Measure the 2350 nm span in both. Compare each with its modified copies and
+navigate to the moved strip and renamed label. Pan across adjacent small
+windows in the
+`100-million-placement test <https://github.com/nanoOPC/layouttk/blob/main/tests/test_file_workflows.py>`_.
+Compare each window with a reference clip. Record time to first display,
+subsequent viewport latency, peak memory and scan count. Panning must avoid
+per-frame file rescans and full instance expansion. Cancelled requests must
+never overwrite the current view.
+
+Once review works, add instance moves, label edits, undo, redo and Save As.
+Place one subcell twice and move only the selected instance. Undo must
+restore both geometry and records. A failed write must leave the original
+file byte-for-byte intact.
+
+3. Reproduce checks and deliveries through MCP
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Add read-only queries, preflight and comparison first, followed by creation,
+extraction, clipping and conversion. Define the output directory, destination
+and overwrite policy for writes. Apply input size, decoding and expansion
+limits.
+
+Use a real stdio client and compare fields, cells, layers and diagnostics
+with CLI results for the same files. Cover equality, measured differences,
+an unrepresentable conversion and an incomplete comparison. Reject paths
+outside the allowed directory, unauthorized overwrites and over-budget
+requests. Preserve the previous destination on failure. See the
+`MCP tests <https://github.com/nanoOPC/layouttk/blob/main/tests/test_mcp.py>`_.
+
+4. Connect photonic devices by port
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Start with `SiEPIC PinRec and DevRec <https://github.com/SiEPIC/SiEPIC-Tools/wiki/Component-and-PCell-Layout>`_
+and the layer map and cross-sections from a selected process design kit
+(PDK). Connect straight waveguides, tapers and bends by port, then generate
+ring resonators with varying coupling gaps. Store each port's name, center,
+orientation, width and cross-section ID.
+
+The taper in :doc:`python-workflows` marks ports with TEXT alone. Add PinRec
+paths and labels and a DevRec outline following the PDK. Read cross-section IDs from the
+process mapping or a sidecar manifest. Read GDSII back in SiEPIC and check
+ports and connections after reflection and rotation. Expect the input at
+``(3000, 2000)`` DBU facing 270° and the output at ``(3000, 12000)`` DBU
+facing 90°. Measure angled joins and ring gaps, recording sampling tolerance,
+grid snap error and final dimensions separately. Removing a recognition
+label or connecting incompatible cross-sections must identify the affected
+port even when the core layer XOR is empty.
+
+5. Pilot a tapeout package for one process
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Choose a PDK, rule deck revision and recipient submission requirements.
+Check imported cell name collisions, missing references, layer mappings,
+the manufacturing grid and die-to-reticle transforms. Deliver the target
+layout, a manifest with its SHA-256 digest, independent read-back results
+and external verification reports.
+
+A successful format preflight establishes only that the target encoder can
+write the file. Ask the recipient to verify the top cell, units, layer purposes, dimensions,
+text and properties against the manifest. Tie applicable design rule checks
+(DRC), layout versus schematic (LVS) and photonic connectivity checks to
+the same file digest. Record each as passed, failed, unrun or inapplicable.
+Replacing the file or omitting a required check must prevent a passing
+result. Record acceptance only for the process and version the recipient
+confirms.
+
+Parallel work on native MULTIGON
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The `SEMI P49 catalogue <https://store-us.semi.org/products/p04900-semi-p49-specification-for-experimental-curvilinear-multigon-extension-to-semi-p39>`_
+describes an experimental curvilinear extension to OASIS. Confirm the
+revision used by the target tool and obtain independent regression samples
+and a reference reader. Implement native reading, lossless round trips and
+explicit polygon approximation in that order.
+
+Check curve segments, control points, connectivity, closure, transforms
+and properties in another tool supporting that revision. For conventional
+OASIS or GDSII export, require a caller-specified tolerance and measure
+maximum contour deviation and critical gaps on the destination grid.
+Report the location of any tolerance failure and preserve the destination.

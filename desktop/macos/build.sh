@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export MACOSX_DEPLOYMENT_TARGET=15.0
+out="$PWD/target/desktop"
+app="$out/layouttk.app"
+contents="$app/Contents"
+resources="$contents/Resources"
+mkdir -p "$resources" "$contents/MacOS" "$contents/Helpers"
+cargo build --manifest-path desktop/engine/Cargo.toml --release --locked
+cp "${CARGO_TARGET_DIR:-desktop/engine/target}/release/layouttk-engine" "$contents/Helpers/"
+version=$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)
+sed "s/VERSION_PLACEHOLDER/$version/g" desktop/macos/Resources/Info.plist > "$contents/Info.plist"
+plutil -lint "$contents/Info.plist"
+plutil -lint desktop/macos/Resources/zh-Hans.lproj/Localizable.strings
+cp -R desktop/macos/Resources/zh-Hans.lproj "$resources/"
+cp tests/fixtures/public_layouts/openebl-mzi.oas tests/fixtures/public_layouts/licenses/SiEPIC-MIT.txt "$resources/"
+cp LICENSE NOTICE THIRD-PARTY-LICENSES.txt "$resources/"
+cp -R licenses "$resources/"
+swift desktop/macos/Icon.swift "$out/layouttk.iconset"
+iconutil -c icns "$out/layouttk.iconset" -o "$resources/layouttk.icns"
+swiftc -swift-version 6 -warnings-as-errors -target "$(uname -m)-apple-macosx15.0" -O \
+    desktop/macos/Sources/*.swift -o "$contents/MacOS/layouttk"
+codesign --force --sign - "$contents/Helpers/layouttk-engine"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+echo "$app"

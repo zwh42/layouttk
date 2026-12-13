@@ -1,13 +1,16 @@
 layouttk vs gdspy, gdstk, and KLayout
 =====================================
 
-**layouttk** is an actively maintained, headless GDSII and OASIS toolkit backed
-by a single Rust core, shipping as zero-dependency Python 3.11+ wheels, a Rust
-crate, and a standalone static CLI. Engineers adopt it as a modern alternative
-to unmaintained ``gdspy`` scripts, as a Rust-powered counterpart to ``gdstk``
-for large-file streaming and conversion diagnostics, and as a lightweight
-headless companion to ``KLayout`` in CI pipelines, air-gapped Linux servers,
-NumPy/PyTorch workflows, and AI coding agents.
+**layouttk** uses one Rust core for GDSII and OASIS generation, inspection
+and conversion. The Python 3.11+ library, Rust crate, standalone CLI and
+optional local MCP server run without a display. Engineers can migrate
+``gdspy`` and ``gdstk`` scripts and use KLayout to check the results.
+
+Version 0.5.1 supports SVG and offline HTML previews. The current source
+checkout adds a separate read-only :doc:`desktop viewer <desktop>` and
+Python workflows for :doc:`test patterns <test-patterns>`,
+:doc:`photonic devices <photonics-design>` and :doc:`handoff checks <handoff>`.
+These additions are unreleased.
 
 Side-by-side comparison
 -----------------------
@@ -52,7 +55,7 @@ Side-by-side comparison
      - Manual polygon vertex loops
      - Manual shape iteration
    * - **Interactive GUI, DRC & LVS**
-     - Headless only (offline SVG / HTML preview); pair with KLayout for GUI inspection, DRC, and LVS
+     - SVG and offline HTML in 0.5.1. Read-only desktop viewer in source. External DRC and LVS.
      - Basic Tkinter ``LayoutViewer``
      - SVG export only
      - Full interactive viewer, editor, DRC, and LVS engine
@@ -100,11 +103,11 @@ difference in KLayout.
 Using layouttk alongside KLayout
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``layouttk`` is designed to **complement KLayout, not replace KLayout's GUI,
-DRC, or LVS**. Many teams run ``layouttk`` in headless CI jobs, Docker
-containers, air-gapped compute nodes, Python ML pipelines, and AI coding-agent
-loops where a single zero-dependency CLI binary or ``pip install layouttk`` is
-simpler to deploy, then open or independently XOR-verify deliveries in KLayout:
+Use ``layouttk`` for scripted extraction, clipping and comparisons. KLayout
+can independently read the results and compare placed geometry by layer.
+For visual review, use an offline HTML export or build the desktop viewer
+from source. Desktop editing remains on the :doc:`roadmap`. DRC and LVS
+require the tools and rules specified by the foundry.
 
 - In ``layouttk``, layers use file ``Layer(number, datatype)`` pairs directly
   (no internal database layer index lookup).
@@ -128,13 +131,10 @@ support, exact integer DBU coordinates, and a standalone CLI.
 How does layouttk differ from KLayout?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-KLayout is a full interactive GUI layout viewer, editor, and DRC/LVS platform.
-``layouttk`` is a headless Rust engine exposed as a standalone single-binary
-CLI, Python library, and Rust crate focused on deterministic GDSII/OASIS
-generation, decode-time layer extraction, hierarchical window clipping,
-conversion preflight, NumPy/PyTorch tensor exchange, and agent automation. Use
-both together: process layouts headlessly with ``layouttk`` and inspect or run
-DRC/LVS in KLayout.
+Use layouttk for scripted generation, layer extraction, clipping and
+conversion preflight. Version 0.5.1 exports SVG and offline HTML.
+The source checkout also offers a read-only desktop viewer. KLayout
+provides interactive editing, independent read-back and DRC/LVS engines.
 
 How do I convert OASIS to GDSII without silent data loss?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -174,6 +174,11 @@ ordered JSONL ``layouttk batch`` execution, offline command schema discovery via
 and a bundled Agent Skill (``.agents/skills/layouttk/SKILL.md``). Static Linux
 x86_64 musl, macOS arm64, and Windows x64 archives run without Python, Rust, or
 network access.
+
+For a local read-only MCP server, version 0.5.1 offers ``layout_metadata``.
+The source checkout adds ``layout_check`` for format preflight and
+``layout_verify`` for comparison. Use the CLI or Python to write files.
+See :doc:`command-line`.
 
 Next steps
 ----------

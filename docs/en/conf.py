@@ -56,6 +56,10 @@ PAGE_OG_IMAGES = {
 }
 
 DESCRIPTIONS = {
+    "desktop": "Build the native macOS, Windows or Linux desktop viewer to inspect, measure and compare GDSII and OASIS files using the shared Rust engine.",
+    "test-patterns": "Generate a line and space test matrix, alignment marks, overlay verniers and a parameter manifest in Python.",
+    "photonics-design": "Place photonic components by port, check cross-sections and verify SiEPIC PinRec and DevRec information in GDSII and OASIS.",
+    "handoff": "Prepare and check a SHA-256 layout manifest with process information and external verification results.",
     "index": "Generate, convert, and verify GDSII and OASIS with layouttk. Extract layers and clip hierarchical layouts in Python, Rust, or a standalone CLI.",
     "getting-started": "Create a hierarchical GDSII and OASIS file in Python, verify the placed geometry and check physical dimensions in KLayout.",
     "alternatives": "Compare layouttk with gdspy, gdstk, and KLayout for GDSII and OASIS processing, decode-time layer extraction, hierarchical clipping, and NumPy/PyTorch workflows.",
@@ -74,9 +78,15 @@ DESCRIPTIONS = {
     "ci": "Check layouttk's Linux, macOS, and Windows wheels with gdstk, KLayout, NumPy, and PyTorch using the release test matrix.",
     "releasing": "Build and verify layouttk distributions, publish to PyPI and crates.io, and recover an interrupted release.",
     "community-needs": "Review layouttk's user requirements for large layouts, exact coordinates, format interoperability, and reproducible geometry checks.",
-    "upstream-research-and-roadmap": "Read the layouttk development roadmap and the gdspy, gdstk, and KLayout evidence behind its file and geometry behavior.",
+    "roadmap": "Compare current layouttk capabilities with planned test patterns, desktop review, MCP tools, photonic design, tapeout handoff and MULTIGON support.",
+    "upstream-research-and-roadmap": "Read the initial layouttk milestones and the gdspy, gdstk, and KLayout evidence behind its file and geometry behavior.",
 }
 CHINESE_DESCRIPTIONS = {
+    "desktop": "构建 macOS、Windows 或 Linux 原生桌面查看器，用同一 Rust 引擎浏览、量测和比较 GDSII 与 OASIS 版图。",
+    "test-patterns": "用 Python 构建线宽和间距矩阵、对准标记、套刻游标与参数清单。",
+    "photonics-design": "按端口放置和连接光子器件，在 GDSII 与 OASIS 中核对截面、PinRec 和 DevRec。",
+    "handoff": "为版图制作带 SHA-256 的工艺交付清单，核对外部验证记录。",
+    "roadmap": "核对 layouttk 的现有能力，以及测试图形、独立桌面应用、MCP、光子设计、流片交付和 MULTIGON 的开发顺序与验收方法。",
     "index": "用 layouttk 生成、提取、转换和核验 GDSII 与 OASIS 版图。提供 Python、Rust 与独立命令行的入门、接口和版图实例。",
     "getting-started": "使用 Python 生成 GDSII 和 OASIS 版图，并在 KLayout 中核对单元放置和尺寸。",
     "alternatives": "对比 layouttk 与 gdspy、gdstk、KLayout 在 GDSII/OASIS 读写、解码期抽层、保层级裁片、命令行自动化及 NumPy/PyTorch 场景下的选型与迁移。",
@@ -99,7 +109,7 @@ ALTERNATIVES_FAQS_EN = [
     ),
     (
         "How does layouttk differ from KLayout?",
-        "KLayout is a full interactive GUI layout viewer, editor, and DRC/LVS platform. layouttk is a headless Rust engine exposed as a standalone single-binary CLI, Python library, and Rust crate focused on deterministic GDSII/OASIS generation, decode-time layer extraction, hierarchical window clipping, conversion preflight, NumPy/PyTorch tensor exchange, and agent automation. Use both together: process layouts headlessly with layouttk and inspect or run DRC/LVS in KLayout.",
+        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.5.1 exports SVG and offline HTML. The source checkout also offers a read-only desktop viewer. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
     ),
     (
         "How do I convert OASIS to GDSII without silent data loss?",
@@ -126,7 +136,7 @@ ALTERNATIVES_FAQS_ZH = [
     ),
     (
         "layouttk 和 KLayout 有什么区别？可以一起用吗？",
-        "KLayout 是功能完整的桌面交互式版图查看器、编辑器与 DRC/LVS 平台；layouttk 是无 GUI 依赖的 Rust 内核工具箱，面向自动化脚本、CI、单文件 CLI、NumPy/PyTorch 数值工作流与 Coding Agent。两者非常适合配合使用：用 layouttk 高效批量生成、抽层、裁片和预检，再用 KLayout 可视化检查或执行 DRC/LVS。",
+        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.5.1 可导出 SVG 和离线 HTML，当前源码还提供只读桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
     ),
     (
         "如何把 OASIS 无损转换为 GDSII，避免静默丢数据？",

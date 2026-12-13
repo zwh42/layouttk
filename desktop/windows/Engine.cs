@@ -1,0 +1,131 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+
+namespace Layouttk;
+
+internal sealed record Document(double DbuNm, string[] TopCells, Cell[] Cells, Layer[] Layers);
+internal sealed record Cell(string Name, long[]? Bounds, string[] Dependencies);
+internal sealed record Layer(uint Number, uint Datatype, string? Name)
+{
+    public override string ToString() => $"{Number}/{Datatype}";
+}
+internal sealed record Frame(Item[] Items, bool Truncated);
+internal sealed record Item(string Kind, uint[] Layer, long[][] Points, string? Text,
+    string Cell, int Element, string Path, long[]? LocalBounds);
+internal sealed record Check(bool CanWrite, Diagnostic[] Diagnostics);
+internal sealed record Diagnostic(string? Cell, string Field, string Reason);
+internal sealed record Comparison(bool GeometryEqual, bool StoredEqual, bool LibraryPropertiesDiffer,
+    CellChange[] CellDifferences, LayerChange[] LayerDifferences, Location[]? Locations);
+internal sealed record CellChange(string Cell, bool Texts, bool Placements, bool Shapes,
+    bool Properties, bool Missing);
+internal sealed record LayerChange(Layer Layer, int DifferingContours);
+internal sealed record Location(string Cell, long[] Bounds, string Description);
+
+// Keep one local process per window. The Rust engine owns the document and all file operations.
+internal sealed class Engine : IDisposable
+{
+    private static readonly JsonSerializerOptions Json = new() {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+    };
+    private sealed record Reply<T>(long Id, bool Ok, T? Report, string? Error);
+
+    private readonly SemaphoreSlim pipe = new(1);
+    private Process? process;
+    private long counter;
+    private bool disposed;
+
+    private static string? SourceRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "desktop/windows/Layouttk.csproj")))
+                return dir.FullName;
+        return null;
+    }
+
+    public static string? Example
+    {
+        get {
+            const string name = "openebl-mzi.oas";
+            var local = Path.Combine(AppContext.BaseDirectory, "examples", name);
+            if (File.Exists(local)) return local;
+            var source = SourceRoot() is string root
+                ? Path.Combine(root, "tests/fixtures/public_layouts", name) : null;
+            return File.Exists(source) ? source : null;
+        }
+    }
+
+    private static Process Start()
+    {
+        var path = Environment.GetEnvironmentVariable("LAYOUTTK_ENGINE");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            path = Path.Combine(AppContext.BaseDirectory, "layouttk-engine.exe");
+            if (!File.Exists(path) && SourceRoot() is string root)
+                path = Path.Combine(root, "desktop/engine/target/release/layouttk-engine.exe");
+        }
+        if (!Path.IsPathFullyQualified(path) || !File.Exists(path))
+            throw new FileNotFoundException("Install layouttk-engine.exe beside Layouttk.exe, " +
+                "or set LAYOUTTK_ENGINE to the full path of the engine executable.");
+
+        // The first JSON line must not be prefixed with a UTF-8 byte order mark.
+        var utf8 = new UTF8Encoding(false);
+        return Process.Start(new ProcessStartInfo(path) {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            StandardInputEncoding = utf8,
+            StandardOutputEncoding = utf8
+        }) ?? throw new IOException("Could not start the layout engine.");
+    }
+
+    public Task<Document> Open(string path) =>
+        Send<Document>(id => new { id, op = "open", path = Path.GetFullPath(path) });
+
+    public Task<Frame> Render(string cell, long[] window, uint[][]? layers, double scale) =>
+        Send<Frame>(id => new { id, op = "frame", cell, window, layers, dbu_per_pixel = scale });
+
+    public Task<Check> Preflight(string target) =>
+        Send<Check>(id => new { id, op = "check", to = target });
+
+    public Task<Comparison> Compare(string path, string cell) =>
+        Send<Comparison>(id => new { id, op = "compare", path = Path.GetFullPath(path), cell });
+
+    private async Task<T> Send<T>(Func<long, object> request) where T : class
+    {
+        await pipe.WaitAsync();
+        try
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (process is null || process.HasExited)
+            {
+                process?.Dispose();
+                process = Start();
+            }
+            var id = ++counter;
+            var json = JsonSerializer.Serialize(request(id), Json);
+            await process.StandardInput.WriteAsync(json + "\n").ConfigureAwait(false);
+            await process.StandardInput.FlushAsync().ConfigureAwait(false);
+            string line = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false)
+                ?? throw new IOException("The layout engine stopped. Reopen the file to retry.");
+            var reply = await Task.Run(() => JsonSerializer.Deserialize<Reply<T>>(line, Json));
+            if (reply is null || reply.Id != id)
+                throw new IOException("The layout engine returned an unexpected response.");
+            if (!reply.Ok || reply.Report is null)
+                throw new InvalidDataException(reply.Error ?? "The operation failed.");
+            return reply.Report;
+        }
+        finally { pipe.Release(); }
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        if (process == null) return;
+        try { if (!process.HasExited) process.Kill(); }
+        catch (InvalidOperationException) { /* The process already exited. */ }
+        finally { process.Dispose(); }
+    }
+}

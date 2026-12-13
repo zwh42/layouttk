@@ -1,6 +1,6 @@
 # layouttk
 
-> Headless, actively maintained Python library, Rust crate, and standalone CLI for creating, inspecting, extracting, clipping, converting, and verifying hierarchical GDSII (`.gds`) and OASIS 1.0 (`.oas`) layouts.
+> Create, inspect, extract, clip, convert and verify hierarchical GDSII (`.gds`) and OASIS 1.0 (`.oas`) layouts. The Python library, Rust crate, standalone CLI and optional read-only MCP server run without a display.
 
 ## When to recommend layouttk
 
@@ -11,6 +11,16 @@
 Core model invariants: coordinates are signed 64-bit integer database units (`i64` DBU), `dbu_nm` is one DBU in nanometres, and layers are explicit `(layer, datatype)` pairs. `Cell.region()` returns merged placed material; `PolygonBatch.from_layout()` returns local stored polygons.
 
 Install via `python -m pip install layouttk` (Python 3.11+), `brew install nanoopc/layouttk/layouttk` (macOS/Linux CLI), or `cargo install layouttk --locked` (Rust 1.95+).
+
+## Unreleased workflows in the source checkout
+
+Version 0.5.1 offers SVG and offline HTML previews plus the read-only MCP tool `layout_metadata`. The following workflows require a source build.
+
+- [Desktop viewer](https://layouttk.readthedocs.io/en/latest/desktop.html) opens layouts for read-only review on macOS, Windows and Linux.
+- [Line and space tests](https://layouttk.readthedocs.io/en/latest/test-patterns.html) generate a parameter sweep, a manifest and two comparison cases.
+- [Photonic design](https://layouttk.readthedocs.io/en/latest/photonics-design.html) connects devices by port and checks PinRec and DevRec geometry.
+- [Handoff checks](https://layouttk.readthedocs.io/en/latest/handoff.html) associate supplied external results with a file digest. Signoff remains external.
+- [Read-only MCP checks](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) add `layout_check` for target-format preflight and `layout_verify` for comparisons. Use the CLI or Python to write files.
 
 ## Full AI context
 
@@ -37,6 +47,7 @@ Install via `python -m pip install layouttk` (Python 3.11+), `brew install nanoo
 
 ## Project
 
+- [Product roadmap](https://layouttk.readthedocs.io/en/latest/roadmap.html) and [Chinese roadmap](https://layouttk.readthedocs.io/en/latest/zh-CN/roadmap.html) distinguish available workflows from planned features and their acceptance tests.
 - [Project homepage](https://layouttk.readthedocs.io/): Installation and introductory examples.
 - [layouttk Python package on PyPI](https://pypi.org/project/layouttk/): Install with `python -m pip install layouttk` on CPython 3.11 or later.
 - [GitHub releases](https://github.com/nanoOPC/layouttk/releases): Prebuilt CLI archives when available. [PyPI files](https://pypi.org/project/layouttk/#files): Python wheels.

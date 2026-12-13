@@ -131,7 +131,9 @@ def strip_array(
         raise ValueError(
             "strip dimensions must be positive, gap nonnegative and angle finite"
         )
-    alignment = {"bottom": 0, "center": Fraction(-height, 2), "top": -height}
+    alignment: dict[str, int | Fraction] = {
+        "bottom": 0, "center": Fraction(-height, 2), "top": -height
+    }
     if align not in alignment:
         raise ValueError("align must be bottom, center or top")
     dx, dy = ex - sx, ey - sy

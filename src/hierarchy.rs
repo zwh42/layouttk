@@ -1,5 +1,6 @@
 //! Queries and edits on cell definitions and placed geometry.
 //! Array vectors are expressed in the containing cell, before outer transforms.
+pub mod scene;
 mod tables;
 pub(crate) mod windows;
 

@@ -1,0 +1,159 @@
+import Foundation
+
+struct Layer: Codable, Hashable, Identifiable, Sendable {
+    let number: Int
+    let datatype: Int
+    var name: String?
+    var id: [Int] { [number, datatype] }
+    var label: String { "\(number)/\(datatype)" }
+}
+
+struct Cell: Codable, Identifiable, Sendable {
+    let name: String
+    let bounds: [Int]?
+    let dependencies: [String]
+    var id: String { name }
+}
+
+struct Inventory: Decodable, Sendable {
+    let dbuNm: Double
+    let topCells: [String]
+    let cells: [Cell]
+    let layers: [Layer]
+}
+
+struct DrawItem: Decodable, Sendable {
+    let kind: String
+    let layer: [Int]
+    let points: [[Int]]
+    let text: String?
+    let cell: String
+    let element: Int
+    let path: String
+    let localBounds: [Int]?
+}
+
+struct Frame: Decodable, Sendable {
+    let items: [DrawItem]
+    let truncated: Bool
+}
+
+struct Preflight: Decodable, Sendable {
+    struct Diagnostic: Decodable, Sendable {
+        let cell: String?
+        let field: String
+        let reason: String
+    }
+    let canWrite: Bool
+    let diagnostics: [Diagnostic]
+}
+
+struct Comparison: Decodable, Sendable {
+    struct CellDifference: Decodable, Sendable {
+        let cell: String
+        let missing, texts, placements, shapes, properties: Bool
+        var details: String {
+            [(missing, String(localized: "Missing cell")), (texts, String(localized: "Labels")),
+             (placements, String(localized: "Instances")), (shapes, String(localized: "Shapes")),
+             (properties, String(localized: "Properties"))]
+                .filter { $0.0 }.map { $0.1 }.joined(separator: " · ")
+        }
+    }
+    struct LayerDifference: Decodable, Sendable {
+        let layer: Layer
+        let differingContours: Int
+    }
+    struct Location: Decodable, Sendable {
+        let cell: String
+        let bounds: [Int]
+        let description: String
+        var title: String {
+            if description.hasPrefix("XOR on ") { return String(localized: "XOR on \(String(description.dropFirst(7)))") }
+            if description.hasPrefix("Text on ") { return String(localized: "Text on \(String(description.dropFirst(8)))") }
+            return description
+        }
+    }
+    let geometryEqual, storedEqual, libraryPropertiesDiffer: Bool
+    let layerDifferences: [LayerDifference]
+    let cellDifferences: [CellDifference]
+    let locations: [Location]?
+}
+
+struct EngineError: LocalizedError {
+    let message: String
+    var errorDescription: String? { NSLocalizedString(message, comment: "Layout engine error") }
+}
+
+private struct Reply<T: Decodable>: Decodable {
+    let id: Int
+    let ok: Bool
+    let report: T?
+    let error: String?
+}
+
+// One private process per open file. Only this serial actor touches the pipes.
+// Keep the active document and its index until a replacement has opened successfully.
+actor Engine {
+    private let process = Process()
+    private let stdin = Pipe(), stdout = Pipe()
+    private var nextID = 0
+
+    init(binary: URL) throws {
+        process.executableURL = binary
+        process.standardInput = stdin
+        process.standardOutput = stdout
+        try process.run()
+    }
+
+    deinit {
+        if process.isRunning { process.terminate() }
+    }
+
+    private func request<T: Decodable>(_ op: String, _ payload: [String: Any]) throws -> T {
+        guard process.isRunning else { throw EngineError(message: "Engine stopped. Reopen the document.") }
+        nextID += 1
+        var params = payload
+        params["op"] = op
+        params["id"] = nextID
+        var data = try JSONSerialization.data(withJSONObject: params)
+        data.append(10)
+        try stdin.fileHandleForWriting.write(contentsOf: data)
+        var line = Data()
+        // The engine sends exactly one LF-terminated object per request. There
+        // cannot be bytes from a second response until we issue another request.
+        while line.last != 10 {
+            let chunk = stdout.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { throw EngineError(message: "The layout engine closed unexpectedly.") }
+            guard line.count + chunk.count <= 128 * 1024 * 1024 else {
+                process.terminate()
+                throw EngineError(message: "Response exceeded 128 MiB. Reopen a smaller layout.")
+            }
+            line.append(chunk)
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let reply = try decoder.decode(Reply<T>.self, from: line)
+        guard reply.id == nextID, reply.ok, let result = reply.report else {
+            throw EngineError(message: reply.error ?? "Invalid reply from the layout engine.")
+        }
+        return result
+    }
+
+    func open(_ file: URL) throws -> Inventory {
+        try request("open", ["path": file.path])
+    }
+
+    func frame(cell: String, window: [Int], layers: [[Int]]? = nil, scale: Double) throws -> Frame {
+        var args: [String: Any] = ["cell": cell, "window": window, "dbu_per_pixel": scale]
+        if let layers { args["layers"] = layers }
+        return try request("frame", args)
+    }
+
+    func check(_ format: String) throws -> Preflight {
+        try request("check", ["to": format])
+    }
+
+    func compare(_ file: URL, cell: String) throws -> Comparison {
+        try request("compare", ["path": file.path, "cell": cell])
+    }
+}

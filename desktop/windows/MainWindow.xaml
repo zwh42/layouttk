@@ -1,0 +1,121 @@
+<Window x:Class="Layouttk.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Layouttk"
+        Title="layouttk" Icon="{StaticResource Resonator}" Width="1310" Height="850" MinWidth="940" MinHeight="560"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        AllowDrop="True" Drop="OnDrop" Loaded="OnLoaded"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Detail" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="14,10" LastChildFill="False">
+            <Button x:Name="OpenButton" Content="_Open…" Click="OpenClicked" ToolTip="Open a layout (Ctrl+O)"/>
+            <Button x:Name="Example" Margin="6,0,0,0" Content="Example" Click="ExampleClicked"
+                    ToolTip="Open the SiEPIC interferometer"/>
+            <StackPanel x:Name="Analysis" DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="False">
+                <Button Content="_Compare…" Click="CompareClicked" ToolTip="Compare the selected cell with another file"/>
+                <ComboBox x:Name="Target" SelectedIndex="0" Margin="12,0,5,0" MinWidth="92"
+                          AutomationProperties.Name="Target format">
+                    <ComboBoxItem Content="GDSII"/>
+                    <ComboBoxItem Content="OASIS"/>
+                </ComboBox>
+                <Button Content="_Preflight" Click="PreflightClicked" ToolTip="Check the full document for conversion issues"/>
+            </StackPanel>
+            <StackPanel x:Name="Tools" Orientation="Horizontal" Margin="20,0,0,0" IsEnabled="False">
+                <Button Content="−" MinWidth="36" Click="ZoomOut" ToolTip="Zoom out (−)" AutomationProperties.Name="Zoom out"/>
+                <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn" ToolTip="Zoom in (+)" AutomationProperties.Name="Zoom in"/>
+                <Button Content="Fit" Click="FitClicked" ToolTip="Fit selected cell (F)"/>
+                <ToggleButton Margin="12,0,0,0" Content="Measure" x:Name="MeasureButton" Click="ToggleMeasure"
+                              ToolTip="Mark two points to measure distance (M). Press Escape to clear."/>
+            </StackPanel>
+        </DockPanel>
+        <Grid Grid.Row="1" x:Name="Workspace" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="232" MinWidth="160" MaxWidth="410"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*" MinWidth="310"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="246" MinWidth="180" MaxWidth="380"/>
+            </Grid.ColumnDefinitions>
+            <Grid Margin="12,0,8,6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="Cells" Style="{StaticResource Heading}" Margin="4,8,0,10"/>
+                <TreeView Grid.Row="1" x:Name="Cells" BorderThickness="0"
+                          AutomationProperties.Name="Cell hierarchy"
+                          SelectedItemChanged="TreeSelection" VirtualizingPanel.IsVirtualizing="True"/>
+                <DockPanel Grid.Row="2" Margin="4,15,0,10" LastChildFill="False">
+                    <TextBlock Style="{StaticResource Heading}" Text="Layers"/>
+                    <Button DockPanel.Dock="Right" Content="None" Click="ShowNone" Padding="8,3"
+                            AutomationProperties.Name="Hide all layers"/>
+                    <Button DockPanel.Dock="Right" Content="All" Click="ShowAll" Padding="8,3" Margin="0,0,6,0"
+                            AutomationProperties.Name="Show all layers"/>
+                </DockPanel>
+                <ListBox Grid.Row="3" x:Name="Layers" BorderThickness="0" AutomationProperties.Name="Visible layers"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged"
+                                      AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="13" Height="13" Background="{Binding Color}" Margin="0,0,9,0"
+                                            CornerRadius="3" BorderThickness="1" BorderBrush="#33000000"/>
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+            <local:LayoutCanvas Grid.Column="2" x:Name="Canvas" AutomationProperties.Name="Layout viewport"
+                                AutomationProperties.HelpText="Arrows pan. Plus and minus zoom. Enter selects the center. F fits. M measures."/>
+            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
+            <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="12,8,16,14">
+                    <TextBlock Text="Document" Style="{StaticResource Heading}"/>
+                    <TextBlock x:Name="FileInfo" Style="{StaticResource Detail}"/>
+                    <Separator Margin="0,15"/>
+                    <TextBlock Text="Selection" Style="{StaticResource Heading}"/>
+                    <TextBlock x:Name="Selection" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
+                    <Separator Margin="0,15"/>
+                    <TextBlock x:Name="ReportTitle" Text="Checks" Style="{StaticResource Heading}"/>
+                    <TextBlock x:Name="Report" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
+                    <StackPanel x:Name="Locations"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+        <StackPanel Grid.Row="1" x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <Image Source="{StaticResource Resonator}" Width="80" Height="80" Margin="0,0,0,10"/>
+            <TextBlock Text="layouttk" FontSize="36" FontWeight="SemiBold" TextAlignment="Center"/>
+            <TextBlock Margin="0,10,0,22" Text="Open a GDSII or OASIS layout, or drop a file here."/>
+            <Button HorizontalAlignment="Center" Content="Choose a layout…" Click="OpenClicked" Padding="20,7"/>
+        </StackPanel>
+        <DockPanel Grid.Row="2" Margin="16,8">
+            <TextBlock x:Name="Pointer" DockPanel.Dock="Right" FontSize="12" FontFamily="Consolas" Margin="18,0,0,0"/>
+            <TextBlock x:Name="Scale" DockPanel.Dock="Right" FontSize="12"/>
+            <TextBlock x:Name="Status" FontSize="12" TextTrimming="CharacterEllipsis"
+                       AutomationProperties.LiveSetting="Polite" Text="Ready" />
+        </DockPanel>
+    </Grid>
+</Window>

@@ -68,15 +68,15 @@ impl Window {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Aabb {
-    min_x: i128,
-    min_y: i128,
-    max_x: i128,
-    max_y: i128,
+pub(super) struct Aabb {
+    pub(super) min_x: i128,
+    pub(super) min_y: i128,
+    pub(super) max_x: i128,
+    pub(super) max_y: i128,
 }
 
 impl Aabb {
-    fn point(x: i128, y: i128) -> Self {
+    pub(super) fn point(x: i128, y: i128) -> Self {
         Self {
             min_x: x,
             min_y: y,
@@ -85,7 +85,7 @@ impl Aabb {
         }
     }
 
-    fn union(self, other: Self) -> Self {
+    pub(super) fn union(self, other: Self) -> Self {
         Self {
             min_x: self.min_x.min(other.min_x),
             min_y: self.min_y.min(other.min_y),
@@ -101,7 +101,7 @@ impl Aabb {
         });
     }
 
-    fn pad(self, margin: i128) -> Self {
+    pub(super) fn pad(self, margin: i128) -> Self {
         Self {
             min_x: self.min_x - margin,
             min_y: self.min_y - margin,
@@ -128,7 +128,7 @@ impl Aabb {
             && self.max_y <= i128::from(w.upper.y)
     }
 
-    fn transform(self, placement: Placement) -> Result<Self> {
+    pub(super) fn transform(self, placement: Placement) -> Result<Self> {
         let mut out = None;
         for x in [self.min_x, self.max_x] {
             for y in [self.min_y, self.max_y] {
@@ -147,7 +147,7 @@ impl Aabb {
         Ok(out.expect("four corners"))
     }
 
-    fn expand_local_repetition(self, rep: &Repetition) -> Self {
+    pub(super) fn expand_local_repetition(self, rep: &Repetition) -> Self {
         match rep {
             Repetition::Regular(a) => {
                 let dx = i128::from(a.column_step.x) * i128::from(a.columns - 1);
@@ -193,7 +193,7 @@ fn path_pad(width: i64, ends: PathEnds) -> i128 {
 }
 
 /// Conservative local AABB for one material shape (no allocations), plus any absolute-width pad.
-fn shape_bounds_and_abs_pad(e: &Element) -> (Option<Aabb>, i128) {
+pub(super) fn shape_bounds_and_abs_pad(e: &Element) -> (Option<Aabb>, i128) {
     match e.unadorned() {
         Element::Polygon { points, .. } => {
             let Some(first) = points.first() else {
@@ -340,6 +340,25 @@ fn offset_in_root(parent: Placement, origin: Point, dx: i128, dy: i128) -> Resul
         i128::from(origin.x) + dx,
         i128::from(origin.y) + dy,
     ))
+}
+
+/// Inclusive first and last column and row of a regular repetition.
+pub(super) type ArrayBlock = (u32, u32, u32, u32);
+
+/// Bisect along the larger physical span, visiting the lower indices first.
+pub(super) fn split_block(a: &Array, (c0, c1, r0, r1): ArrayBlock) -> [ArrayBlock; 2] {
+    let dc = c1 - c0;
+    let dr = r1 - r0;
+    let span = |step: Point, n: u32| {
+        i128::from(n) * i128::from(step.x).abs().max(i128::from(step.y).abs())
+    };
+    if dc > 0 && (dr == 0 || span(a.column_step, dc) >= span(a.row_step, dr)) {
+        let mid = c0 + dc / 2;
+        [(mid + 1, c1, r0, r1), (c0, mid, r0, r1)]
+    } else {
+        let mid = r0 + dr / 2;
+        [(c0, c1, mid + 1, r1), (c0, c1, r0, mid)]
+    }
 }
 
 /// Conservative AABB of a regular sub-block [c0..=c1] × [r0..=r1] in root coordinates.
@@ -511,25 +530,7 @@ fn prune_repetition_instances(
                         + i128::from(r0) * i128::from(array.row_step.y);
                     found.push(offset_in_root(parent, origin, dx, dy)?);
                 } else {
-                    let dc = c1 - c0;
-                    let dr = r1 - r0;
-                    let col_span = i128::from(dc)
-                        * i128::from(array.column_step.x)
-                            .abs()
-                            .max(i128::from(array.column_step.y).abs());
-                    let row_span = i128::from(dr)
-                        * i128::from(array.row_step.x)
-                            .abs()
-                            .max(i128::from(array.row_step.y).abs());
-                    if dc > 0 && (dr == 0 || col_span >= row_span) {
-                        let mid = c0 + dc / 2;
-                        stack.push((mid + 1, c1, r0, r1));
-                        stack.push((c0, mid, r0, r1));
-                    } else {
-                        let mid = r0 + dr / 2;
-                        stack.push((c0, c1, mid + 1, r1));
-                        stack.push((c0, c1, r0, mid));
-                    }
+                    stack.extend(split_block(array, (c0, c1, r0, r1)));
                 }
             }
         }
@@ -932,25 +933,7 @@ fn hierarchical_plan(
                                     },
                                 ));
                             } else {
-                                let dc = c1 - c0;
-                                let dr = r1 - r0;
-                                let col_span = i128::from(dc)
-                                    * i128::from(a.column_step.x)
-                                        .abs()
-                                        .max(i128::from(a.column_step.y).abs());
-                                let row_span = i128::from(dr)
-                                    * i128::from(a.row_step.x)
-                                        .abs()
-                                        .max(i128::from(a.row_step.y).abs());
-                                if dc > 0 && (dr == 0 || col_span >= row_span) {
-                                    let mid = c0 + dc / 2;
-                                    blocks.push((mid + 1, c1, r0, r1));
-                                    blocks.push((c0, mid, r0, r1));
-                                } else {
-                                    let mid = r0 + dr / 2;
-                                    blocks.push((c0, c1, mid + 1, r1));
-                                    blocks.push((c0, c1, r0, mid));
-                                }
+                                blocks.extend(split_block(a, (c0, c1, r0, r1)));
                             }
                         }
                     }

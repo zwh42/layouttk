@@ -1,7 +1,7 @@
 //! File-level inventory and verification on the integer database grid.
 
 use crate::geometry::{self, BooleanOp, Ring};
-use crate::{Cell, Element, Format, Layer, LayerName, Layout, ReadOptions, Result};
+use crate::{Cell, Element, Format, Layer, LayerName, Layout, PathEnds, ReadOptions, Result};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -338,13 +338,33 @@ pub fn placed_rings(
     limit: usize,
     tolerance: f64,
 ) -> Result<BTreeMap<Layer, Vec<Ring>>> {
+    collect_rings(layout, top, limit, tolerance, None)
+}
+
+fn collect_rings(
+    layout: &Layout,
+    top: &str,
+    limit: usize,
+    tolerance: f64,
+    vertex_limit: Option<u64>,
+) -> Result<BTreeMap<Layer, Vec<Ring>>> {
     let mut result = BTreeMap::<_, Vec<_>>::new();
+    let mut normalized_points = 0u64;
     for element in layout.placed_shapes(top, None, None, limit)? {
         let ring = crate::hierarchy::element_outline(&element, tolerance)?;
         // Each stored polygon is a filled object. Normalize it individually
         // so that negative winding from a mirrored placement cannot cancel a neighbor.
         if ring.len() >= 3 {
             let normalized = geometry::normalize_ring(ring)?;
+            // Splitting a self-intersecting contour may add new vertices.
+            if let Some(max) = vertex_limit {
+                for part in &normalized {
+                    normalized_points = normalized_points.saturating_add(part.len() as u64);
+                    if normalized_points > max {
+                        return Err(vertex_error(max));
+                    }
+                }
+            }
             result
                 .entry(element.layer().expect("shape layer"))
                 .or_default()
@@ -366,6 +386,46 @@ pub fn verify(
     limit: usize,
     tolerance: f64,
 ) -> Result<Verification> {
+    verify_with_options(
+        options,
+        left,
+        right,
+        left_top,
+        right_top,
+        VerificationOptions {
+            limit,
+            tolerance,
+            vertex_limit: None,
+        },
+    )
+}
+
+pub(crate) fn verify_with_options(
+    options: ReadOptions<'_>,
+    left: impl AsRef<Path>,
+    right: impl AsRef<Path>,
+    left_top: Option<&str>,
+    right_top: Option<&str>,
+    verification: VerificationOptions,
+) -> Result<Verification> {
+    validate_verification(verification.limit, verification.tolerance)?;
+    let mut left = options.read(left)?;
+    let mut right = options.read(right)?;
+    let left_top = selected_top(&left, left_top)?;
+    let right_top = selected_top(&right, right_top)?;
+    check_grid(&left, &right)?;
+    // Free unrelated definitions before allocating the placed geometry.
+    left.retain_tree(&left_top)?;
+    right.retain_tree(&right_top)?;
+    compare_trees(
+        Tree::new(&left, left_top),
+        Tree::new(&right, right_top),
+        verification,
+        |_, _| {},
+    )
+}
+
+fn validate_verification(limit: usize, tolerance: f64) -> Result<()> {
     if limit == 0 {
         return Err(crate::Error::invalid(
             "verification expansion limit must be positive",
@@ -376,56 +436,227 @@ pub fn verify(
             "tolerance must be positive and finite",
         ));
     }
-    let mut left = options.read(left)?;
-    let mut right = options.read(right)?;
-    let left_top = selected_top(&left, left_top)?;
-    let right_top = selected_top(&right, right_top)?;
-    let grid = left.dbu_meters;
-    if !crate::compatible_dbu(grid, right.dbu_meters) {
+    Ok(())
+}
+
+fn check_grid(left: &Layout, right: &Layout) -> Result<()> {
+    if !crate::compatible_dbu(left.dbu_meters, right.dbu_meters) {
         return Err(crate::Error::invalid(format!(
             "incompatible database units ({} nm and {} nm); regrid explicitly before verification",
-            grid * 1e9,
+            left.dbu_meters * 1e9,
             right.dbu_meters * 1e9
         )));
     }
-    left.retain_tree(&left_top)?;
-    right.retain_tree(&right_top)?;
+    Ok(())
+}
+
+struct Tree<'a> {
+    layout: &'a Layout,
+    top: String,
+    cells: BTreeMap<&'a str, &'a Cell>,
+}
+
+impl<'a> Tree<'a> {
+    fn new(layout: &'a Layout, top: String) -> Self {
+        let cells = layout.cells.iter().map(|c| (c.name.as_str(), c)).collect();
+        Self { layout, top, cells }
+    }
+
+    fn select(layout: &'a Layout, top: &str) -> Result<Self> {
+        // Unlike a fresh file decode, a caller's in-memory model may be mid-edit.
+        layout.validate()?;
+        let dependencies: BTreeSet<_> = layout.dependencies(top, true)?.into_iter().collect();
+        let cells = layout
+            .cells
+            .iter()
+            .filter(|c| c.name == top || dependencies.contains(&c.name))
+            .map(|c| (c.name.as_str(), c))
+            .collect();
+        Ok(Self {
+            layout,
+            top: top.to_owned(),
+            cells,
+        })
+    }
+
+    // Visit each selected definition once, after all its parents. The largest
+    // magnification is conservative when paths to a shared child have mixed scales.
+    fn check_vertices(&self, limit: u64, tolerance: f64) -> Result<()> {
+        #[derive(Default, Clone, Copy)]
+        struct Usage {
+            incoming: usize,
+            copies: u64,
+            scale: f64,
+        }
+        let mut usage = BTreeMap::<&str, Usage>::new();
+        for cell in self.cells.values() {
+            for record in &cell.elements {
+                if let Element::Reference { cell, .. } = record.unadorned() {
+                    usage.entry(cell).or_default().incoming += 1;
+                }
+            }
+        }
+        let root = self.top.as_str();
+        usage.insert(
+            root,
+            Usage {
+                incoming: 0,
+                copies: 1,
+                scale: 1.0,
+            },
+        );
+        let mut pending = vec![root];
+        let mut remaining = limit;
+        while let Some(name) = pending.pop() {
+            let parent = usage[name];
+            for record in &self.cells[name].elements {
+                let (shape, copies) = match record.unadorned() {
+                    Element::Reference {
+                        cell,
+                        transform,
+                        array,
+                        ..
+                    } => {
+                        let child = usage.get_mut(cell.as_str()).expect("validated reference");
+                        let copies = parent
+                            .copies
+                            .saturating_mul(array.as_ref().map_or(1, crate::Repetition::count));
+                        child.copies = child.copies.saturating_add(copies);
+                        child.scale = child.scale.max(parent.scale * transform.magnification);
+                        child.incoming -= 1;
+                        if child.incoming == 0 {
+                            pending.push(cell);
+                        }
+                        continue;
+                    }
+                    Element::Repeated { element, array } => (
+                        element.as_ref(),
+                        parent.copies.saturating_mul(array.count()),
+                    ),
+                    element => (element, parent.copies),
+                };
+                let vertices = outline_budget(shape, parent.scale, tolerance);
+                remaining = remaining
+                    .checked_sub(copies.saturating_mul(vertices))
+                    .ok_or_else(|| vertex_error(limit))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn vertex_error(limit: u64) -> crate::Error {
+    crate::Error::invalid(format!(
+        "verification exceeds vertex limit {limit} per layout; compare a smaller cell or clip a window first"
+    ))
+}
+
+// Bound both the copied centerline and its outline. The curve samplers use
+// 4*asin(sqrt(tolerance/(2*r))) per segment, capped at a quarter turn.
+// Since asin(x) >= x, a full turn needs at most 3*sqrt(r/tolerance)
+// samples plus four for quarter rounding. Allow another DBU for grid rounding.
+fn outline_budget(shape: &Element, scale: f64, tolerance: f64) -> u64 {
+    let circle = |radius: f64| (4.0 + 3.0 * ((radius + 1.0) / tolerance).sqrt()).ceil() as u64;
+    match shape {
+        Element::Polygon { points, .. } => points.len() as u64,
+        Element::Circle { radius, .. } => circle(*radius as f64 * scale),
+        Element::Path { points, .. } | Element::ExtendedPath { points, .. } => {
+            // A natural join contributes at most two vertices per side.
+            let sides = (points.len() as u64).saturating_mul(4);
+            if let Element::ExtendedPath {
+                ends: PathEnds::Round,
+                width,
+                absolute_width,
+                ..
+            } = shape
+            {
+                let width = *width as f64 * if *absolute_width { 1.0 } else { scale };
+                // Budget each cap as a full turn, with width as a radius bound.
+                sides.saturating_add(circle(width).saturating_mul(2))
+            } else {
+                sides
+            }
+        }
+        Element::Text { .. } => 0,
+        _ => unreachable!("validated, unwrapped shape"),
+    }
+}
+
+/// Limits for comparing selected cells in memory.
+#[derive(Clone, Copy)]
+pub struct VerificationOptions {
+    /// Maximum number of hierarchy expansions and shapes per layout.
+    pub limit: usize,
+    /// Maximum curve approximation error in DBU before snapping to the grid.
+    pub tolerance: f64,
+    /// Per-layout cap on estimated outline vertices and normalized XOR input.
+    /// Applied before placement only when geometry needs to be materialized.
+    pub vertex_limit: Option<u64>,
+}
+
+/// Compare selected cells in two already decoded layouts without cloning or mutating them.
+/// The visitor sees each nonempty XOR in the left root's DBU. If comparison fails,
+/// discard any partial results received by the visitor.
+pub fn verify_layouts(
+    left: &Layout,
+    right: &Layout,
+    left_top: &str,
+    right_top: &str,
+    options: VerificationOptions,
+    on_xor: impl FnMut(Layer, &[Ring]),
+) -> Result<Verification> {
+    validate_verification(options.limit, options.tolerance)?;
+    check_grid(left, right)?;
+    compare_trees(
+        Tree::select(left, left_top)?,
+        Tree::select(right, right_top)?,
+        options,
+        on_xor,
+    )
+}
+
+fn compare_trees(
+    left: Tree<'_>,
+    right: Tree<'_>,
+    options: VerificationOptions,
+    mut on_xor: impl FnMut(Layer, &[Ring]),
+) -> Result<Verification> {
+    let VerificationOptions {
+        limit,
+        tolerance,
+        vertex_limit,
+    } = options;
+    let grid = left.layout.dbu_meters;
     let cell_names: BTreeSet<_> = left
         .cells
-        .iter()
-        .chain(&right.cells)
-        .map(|cell| cell.name.as_str())
-        .collect();
-    let left_cells: BTreeMap<_, _> = left
-        .cells
-        .iter()
-        .map(|cell| (cell.name.as_str(), cell))
-        .collect();
-    let right_cells: BTreeMap<_, _> = right
-        .cells
-        .iter()
-        .map(|cell| (cell.name.as_str(), cell))
+        .keys()
+        .chain(right.cells.keys())
+        .copied()
         .collect();
     let cell_differences: Vec<_> = cell_names
         .into_iter()
         .filter_map(|name| {
             compare_cell(
                 name,
-                left_cells.get(name).copied(),
-                right_cells.get(name).copied(),
+                left.cells.get(name).copied(),
+                right.cells.get(name).copied(),
             )
         })
         .collect();
-    let library_properties_differ = left.properties != right.properties
-        || left.layer_names != right.layer_names
-        || left.table_properties != right.table_properties;
+    let library_properties_differ = left.layout.properties != right.layout.properties
+        || left.layout.layer_names != right.layout.layer_names
+        || left.layout.table_properties != right.layout.table_properties;
     let mut layer_differences = Vec::new();
     if cell_differences
         .iter()
         .any(|row| row.missing || row.placements || row.shapes)
     {
-        let a = placed_rings(&left, &left_top, limit, tolerance)?;
-        let b = placed_rings(&right, &right_top, limit, tolerance)?;
+        if let Some(max) = vertex_limit {
+            left.check_vertices(max, tolerance)?;
+            right.check_vertices(max, tolerance)?;
+        }
+        let a = collect_rings(left.layout, &left.top, limit, tolerance, vertex_limit)?;
+        let b = collect_rings(right.layout, &right.top, limit, tolerance, vertex_limit)?;
         let tags: BTreeSet<_> = a.keys().chain(b.keys()).copied().collect();
         for layer in tags {
             let left_rings = a.get(&layer).map(Vec::as_slice).unwrap_or_default();
@@ -433,6 +664,7 @@ pub fn verify(
             if left_rings != right_rings {
                 let xor = geometry::boolean(left_rings, right_rings, BooleanOp::Xor)?;
                 if !xor.is_empty() {
+                    on_xor(layer, &xor);
                     layer_differences.push(LayerDifference {
                         layer,
                         differing_contours: xor.len(),
@@ -442,8 +674,8 @@ pub fn verify(
         }
     }
     Ok(Verification {
-        left_top,
-        right_top,
+        left_top: left.top,
+        right_top: right.top,
         dbu_nm: grid * 1e9,
         dbu_meters: grid,
         tolerance_dbu: tolerance,

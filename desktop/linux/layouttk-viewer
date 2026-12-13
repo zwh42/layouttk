@@ -1,0 +1,20 @@
+#!/usr/bin/python3
+"""Launch the GTK desktop client using the distribution's system Python."""
+
+import argparse
+import sys
+from pathlib import Path
+
+parser = argparse.ArgumentParser(description="Review GDSII and OASIS layouts")
+parser.add_argument("path", type=Path, nargs="?")
+parser.add_argument("--smoke-test", action="store_true", help="exercise a layout and quit")
+args = parser.parse_args()
+if args.smoke_test and args.path is None:
+    parser.error("--smoke-test requires a layout path")
+
+try:
+    from viewer import run
+except (ImportError, ValueError) as exc:
+    sys.exit(f"Unable to start GTK 4. See desktop/linux/README.md.\n{exc}")
+
+sys.exit(run(args.path, args.smoke_test))

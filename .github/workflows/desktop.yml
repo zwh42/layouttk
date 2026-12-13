@@ -1,0 +1,82 @@
+name: Desktop
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1
+
+jobs:
+  native:
+    name: Desktop on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-26, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install the Rust toolchain
+        shell: bash
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - name: Check, test and build the shared desktop engine
+        working-directory: desktop/engine
+        shell: bash
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo test --locked --all-features
+          cargo build --release --locked
+
+      - name: Build and test the macOS application
+        if: runner.os == 'macOS'
+        timeout-minutes: 10
+        run: |
+          bash desktop/macos/build.sh
+          bash desktop/macos/test.sh
+
+      - name: Install GTK and a virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth dbus-x11
+      - name: Open GDSII and OASIS in GTK
+        if: runner.os == 'Linux'
+        env:
+          GSK_RENDERER: cairo
+        run: |
+          for fixture in sky130-inv.gds openebl-mzi.oas; do
+            timeout 60s xvfb-run -a dbus-run-session -- desktop/linux/layouttk-viewer \
+              --smoke-test "tests/fixtures/public_layouts/$fixture"
+          done
+
+      - name: Build the Windows application with .NET 10
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+        run: |
+          Set-Content -Path global.json -Value '{"sdk":{"version":"10.0.100","rollForward":"latestFeature"}}'
+          dotnet publish desktop/windows/Layouttk.csproj -c Release -r win-x64 --self-contained true -o target/windows -warnaserror
+      - name: Open GDSII and OASIS in WPF
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          if (!(Test-Path target/windows/layouttk-engine.exe)) { throw "Missing desktop engine" }
+          foreach ($fixture in 'sky130-inv.gds', 'openebl-mzi.oas') {
+            $app = Start-Process target/windows/Layouttk.exe -WorkingDirectory $PWD.Path -PassThru -Wait `
+              -ArgumentList '--smoke-test', "tests/fixtures/public_layouts/$fixture"
+            if ($app.ExitCode -ne 0) { throw "Smoke test failed for $fixture with exit code $($app.ExitCode)" }
+          }

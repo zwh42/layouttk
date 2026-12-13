@@ -924,6 +924,7 @@ fn _inventory_summary_json(
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyLayout>()?;
     m.add_function(wrap_pyfunction!(_inventory_summary_json, m)?)?;
+    m.add_function(wrap_pyfunction!(metadata::_verify_json, m)?)?;
     crate::python_geometry::register(m)?;
     crate::python_arrays::register(m)?;
     crate::python_paths::register(m)?;

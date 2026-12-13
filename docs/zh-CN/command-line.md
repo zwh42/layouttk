@@ -141,7 +141,20 @@ layouttk verify mask.gds mask.oas --left-top TOP --right-top TOP --layer 67/20
 codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts
 ```
 
-用 `{"path":"mask.oas"}` 调用 `layout_metadata`。返回的 `structuredContent` 与 `inventory --summary --format json` 字段一致。允许传入相对 `--root` 的路径或该目录内的绝对路径。服务解析符号链接后检查读取范围，只读取普通文件。输入文件大小上限和 OASIS 保留数据预算各默认为 512 MiB，可用 `--max-file-bytes` 和 `--oas-budget-bytes` 调整。失败时 MCP 返回 `isError`，`content` 包含失败原因。
+用 `{"path":"mask.oas"}` 调用 `layout_metadata`。返回的 `structuredContent` 与 `inventory --summary --format json` 字段一致。
+
+### 通过 MCP 预检和核验版图
+
+开发版新增两个只读工具，调用前先确认服务端列出的工具。三个工具都接受相对 `--root` 的路径或该目录内的绝对路径。解析符号链接后，每个输入都必须是目录内的普通文件。
+
+| 工具 | 参数示例 | 如何读取 `structuredContent` |
+| --- | --- | --- |
+| `layout_check` | `{"path":"mask.gds","to":"oas","regrid_factor":2}` | 读 `report.can_write` 和逐字段的 `report.diagnostics`。目标格式无法表示时，返回 `status: "error"` 和 `can_write: false`。预检不写文件。 |
+| `layout_verify` | `{"left":"mask.gds","right":"mask.oas","left_top":"TOP","right_top":"TOP","layers":[[67,20]]}` | 完成比较后，`status` 为 `equal` 或 `different`。分别读 `report.geometry_equal`、`report.stored_equal`、`report.cell_differences` 和 `report.layer_differences`。 |
+
+`to` 可选 `gds` 或 `oas`，`regrid_factor` 默认为 1。核验要求两个输入的物理网格兼容。某个文件只有一个根时可省略它的顶层名。省略 `layers` 比较全部层。`tolerance_dbu` 默认为 0.25，控制路径和圆的轮廓采样。
+
+服务对每个输入分别应用 `--max-file-bytes`（文件大小）和 `--oas-budget-bytes`（OASIS 解码器的保留数据预算），各默认 512 MiB。核验时两份版图可同时驻留内存。需要展开放置与图形时，`--placement-limit` 默认限制每个输入展开 1,000,000 项。展开前，MCP 还会按共享单元的最大放大倍率估算轮廓顶点数，每个输入固定上限为 1,000,000 个顶点。路径越界、参数错误、读取失败、网格不兼容或超预算时，MCP 返回 `isError`，原因见 `content`。已完成的预检或核验即使发现格式限制或版图差异，仍返回结构化报告。
 
 ## 从大文件裁出窗口
 

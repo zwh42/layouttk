@@ -21,6 +21,10 @@ description: Process GDSII and OASIS locally with layouttk. Use for reading DBU,
 
 For a single operation, use `--format json` and read `schema_version`, `status`, and `report` from stdout. Check the exit code and use `report.file` to locate the output of a write. For several operations, run `layouttk batch job.jsonl` and match each result by its source `line` or request `id`. See [CLI automation](references/automation.md) for an offline batch you can run and verify.
 
+## Read-only MCP checks
+
+When listed by the server, call `layout_check` with `{"path":"chip.oas","to":"gds"}` and inspect `structuredContent.report.can_write` and `diagnostics`. Call `layout_verify` with `{"left":"chip.oas","right":"copy.gds","layers":[[7,0]]}` to compare layer 7/0. Omit `layers` to include all layers. Set `left_top` and `right_top` for inputs with multiple roots. Both files must resolve inside the configured root and use compatible physical grids. Check `geometry_equal` and `stored_equal` separately. MCP `isError` means the operation did not complete. Use the CLI for writes.
+
 ## Load an example when needed
 
 - Follow the [简体中文](references/workflows.zh-CN.md) or [English](references/workflows.en.md) examples for layer delivery, clipping a photonics window, and locating a delivery mismatch. Use [CLI automation](references/automation.md#compare-flat-and-hierarchical-window-outputs) to verify which window retains a child reference.

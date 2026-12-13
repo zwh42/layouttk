@@ -1,30 +1,92 @@
 # 面向 coding agent 与 Python 工作流的版图工具
 
-layouttk 的核心交付是可从终端和 Python 完成的 GDSII/OASIS 工作流。gdspy 与 gdstk 的主仓库已归档，它们仍可作为迁移和回归参照。KLayout 提供独立的 `klayout.db` API，也适合继续用于文件读回与分层 XOR 对照。layouttk 自身的运行入口无需 GUI。[gdspy](https://github.com/heitzmann/gdspy) · [gdstk](https://github.com/heitzmann/gdstk) · [KLayout Python 文档](https://www.klayout.de/doc/programming/python.html)
+本页的 CLI 和 Python 示例可在 0.5.1 上运行，无需图形界面。迁移脚本时可参考[工具互操作](zh-CN/interoperability.md)，用 KLayout 的 `klayout.db` 独立读回并逐层核对。
+
+**当前源码新增的功能尚未发布。** 可单独构建[只读桌面查看器](zh-CN/desktop.rst)。从源码安装 Python 包后，可以[生成测试图形](zh-CN/test-patterns.rst)、[按端口连接光子器件](zh-CN/photonics-design.rst)和[核对交付清单](zh-CN/handoff.rst)。交付清单记录外部检查结果，工艺签核仍需由外部完成。后续目标和验收条件见[产品路线图](zh-CN/roadmap.md)。
 
 ## 现有实现能覆盖什么
 
 | 工作流 | 已有能力 | 差距与影响 |
 | --- | --- | --- |
 | Python 生成及编辑 | `Layout`、`Cell`、`Region`、路径构建、层级编辑、属性、读写和重网格。PyO3 将文件操作转给 Rust 内核。 | 常用流程已经成立。两种格式各有可表示范围，交付前需要 `diagnostics()` 或实际读回。 |
-| 按层和根提取 | CLI 和 Python 都能筛层，保留实例与引用的定义。OASIS 筛层仍解析模态、前向名称绑定和压缩块。 | 能降低保留内存。根单元选择发生在读完之后，局部窗口查询使用已解码模型，大文件的根或空间索引可另行评估。 |
-| Python 数组集成 | `PolygonBatch.from_layout()` 读单元内局部存储的普通多边形，`add_to()` 将数组复制进 Rust。NumPy 和 CPU PyTorch 可共享兼容缓冲区，设备传输显式复制。 | 本轮加入 `from_region()`，可直接将放置材料或裁剪结果导出，带孔区域分解成独立填充多边形。几何类型、标签、属性和引用关系由 `Layout` 持有。 |
-| 图像与版图互换 | `PolygonBatch` 的输入是多边形顶点和索引。现有 SVG/HTML 输出是矢量绘图。 | 本轮加入 `raster.add_mask()`、`raster.to_mask()` 和 `raster.write_png()`。二维位图用像素大小和原点定位，窗口输出按像素中心采样。灰度与阈值处理交给调用方。 |
-| 无 GUI 的 CLI | `inspect` 写 JSON，`extract`、`convert` 原子写文件，`check --json` 给出转换诊断。 | 本轮加入 `create`，基础几何和层级可以仅用 CLI 构建。几何 XOR、窗口裁剪、复杂路径和属性编辑仍通过 Python 完成。`inspect` 和 `check` 当前各有结果形状，文件命令的错误多为 stderr 文本。 |
-| Agent 集成 | CLI、仓库 skill 和本地 MCP 可读取 DBU（nm）、顶层单元、图层编号和内嵌名称。 | MCP 通过 `layout_metadata` 提供只读文件摘要。其他生成、核验和提取操作可调用 CLI。 |
+| 按层、根和窗口提取 | 解码时筛层，读完后保留所选根及其依赖。`clip` 和 `Layout.clip_file()` 两遍扫描文件，可保留完整落在窗内的子单元和紧凑子阵列。 | 需要保留文字和属性时先查[裁片语义](zh-CN/command-line.md)，按需选用保留源记录的 `extract`。 |
+| Python 数组集成 | `PolygonBatch.from_layout()` 读单元内局部存储的普通多边形，`from_region()` 导出填充材料，`add_to()` 将数组复制进 Rust。 | NumPy 和 CPU PyTorch 可共享兼容缓冲区，设备传输显式复制。标签、属性和引用关系由 `Layout` 持有。 |
+| 图像与版图互换 | `raster.add_mask()`、`raster.to_mask()` 和 `raster.write_png()` 支持二值数组与窗口图像。 | 图像第 0 行在上方，按像素中心采样。灰度化与阈值由调用方决定。 |
+| CLI 自动化 | `create`、`edit`、`boolean`、`verify`、`clip` 等命令支持 `--format json` 和 JSONL `batch`。 | `verify` 需要兼容的物理网格。区分 `different`（发现差异）与 `error`（比较未完成）。 |
+| Agent 集成 | 0.5.1 的本地 MCP 通过 `layout_metadata` 查询 DBU（nm）、顶层单元、图层编号和内嵌名称。当前源码新增格式预检 `layout_check` 和版图比较 `layout_verify`。 | [MCP 服务](zh-CN/command-line.md)保持只读。生成、提取、裁片、转换等写操作使用 CLI 或 Python。 |
 
 大文件筛层的性能主张以[仓库基准](en/benchmarks.md)的具体输入和输出为限。OASIS 的保留数据预算不等于进程 RSS 上限。将 `layouttk` 包装成 agent 工具时，返回摘要、诊断和输出文件路径即可，大块二进制版图与数组通过文件或 Python 缓冲区交接。
 
-## 开发顺序与验收
+## 如何核验自动化结果
 
-1. **基础生成与数组往返，当前变更。** 为 CLI 增加版本化 JSON 输入，沿用 Rust 目标编码器和失败时保留原文件的行为。验证两种格式的分层几何和引用。为 Python 补上放置几何与顶点数组、版图窗口与像素掩膜两条工作流。分别以含孔区域的几何相等和同网格逐像素相等验收。提供仓库 skill 指向这些入口。
-2. **稳定用于自动化的调用契约。** 为 CLI 定义按命令可验证的成功与错误结果，保留已有 `inspect` 和 `check --json` 调用。优先补脚本常用的放置几何摘要、分层比较及裁剪交付。比较结果保留几何、定义和属性各自的判定，验证大结果只返回摘要和文件路径。在同一测试中覆盖异常输入、单位不兼容、资源限制和目标文件保留。
-3. **可选的本地 MCP 入口。** `layout_metadata` 复用 `inventory --summary` 的扫描逻辑和输出字段，支持目录范围和解码预算。扩展 `check`、`extract`、`convert` 或 `create` 时，沿用已验证的操作，补充覆盖语义与协议测试。MCP 依赖独立于基础 Python 安装。
-4. **以实际工作量扩展能力。** 用真实版图评估按根或窗口访问、嵌套大数组，以及 CLI 大数据交换的需求。性能验证记录输入、保留对象、峰值内存与独立读回结果。按同样方式评估格式和几何特性的扩展。
+1. 用 `inventory --summary` 或 MCP `layout_metadata` 确认 DBU、根和层。需要依赖与重复计数时读取完整 `inventory`。
+2. 转换前读 `check --json` 的 `can_write` 和 `diagnostics`。使用统一的 `--format json` 时，这两个字段位于 `report`。
+3. 写出后读回目标。按相同的根、层和网格比较，分别检查 `geometry_equal` 与 `stored_equal`。只选图形层会遗漏其他层上的文字变化。
+4. 用独立读器核对预期尺寸与层级。对数组和图像另测孔洞及同网格的裁剪窗口。参见[批处理示例](../.agents/skills/layouttk/references/automation.md)和[真实版图回归](../tests/test_public_layouts.py)。
+
+## 复验线宽与间距矩阵
+
+下面的 0.5.1 最小样例覆盖条纹、编号和两种故意引入的差异。在空目录中运行，Python 环境需要 `layouttk` 和用于独立读回的 `klayout`。要同时生成对准标记、双层游标和参数清单，可运行当前源码中的[完整样例](zh-CN/test-patterns.rst)。
+
+```python
+import klayout.db as kdb
+from layouttk import Layer, Layout, Region
+
+
+def matrix(variant):
+    layout = Layout("LINES", dbu_nm=1)
+    top = layout.add_cell("TOP")
+    for i, width in enumerate((80, 100, 120)):
+        for j, gap in enumerate((100, 150, 200)):
+            name = f"W{width}_S{gap}"
+            group = layout.add_cell(name)
+            middle = (i, j) == (1, 1)
+            for k in range(10):
+                x = k * (width + gap)
+                if middle and variant == "shift" and k == 2:
+                    x += 1
+                line = Region.box((x, 0), (x + width, 10_000))
+                group.add_region(line, layer=Layer(1, 0))
+            label = "CHANGED" if middle and variant == "text" else name
+            layout.add_text(name, Layer(10, 0), (0, 12_000), label)
+            top.add_reference(group, (i * 10_000, j * 20_000))
+    return layout
+
+
+for variant in ("original", "text", "shift"):
+    mask = matrix(variant)
+    for suffix in ("gds", "oas"):
+        mask.write(f"{variant}.{suffix}")
+
+
+def read_lines(path):
+    db = kdb.Layout()
+    db.read(path)
+    assert abs(db.dbu - 0.001) < 1e-12  # KLayout uses µm per DBU
+    layer = db.find_layer(1, 0)
+    assert db.cell("W100_S150").bbox_per_layer(layer).width() == 2350
+    lines = kdb.Region(db.top_cell().begin_shapes_rec(layer)).flatten()
+    assert lines.count() == 90 and lines.area() == 90_000_000
+    return lines
+
+
+for suffix in ("gds", "oas"):
+    original = read_lines(f"original.{suffix}")
+    assert (original ^ read_lines(f"text.{suffix}")).is_empty()
+    assert (original ^ read_lines(f"shift.{suffix}")).area() == 20_000
+```
+
+在同一目录逐条运行以下命令。第一条预期返回 `equal`。后两条都应返回 `different` 并以 1 退出。改编号时 `W100_S150` 的 `texts` 为真，`geometry_equal` 仍为真。移动条纹时 `layer_differences` 包含 `1/0`，具体 XOR 面积由上面的 KLayout 代码核验。
+
+```sh
+layouttk verify original.gds original.oas --format json
+layouttk verify original.gds text.gds --format json
+layouttk verify original.oas shift.oas --format json
+```
 
 ## 从 JSON 生成版图
 
-本页采用 0.2.0 的 `dbu_nm` 输入。安装 CLI 用 `cargo install layouttk --locked`，也可从源码目录运行 `cargo run --locked -- create ...`。
+将下列内容保存为 `mask.json`。安装 CLI 用 `cargo install layouttk --locked`，也可从源码目录运行 `cargo run --locked -- create ...`。
 
 ```json
 {
@@ -50,7 +112,7 @@ layouttk extract mask.oas metal.gds --top TOP --layer 67/20
 layouttk check metal.gds --to oas --json
 ```
 
-`version`、`name`、`dbu_meters`、`cells` 必填。单元的 `name` 必填，`elements` 默认空数组。引用可指向同一个请求中稍后定义的单元。所有坐标为 `[x, y]` 整数 DBU，`layer` 为 `[layer, datatype]`，文本使用 `texttype` 作为第二项。各元素除 `kind` 外接受以下字段。
+`version`、`name`、`cells` 必填，网格间距必须在 `dbu_nm` 和 `dbu_meters` 中二选一。单元的 `name` 必填，`elements` 默认空数组。引用可指向同一个请求中稍后定义的单元。所有坐标为 `[x, y]` 整数 DBU，`layer` 为 `[layer, datatype]`，文本使用 `texttype` 作为第二项。各元素除 `kind` 外接受以下字段。
 
 | `kind` | 必填 | 可选 |
 | --- | --- | --- |

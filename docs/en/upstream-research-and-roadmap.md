@@ -1,5 +1,7 @@
 # Upstream research and development roadmap
 
+This study records the initial milestones. The [product roadmap](https://layouttk.readthedocs.io/en/latest/roadmap.html) covers the 0.5.1 baseline, remaining gaps and acceptance criteria for future work.
+
 A common layout exchange task is to extract one cell and a few layers from a large design, then hand the result to another tool. A file can open successfully even if a port label has rotated, an array now overlaps itself, or a property has lost its type. That distinction shaped the layouttk acceptance tests. Each test checks the geometry, the cell hierarchy, and the metadata relevant to its use case.
 
 This study uses gdspy 1.6.13, gdstk 1.0.2 and KLayout 0.30.14 as reference implementations. The observations and measurements below date to November 28, 2026. The roadmap distinguishes features delivered in the 0.1 series from experiments that still require evidence.

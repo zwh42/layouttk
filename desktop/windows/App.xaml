@@ -1,0 +1,42 @@
+<Application x:Class="Layouttk.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ThemeMode="System" StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <!-- Ring resonator and two waveguides, shared with the macOS icon. -->
+        <DrawingImage x:Key="Resonator">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="0,0,100,100" RadiusX="22" RadiusY="22"/>
+                        </GeometryDrawing.Geometry>
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush StartPoint="0.3,0" EndPoint="0.7,1">
+                                <GradientStop Color="#197FFB" Offset="0"/>
+                                <GradientStop Color="#2347D6" Offset=".56"/>
+                                <GradientStop Color="#191364" Offset="1"/>
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Geometry>
+                            <EllipseGeometry Center="50,50" RadiusX="17" RadiusY="17"/>
+                        </GeometryDrawing.Geometry>
+                        <GeometryDrawing.Pen><Pen Brush="White" Thickness="9"/></GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M20,18 H57 C73,18 70,42 85,42">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#ABFBFF" Thickness="8" StartLineCap="Round" EndLineCap="Round"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M80,82 H43 C27,82 30,58 15,58">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#4DE8FF" Thickness="8" StartLineCap="Round" EndLineCap="Round"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+    </Application.Resources>
+</Application>

@@ -7,6 +7,10 @@ layer during decoding and extract a top cell with its dependencies. Coordinates
 use integer database units (DBU), and the physical grid spacing travels with
 the layout.
 
+Build the :doc:`desktop` preview separately. Generate a :doc:`ring sweep <photonics-design>`
+or a :doc:`line and space matrix <test-patterns>`, inspect and compare the
+results, then check the :doc:`handoff` manifest.
+
 Browse the :doc:`GDSII and OASIS layout gallery <gallery>` for SKY130, ASAP7
 and silicon-photonics examples. Use :doc:`getting-started` to create and
 verify a layout, or use
@@ -36,6 +40,7 @@ See :doc:`command-line`, :doc:`python-workflows` and
    alternatives
    gallery
    command-line
+   desktop
 
 .. toctree::
    :maxdepth: 2
@@ -44,6 +49,9 @@ See :doc:`command-line`, :doc:`python-workflows` and
    public-layouts
    python-visual-workflows
    python-workflows
+   test-patterns
+   photonics-design
+   handoff
    interoperability
    silicon-photonics
    polygon-drafts
@@ -62,6 +70,7 @@ See :doc:`command-line`, :doc:`python-workflows` and
    :maxdepth: 1
    :caption: Development
 
+   roadmap
    community-needs
    upstream-research-and-roadmap
    ci

@@ -2,13 +2,16 @@
 
 ## 产品定位
 
-layouttk 是无 GUI 依赖的 GDSII/OASIS 版图生成与处理工具。面向两类用户。Coding agent 通过 CLI、skill 或 MCP 完成文件任务。工程师在 Python 工作流中直接 `import layouttk`，与 NumPy、PyTorch 及其他库组合。Rust 内核为这些入口提供同一套文件读写、版图模型和校验逻辑。SVG 和独立 HTML 是可选输出，命令执行和库调用无需启动查看器。
+layouttk 面向芯片、掩模与光子版图的设计、审阅和交付。目标是承接 gdspy、gdstk 的常用生成脚本和 KLayout 的部分处理与审图工作，覆盖参数化测试图形、光子器件、流片文件准备和未来的 MULTIGON 交换。
+
+Rust 内核共享文件读写、版图模型和校验逻辑。工程师从 PyPI 安装 Python 库，与 NumPy、PyTorch 等组合使用。Coding agent 可通过 CLI 和 skill 完成文件任务，当前源码的 MCP 提供只读元数据、格式预检和比较。独立桌面查看器按平台构建，复用同一内核。现有 SVG 和离线 HTML 可用于预览，库、CLI 和 MCP 保持无 GUI 依赖。
 
 ## 工作流与验收
 
 - CLI 覆盖生成、检查、提取和转换。从文件或标准输入读取声明式生成请求，输出能被独立读器打开的版图。供自动化消费的报告使用 JSON，失败以非零退出码结束，失败的写入保留原目标文件。扩展已有命令时兼容其参数、输出和退出行为。
 - Python 覆盖构建、分析、编辑和文件交付。数组工作流要能从指定单元和层获取多边形、进行数组运算、写回并重新读出验证。区分局部存储边界和顶层坐标中的放置几何，文档写清 DBU、形状、dtype、共享和拷贝语义。NumPy、PyTorch 保持可选依赖。
 - 图像工作流覆盖二维二值数组到指定版图层、版图窗口到 NumPy 掩膜和 PNG。灰度化与阈值由调用方决定。保持图像第 0 行朝上，明确像素对应的 DBU 和边界采样规则。在同一像素网格上验证整图和裁剪窗口逐像素相等，并独立验证生成版图的几何。Pillow 仅用于 PNG 输出。
+- 桌面端由 SwiftUI/AppKit、WPF、GTK4 分别负责原生交互与显示。读取、视窗查询、预检和比较走 [本地引擎协议](desktop/engine/README.md)。预览用的抽稀轮廓或阵列外框不得用于文件核验。修改协议时同步测试三个客户端，参见[桌面审图](docs/zh-CN/desktop.rst)。
 - Skill 给出可执行的入口、参数和验证方式。新增 MCP 工具时复用已验证的 CLI 或 Python 操作，使用有类型的输入和结构化结果，并为路径读写和资源限制定义明确语义。
 - 互操作以独立工具读回为准。分别检查放置后的分层几何、单元依赖、文本、重复和属性。gdspy/gdstk 用于迁移与回归验证，KLayout 用于独立读回和几何对照。
 
@@ -23,7 +26,7 @@ layouttk 是无 GUI 依赖的 GDSII/OASIS 版图生成与处理工具。面向�
 
 - 运行 `cargo fmt --all -- --check`、`cargo clippy --locked --all-targets --all-features -- -D warnings` 和 `cargo test --locked --all-features`。保持 Rust 1.95 和 Python 3.11 的最低支持版本。
 - 用 `maturin build --release --locked` 构建当前源码的 wheel，在隔离环境安装后运行 `python -m pytest tests`。涉及文件语义时使用测试中的 KLayout、gdstk 或 gdspy 独立验证。涉及数组时用相应可选依赖检查快照、共享和读写行为。
-- [项目能力评估与后续顺序](docs/agent-workflows.zh-CN.md) · [Python API](docs/en/python-api.md) · [Python 实例](docs/en/python-workflows.md) · [仓库内 skill](.agents/skills/layouttk/SKILL.md)
+- [产品路线图与验收](docs/zh-CN/roadmap.md) · [Agent 与 Python 工作流](docs/agent-workflows.zh-CN.md) · [Python API](docs/en/python-api.md) · [Python 实例](docs/en/python-workflows.md) · [仓库内 skill](.agents/skills/layouttk/SKILL.md)
 
 ## 发布与文档同步
 

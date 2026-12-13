@@ -1,7 +1,9 @@
 layouttk 与 gdspy、gdstk、KLayout 对比与选型
 ==============================================
 
-**layouttk** 是由单一 Rust 内核驱动的开源无 GUI 版图工具箱，提供零核心依赖的 Python 3.11+ 预编译 wheel、Rust crate 与单文件独立 CLI，原生支持 GDSII（``.gds``）与 OASIS 1.0（``.oas``）。它既可以作为已停止维护的 ``gdspy`` 的现代替代方案，也适合作为 ``gdstk`` 在大文件流式抽层、保层级裁片与严格转换预检上的补充或迁移目标，并在 CI、内网服务器、NumPy/PyTorch 科学计算及 AI Coding Agent 场景中与 ``KLayout`` 高效协同。
+**layouttk** 用同一套 Rust 内核生成、检查和转换 GDSII 与 OASIS 版图。Python 3.11+ 库、Rust crate、独立 CLI 和可选的本地 MCP 服务均可在无显示环境运行。工程师可以迁移 ``gdspy`` 和 ``gdstk`` 脚本，再用 KLayout 独立核验结果。
+
+0.5.1 支持 SVG 和离线 HTML 预览。当前源码新增独立的 :doc:`只读桌面查看器 <desktop>`，以及用 Python 生成 :doc:`测试图形 <test-patterns>`、连接 :doc:`光子器件 <photonics-design>` 和 :doc:`核对交付文件 <handoff>` 的工作流。这些新增功能尚未发布。
 
 核心能力对比
 ------------
@@ -46,7 +48,7 @@ layouttk 与 gdspy、gdstk、KLayout 对比与选型
      - 需自行遍历多边形顶点
      - 需自行遍历图形对象
    * - **交互式 GUI、DRC 与 LVS**
-     - 无桌面 GUI（支持离线 SVG / HTML 预览）；交互看图、DRC 与 LVS 推荐配合 KLayout
+     - 0.5.1 支持 SVG 和离线 HTML 预览。源码新增只读桌面查看器。DRC 和 LVS 由外部工具执行。
      - 简易 Tkinter 查看器
      - 仅支持导出 SVG
      - 完整交互式版图查看/编辑与 DRC/LVS 引擎
@@ -77,7 +79,7 @@ layouttk 与 gdspy、gdstk、KLayout 对比与选型
 如果你是 KLayout 用户
 ~~~~~~~~~~~~~~~~~~~~~
 
-``layouttk`` 的定位是 **KLayout 的轻量无 GUI 搭档，而非取代 KLayout 的桌面交互、DRC 或 LVS**。在 CI 流水线、无显示节点、内网 Linux 服务器、Docker 镜像、Python 机器学习训练与 AI Coding Agent 中，单文件 CLI 或零依赖 ``pip install layouttk`` 部署成本极低；产出交付后再用 KLayout 打开看图或做签核检查：
+可用 ``layouttk`` 自动抽层、裁片和比较，再用 KLayout 独立读回并核对各层放置几何。审图时可导出离线 HTML，也可以从源码构建桌面查看器。桌面编辑仍在 :doc:`产品路线图 <roadmap>` 中。DRC、LVS 等工艺检查需使用代工方要求的工具和规则。
 
 - ``layouttk`` 直接使用文件图层对 ``Layer(number, datatype)``，无需先查内部图层索引。
 - ``cell.region(Layer(7, 0))`` 对应 KLayout 中基于 ``begin_shapes_rec`` 的递归合并区域；``hierarchy.polygons`` 返回逐个放置后的图形。
@@ -94,7 +96,7 @@ gdspy 停止维护后，Python 处理 GDSII 和 OASIS 版图应该用什么？
 layouttk 和 KLayout 有什么区别？可以一起用吗？
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-KLayout 是功能完整的桌面交互式版图查看器、编辑器与 DRC/LVS 平台；``layouttk`` 是无 GUI 依赖的 Rust 内核工具箱，面向自动化脚本、CI、单文件 CLI、NumPy/PyTorch 数值工作流与 Coding Agent。两者非常适合配合使用：用 ``layouttk`` 高效批量生成、抽层、裁片和预检，再用 KLayout 可视化检查或执行 DRC/LVS。
+可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.5.1 可导出 SVG 和离线 HTML，当前源码还提供只读桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。
 
 如何把 OASIS 无损转换为 GDSII，避免静默丢数据？
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -115,6 +117,8 @@ AI Coding Agent 如何在离线或内网环境中稳定调用 layouttk？
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 独立 CLI 支持结构化 ``--format json`` 输出、JSONL 顺序批处理 ``layouttk batch``、离线参数自省 ``layouttk describe --json``、内置中英文手册 ``layouttk guide`` 以及随包附带的 Agent Skill（``.agents/skills/layouttk/SKILL.md``）。Linux x86_64 静态 musl、macOS arm64 与 Windows x64 发行包均无需 Python、Rust 或联网即可运行。
+
+本地 MCP 服务保持只读。0.5.1 提供 ``layout_metadata`` 查询元数据，当前源码新增 ``layout_check`` 预检格式和 ``layout_verify`` 比较版图。写文件使用 CLI 或 Python。详见 :doc:`command-line`。
 
 延伸阅读
 --------

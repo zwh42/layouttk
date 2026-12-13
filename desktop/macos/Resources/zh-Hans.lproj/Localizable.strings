@@ -1,0 +1,113 @@
+/* File commands and progress */
+"Open…" = "打开…";
+"Open Layout" = "打开版图";
+"Open a Layout" = "打开版图";
+"Open Layout (⌘O)" = "打开版图（⌘O）";
+"Drop a GDSII or OASIS file here." = "将 GDSII 或 OASIS 文件拖到此处。";
+"Open Photonics Example" = "打开光子版图示例";
+"Compare with…" = "与其他版图比较…";
+"Compare…" = "比较…";
+"Compare with Layout" = "选择要比较的版图";
+"Compare with Layout (⇧⌘D)" = "与其他版图比较（⇧⌘D）";
+"Conversion Preflight" = "格式转换预检";
+"Preflight GDSII" = "预检 GDSII 转换";
+"Preflight OASIS" = "预检 OASIS 转换";
+"Opening %@…" = "正在打开“%@”…";
+"Comparing files…" = "正在比较文件…";
+"Checking conversion…" = "正在预检格式转换…";
+
+/* View and tools */
+"Fit Cell" = "显示整个单元";
+"Fit Cell (⌘0)" = "显示整个单元（⌘0）";
+"Zoom In" = "放大";
+"Zoom In (⌘=)" = "放大（⌘=）";
+"Zoom Out" = "缩小";
+"Zoom Out (⌘−)" = "缩小（⌘−）";
+"Show Grid" = "显示网格";
+"Show Labels" = "显示标签";
+"Show Inspector" = "显示检查器";
+"Options" = "选项";
+"Conversion and View Options" = "转换和视图选项";
+"Inspector" = "检查器";
+"Toggle Inspector (⌥⌘I)" = "显示或隐藏检查器（⌥⌘I）";
+"Grid" = "网格";
+"Labels" = "标签";
+"Tools" = "工具";
+"Tool" = "工具";
+"Inspect" = "检查";
+"Measure" = "测量";
+"Inspect (⌘1) or measure (⌘2)" = "检查（⌘1）或测量（⌘2）";
+"Clear Selection" = "取消选择";
+"Select two points · Hold Shift to constrain" = "选择两点，按住 Shift 可沿水平或垂直方向测量";
+"Partial view · Zoom in or hide layers" = "仅显示部分内容，请放大或隐藏部分图层";
+"Array overview · Zoom in for detail" = "阵列概览，放大可查看细节";
+"Drag to pan. Scroll or pinch to zoom. Choose Measure to mark two points." = "拖移以平移视图，滚动或捏合以缩放。选择“测量”后可标记两点。";
+"%@ · %lld visible layers · %lld objects" = "%@ · %lld 个可见图层 · %lld 个对象";
+
+/* Cell hierarchy and layer visibility */
+"Cells" = "单元";
+"Find a cell" = "查找单元";
+"Clear" = "清除";
+"Collapse" = "折叠";
+"Expand" = "展开";
+"Layers" = "图层";
+"All" = "全部显示";
+"None" = "全部隐藏";
+"Layer %@" = "图层 %@";
+"Visible" = "可见";
+"Hidden" = "已隐藏";
+"Show Only %@" = "仅显示图层 %@";
+"Show All Layers" = "显示所有图层";
+
+/* Conversion and comparison reports */
+"GDSII Preflight" = "GDSII 转换预检";
+"OASIS Preflight" = "OASIS 转换预检";
+"Encodable" = "可以编码";
+"Cannot encode" = "无法编码";
+"Showing 100 of %lld issues" = "共 %lld 个问题，仅显示前 100 个";
+"Geometry" = "放置几何";
+"Records" = "存储记录";
+"Equal" = "一致";
+"Different" = "有差异";
+"Library properties differ" = "版图库属性有差异";
+"Missing cell" = "缺少单元";
+"Instances" = "实例";
+"Shapes" = "图形";
+"Properties" = "属性";
+"%lld contours" = "%lld 个差异轮廓";
+"XOR on %@" = "图层 %@ 的异或轮廓";
+"Text on %@" = "图层 %@ 的文本差异";
+"Dismiss Report" = "关闭报告";
+
+/* Selection, measurement and layout details */
+"Selection" = "所选对象";
+"Kind" = "类型";
+"Polygon" = "多边形";
+"Path" = "路径";
+"Circle" = "圆";
+"Text" = "文本";
+"Proxy" = "阵列包围盒";
+"Layer" = "图层";
+"Cell" = "单元";
+"Record" = "记录编号";
+"Local bounds · DBU" = "局部包围盒 · DBU";
+"Placed bounds · DBU" = "放置后包围盒 · DBU";
+"Zoom to Selection" = "缩放至所选对象";
+"Measurement" = "测量结果";
+"Distance" = "距离";
+"Clear Ruler" = "清除标尺";
+"Layout" = "版图";
+"No file" = "未打开文件";
+"Top cells" = "顶层单元";
+"Cell bounds · DBU" = "单元包围盒 · DBU";
+"Width" = "宽度";
+"Height" = "高度";
+
+/* Errors */
+"Layout Error" = "版图错误";
+"OK" = "好";
+"This layout has no cells." = "此版图不含任何单元。";
+"Engine stopped. Reopen the document." = "版图引擎已停止。请重新打开文件。";
+"The layout engine closed unexpectedly." = "版图引擎意外退出。";
+"Response exceeded 128 MiB. Reopen a smaller layout." = "响应数据超过 128 MiB。请打开较小的版图。";
+"Invalid reply from the layout engine." = "版图引擎返回的响应无效。";
