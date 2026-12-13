@@ -15,7 +15,7 @@ gdspy and gdstk drawing coordinates are in user units. At the units above, `2` c
 
 ## Migrate a gdspy GDSII workflow
 
-Save the gdspy library with `write_gds()`, then load it with `Layout.read()`. Use `dbu_meters` to inspect the precision carried by the file. To port the drawing code itself, use `Polygon` for editable geometry and `cell.add_reference()` for instances. gdspy drawing coordinates are in library user units. With a 1 µm user unit and 1 nm DBU, multiply each user-unit coordinate by 1,000 before integer insertion. [gdspy function-by-function mapping](https://docs.rs/layouttk/0.6.0/layouttk/guides/gdspy_coverage/)
+Save the gdspy library with `write_gds()`, then load it with `Layout.read()`. Use `dbu_meters` to inspect the precision carried by the file. To port the drawing code itself, use `Polygon` for editable geometry and `cell.add_reference()` for instances. gdspy drawing coordinates are in library user units. With a 1 µm user unit and 1 nm DBU, multiply each user-unit coordinate by 1,000 before integer insertion. [gdspy function-by-function mapping](https://docs.rs/layouttk/0.7.0/layouttk/guides/gdspy_coverage/)
 
 ## Extract a gdstk layer and verify it in KLayout
 
@@ -54,6 +54,6 @@ For a real conversion, inspect hierarchy, text, repetitions and properties in ad
 
 ## Map KLayout Python and Ruby region queries
 
-KLayout's `layout.layer(7, 0)` returns a database layer index. Use the file layer pair `Layer(7, 0)` in layouttk. A recursive KLayout query with `begin_shapes_rec` corresponds to `cell.region(Layer(7, 0))` when you need a union of placed material. For individual placed shapes, use `hierarchy.polygons`. When checking XOR across tools, align the physical DBU and compare from the same top cell. [KLayout Python and Ruby API mapping](https://docs.rs/layouttk/0.6.0/layouttk/guides/python_api/)
+KLayout's `layout.layer(7, 0)` returns a database layer index. Use the file layer pair `Layer(7, 0)` in layouttk. A recursive KLayout query with `begin_shapes_rec` corresponds to `cell.region(Layer(7, 0))` when you need a union of placed material. For individual placed shapes, use `hierarchy.polygons`. When checking XOR across tools, align the physical DBU and compare from the same top cell. [KLayout Python and Ruby API mapping](https://docs.rs/layouttk/0.7.0/layouttk/guides/python_api/)
 
-See the [gdspy migration matrix](https://docs.rs/layouttk/0.6.0/layouttk/guides/gdspy_coverage/) for API coverage, the [CLI guide](https://docs.rs/layouttk/0.6.0/layouttk/guides/command_line/) for shell-based extraction and conversion, and the [Python examples](https://docs.rs/layouttk/0.6.0/layouttk/guides/python_workflows/) for more KLayout and array workflows.
+See the [gdspy migration matrix](https://docs.rs/layouttk/0.7.0/layouttk/guides/gdspy_coverage/) for API coverage, the [CLI guide](https://docs.rs/layouttk/0.7.0/layouttk/guides/command_line/) for shell-based extraction and conversion, and the [Python examples](https://docs.rs/layouttk/0.7.0/layouttk/guides/python_workflows/) for more KLayout and array workflows.

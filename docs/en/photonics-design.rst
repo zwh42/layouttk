@@ -1,7 +1,7 @@
 Connect silicon photonic components
 ====================================
 
-Run ``python -m pip install "layouttk==0.6.0"`` with Python 3.11 or later.
+Run ``python -m pip install "layouttk==0.7.0"`` with Python 3.11 or later.
 The example follows the
 `SiEPIC PinRec and DevRec conventions <https://github.com/SiEPIC/SiEPIC-Tools/wiki/Component-and-PCell-Layout>`_
 for two-port components. The layer numbers and dimensions are synthetic.

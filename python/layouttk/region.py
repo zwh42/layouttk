@@ -93,6 +93,11 @@ class Region:
     def __xor__(self, other: Region) -> Self:
         return self._boolean(other, "xor")
 
+    def distance(self, other: Region, *, limit: int = 1_000_000):
+        """Return the minimum filled distance with exact witness points in DBU."""
+        from .spatial import nearest
+        return nearest(self, other, limit=limit)
+
     def sized(
         self,
         distance: float,

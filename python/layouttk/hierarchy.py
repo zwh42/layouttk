@@ -5,6 +5,10 @@ one reference edge. Polygon, label and path queries exclude unresolved levels.
 Element indices refer to the current order of Layout.elements(cell).
 """
 
+import json
+import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal
 
@@ -15,6 +19,83 @@ Tag = tuple[int, int]
 Point = tuple[int, int]
 Element = dict[str, Any]
 DEFAULT_LIMIT = 1_000_000
+
+
+def audit(
+    layout: Layout,
+    cell: str,
+    *,
+    required_layers: Iterable[Tag] = (),
+    grid_dbu: int | None = None,
+    limit: int = DEFAULT_LIMIT,
+    max_examples: int = 20,
+) -> dict[str, Any]:
+    """Count reachable instances and layer contents without flattening.
+
+    Required pairs need material, not just text. Optional grid checks enumerate
+    placed vertices, path centerlines, circle centers and label origins in DBU.
+    Read passes for findings. An incomplete traversal raises LayoutError.
+    """
+    for key, value in (("limit", limit), ("max_examples", max_examples)):
+        if type(value) is not int or value < 0:
+            raise ValueError(f"{key} must be a nonnegative integer")
+    if grid_dbu is not None and type(grid_dbu) is not int:
+        raise ValueError("grid_dbu must be an integer")
+    pairs = [(number, datatype) for number, datatype in required_layers]
+    if any(type(v) is not int or not 0 <= v <= 0xFFFFFFFF for pair in pairs for v in pair):
+        raise ValueError("layer and type must be unsigned 32-bit integers")
+    return json.loads(layout._audit_json(cell, pairs, grid_dbu, limit, max_examples))
+
+
+def write_grid_markers(report: Mapping[str, Any], path: str | Path) -> int:
+    """Export audit grid examples as KLayout marker boxes. Requires klayout.
+
+    Pass the audit dictionary, CLI report.result or MCP report. The boxes
+    extend one DBU around each point and are for navigation only.
+    """
+    target = Path(path)
+    if target.suffix.lower() != ".lyrdb":
+        raise ValueError("expected a .lyrdb target")
+    grid = report.get("grid")
+    if grid is None:
+        raise ValueError("run audit with grid_dbu to collect markers")
+    import klayout.db as kdb
+    import klayout.rdb as rdb
+
+    scale = report["dbu_nm"] / 1000
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError("invalid DBU scale")
+    examples = grid["examples"]
+    total = grid["off_grid_points"]
+    database = rdb.ReportDatabase("layouttk grid audit")
+    database.description = (
+        f"Grid {grid['grid_dbu']} DBU. Showing {len(examples)} of {total} "
+        "off-grid control points. Boxes extend one DBU around each point."
+    )
+    database.top_cell_name = report["cell"]
+    root = database.create_cell(report["cell"])
+    categories = {}
+    for sample in examples:
+        layer = sample["layer"]
+        key = f"{layer['number']}/{layer['datatype']}"
+        if key not in categories:
+            categories[key] = database.create_category(key)
+        item = database.create_item(root.rdb_id(), categories[key].rdb_id())
+        x, y = sample["xy"]
+        box = kdb.DBox((x - 1) * scale, (y - 1) * scale,
+                       (x + 1) * scale, (y + 1) * scale)
+        if not (box.left < x * scale < box.right and box.bottom < y * scale < box.top):
+            raise ValueError("marker exceeds reliable coordinate precision")
+        item.add_value(box)
+        item.add_value(
+            f"{sample['kind']} at ({x}, {y}) DBU, placed index "
+            f"{sample['placed_index']}, point {sample['point_index']}"
+        )
+    with TemporaryDirectory(dir=target.parent) as directory:
+        temporary = Path(directory) / "grid.lyrdb"
+        database.save(str(temporary))
+        temporary.replace(target)
+    return len(examples)
 
 
 def dependencies(layout: Layout, cell: str, *, recursive: bool = True) -> list[str]:

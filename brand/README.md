@@ -1,21 +1,13 @@
-# layouttk visual identity
+# layouttk artwork
 
-The mark combines an optical ring with two opposing waveguides. The wordmark uses hand-drawn lowercase lettering. Keep the icon and type on the same baseline, preserve the 4:1 lockup ratio, and leave a quarter of the icon width clear on each side. At less than 140 px wide, use just the mark.
+[app.jpg](app.jpg) is the square source for the desktop apps and browser icon.
+Run `sh brand/render.sh` with ImageMagick 7 to rebuild the Linux PNG, Windows
+ICO and favicon. [Icon.swift](../desktop/macos/Icon.swift) fits the same image
+to the macOS icon grid during the app build.
 
-| Background | Wordmark | Mark | Ink | Accent |
-| --- | --- | --- | --- | --- |
-| Light | [SVG](lockup-light.svg) · [PNG](lockup-light.png) | [SVG](mark-light.svg) · [PNG](mark-light.png) | `#101D36` | `#244EE5` |
-| Dark | [SVG](lockup-dark.svg) · [PNG](lockup-dark.png) | [SVG](mark-dark.svg) · [PNG](mark-dark.png) | `#F4F8FF` | `#59DDFD` |
+[banner.jpg](banner.jpg) is the 16:9 illustration for both READMEs, the manual
+home pages and social previews. Keep the full composition at narrow widths.
+The project site uses a copy in `assets/img/layouttk/`.
 
-Use the [neutral lockup](lockup.png) where picture sources are stripped. In small browser tabs use the [favicon](favicon.png). The [sharing card](social.png) is 1200 × 630. The [macOS icon source](../desktop/macos/Icon.swift) includes optical margins for the Dock. Windows uses the ICO bundle and a matching WPF vector. GTK loads its PNG from the viewer directory.
-
-To regenerate from the repository root, use Node.js and Arial for the sharing card caption. No rendering tool is needed to run layouttk.
-
-```sh
-npm install --prefix target/brand --no-audit --no-fund @resvg/resvg-js@2.6.2
-NODE_PATH="$PWD/target/brand/node_modules" node brand/render.cjs
-```
-
-## 简体中文
-
-图标取自一个微环和两条反向弯曲的波导。浅色背景选用 light 文件，深色背景选用 dark 文件。保持组合标识 4:1 的宽高比，四周至少留出图标宽度的四分之一。空间不足 140 像素时使用独立图标。无法按主题切换的页面使用中性颜色版本。网页分享图为 1200 × 630 像素。
+The earlier resonator marks, lockups and social card remain available for
+existing links. The legacy renderer `render.cjs` is only for those assets.

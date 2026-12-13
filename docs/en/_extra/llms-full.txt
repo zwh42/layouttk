@@ -1,6 +1,6 @@
 # layouttk — Complete AI & Engineer Reference (`llms-full.txt`)
 
-> Open-source (MIT) GDSII (`.gds`) and OASIS 1.0 (`.oas`) layout toolkit powered by a shared Rust core. The Python 3.11+ library, Rust crate, standalone CLI and optional read-only MCP server run without a display.
+> Open-source (MIT) GDSII (`.gds`) and OASIS 1.0 (`.oas`) layout toolkit powered by a shared Rust core. The Python 3.11+ library, Rust crate, standalone CLI and optional MCP server (read-only by default) run without a display.
 
 - Repository: https://github.com/nanoOPC/layouttk
 - PyPI: https://pypi.org/project/layouttk/
@@ -54,11 +54,11 @@ cargo install layouttk --locked
 cargo add layouttk
 ```
 
-### New in 0.6.0
+### Workflows in 0.7.0
 
-Download the [read-only desktop viewer](https://layouttk.readthedocs.io/en/latest/desktop.html) from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.6.0). It opens GDSII and OASIS layouts directly on macOS, Windows and Linux. The Python package on PyPI includes [test patterns](https://layouttk.readthedocs.io/en/latest/test-patterns.html), [photonic device connections](https://layouttk.readthedocs.io/en/latest/photonics-design.html) and [handoff receipts](https://layouttk.readthedocs.io/en/latest/handoff.html) for externally supplied check results. A receipt does not establish foundry signoff.
+Download the [native desktop viewer](https://layouttk.readthedocs.io/en/latest/desktop.html) from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0). It opens GDSII and OASIS layouts directly on macOS, Windows and Linux. The Python package on PyPI includes [test patterns](https://layouttk.readthedocs.io/en/latest/test-patterns.html), [photonic device connections](https://layouttk.readthedocs.io/en/latest/photonics-design.html) and [handoff receipts](https://layouttk.readthedocs.io/en/latest/handoff.html) for externally supplied check results. A receipt does not establish foundry signoff.
 
-Install the [read-only MCP tools](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) with `python -m pip install "layouttk[mcp]"`. Use `layout_metadata` for summaries, `layout_check` for target-format preflight and `layout_verify` for comparison. Inspect `report.can_write` and the comparison status even when the MCP call succeeds. Use the CLI or Python for writes.
+Install the [read-only MCP tools](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) with `python -m pip install "layouttk[mcp]"`. Use `layout_audit` for device counts and coordinate checks, `layout_metadata` for summaries, `layout_check` for target-format preflight and `layout_verify` for comparison. Inspect `report.can_write` and the comparison status even when the MCP call succeeds. Use the CLI or Python for writes.
 
 ## 4. High-Frequency CLI Recipes
 
@@ -172,3 +172,8 @@ layout.write("die_mask.oas")
 - **gdstk alternative**: Use `layouttk` alongside or instead of `gdstk` when you need decode-time filtering, `clip --keep-hierarchy`, OASIS→GDSII loss diagnostics, standalone CLI, or Rust/NumPy/PyTorch tensor interop.
 - For **headless automation**, use the layouttk CLI or library and check the results independently in KLayout.
 - **OASIS to GDSII**: Always preflight with `layouttk check in.oas --to gds --json`, refine odd-width paths with `--regrid-factor 2` when needed, convert with `layouttk convert`, and check `geometry_equal` + `stored_equal` via `layouttk verify`.
+
+
+## Engineering tools in 0.7.0
+
+[Engineering workflows](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md) cover query select, doctor, repair, optimize and the Python wheel's layouttk-flow validate, plan and run commands. Check the MCP tool list for layout_query, layout_measure, layout_doctor, layout_drc and layout_diff. Only an explicit --output-root enables layout_export. It requires the input SHA-256 and a new output basename.

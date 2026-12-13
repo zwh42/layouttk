@@ -20,25 +20,27 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+drc = ["klayout>=0.30.14,<0.31"]
 image = ["numpy>=1.24", "Pillow"]
 mcp = ["mcp>=2.0,<3", "typing-extensions>=4.12"]
 numpy = ["numpy>=1.24"]
 torch = ["numpy>=1.24", "torch>=2.0"]
 
 [project.scripts]
+layouttk-flow = "layouttk.flow:main"
 layouttk-mcp = "layouttk.mcp:main"
 
 [project.urls]
-"Desktop downloads" = "https://github.com/nanoOPC/layouttk/releases/tag/v0.6.0"
+"Desktop downloads" = "https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0"
 "Chinese manual" = "https://layouttk.readthedocs.io/en/latest/zh-CN/"
 "Silicon photonics" = "https://layouttk.readthedocs.io/en/latest/photonics-design.html"
 Homepage = "https://layouttk.readthedocs.io/"
 Documentation = "https://layouttk.readthedocs.io/"
 Repository = "https://github.com/nanoOPC/layouttk"
 Issues = "https://github.com/nanoOPC/layouttk/issues"
-"Versioned guides" = "https://docs.rs/layouttk/0.6.0/layouttk/guides/"
-"Rust source" = "https://docs.rs/crate/layouttk/0.6.0/source/"
-"Python source distribution" = "https://pypi.org/project/layouttk/0.6.0/#files"
+"Versioned guides" = "https://docs.rs/layouttk/0.7.0/layouttk/guides/"
+"Rust source" = "https://docs.rs/crate/layouttk/0.7.0/source/"
+"Python source distribution" = "https://pypi.org/project/layouttk/0.7.0/#files"
 
 [tool.maturin]
 features = ["python"]
@@ -61,6 +63,7 @@ include = [
     { path = "docs/images/openebl-mzi-1-0.png", format = "sdist" },
     { path = ".agents/skills/layouttk/assets/mona-lisa/*", format = "sdist" },
     { path = "docs/en/*.md", format = "sdist" },
+    { path = "docs/zh-CN/engineering.md", format = "sdist" },
     { path = "docs/zh-CN/command-line.md", format = "sdist" },
     { path = "docs/zh-CN/public-layouts.md", format = "sdist" },
     { path = "docs/zh-CN/python-api.md", format = "sdist" },

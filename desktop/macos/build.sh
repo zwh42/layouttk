@@ -9,6 +9,8 @@ resources="$contents/Resources"
 mkdir -p "$resources" "$contents/MacOS" "$contents/Helpers"
 cargo build --manifest-path desktop/engine/Cargo.toml --release --locked
 cp "${CARGO_TARGET_DIR:-desktop/engine/target}/release/layouttk-engine" "$contents/Helpers/"
+cargo build --release --locked --bin layouttk
+cp "${CARGO_TARGET_DIR:-target}/release/layouttk" "$contents/Helpers/layouttk-create"
 version=$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)
 sed "s/VERSION_PLACEHOLDER/$version/g" desktop/macos/Resources/Info.plist > "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
@@ -22,6 +24,7 @@ iconutil -c icns "$out/layouttk.iconset" -o "$resources/layouttk.icns"
 swiftc -swift-version 6 -warnings-as-errors -target "$(uname -m)-apple-macosx15.0" -O \
     desktop/macos/Sources/*.swift -o "$contents/MacOS/layouttk"
 codesign --force --sign - "$contents/Helpers/layouttk-engine"
+codesign --force --sign - "$contents/Helpers/layouttk-create"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 echo "$app"

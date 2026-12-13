@@ -8,7 +8,17 @@ then rerun checks and prepare a tapeout package through the CLI or MCP.
 All interfaces should agree on physical dimensions, instance positions and
 diagnostics for the same file.
 
-What ships in 0.6.0
+Next milestones
+---------------
+
+Prioritize spatial measurement, repair, differences and bounded file processing.
+Develop lightweight rules, hierarchy compression, parametric routing, curve
+exchange, agent workflows and an EL8 desktop target alongside them. Later
+milestones cover density, fill, process definitions, pattern search, physical
+connectivity and lithography metrics. See the
+`acceptance matrix (Chinese) <https://github.com/nanoOPC/layouttk/blob/main/docs/development-plan.zh-CN.md>`_.
+
+What ships in 0.7.0
 -------------------
 
 * The :doc:`desktop viewer <desktop>` has read-only native interfaces for
@@ -81,10 +91,11 @@ choice of exact conversion or rounding.
   ``--format json`` and JSONL ``batch`` behavior. The
   `agent skill <https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md>`_
   provides reproducible examples.
-* **Local MCP server.** Install ``layouttk[mcp]`` for three read-only tools.
+* **Local MCP server.** Install ``layouttk[mcp]`` for a server that defaults to read-only access.
   ``layout_metadata`` shares the scanner behind ``inventory --summary``.
   ``layout_check`` preflights conversion and ``layout_verify`` compares files.
-  Future write operations should also return output paths.
+  Version 0.7.0 adds ``layout_audit`` to count devices and check required layers and coordinates.
+  Explicit output roots enable new-file exports. See :doc:`engineering`.
 * **Desktop GUI.** The separately distributed read-only interfaces manage
   the viewport, layer styles and selection. Planned edits and writes will
   use the shared core. Python, CLI and MCP workflows remain
@@ -93,7 +104,7 @@ choice of exact conversion or rounding.
 Two checks to run today
 -----------------------
 
-Run the 0.6.0 CLI at the repository root with a fresh work directory.
+Run the 0.7.0 CLI at the repository root with a fresh work directory.
 The `public fixtures <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
 include provenance, hashes and licenses.
 

@@ -483,7 +483,7 @@ impl Layout {
         Ok(())
     }
 
-    fn index(&self) -> Result<HashMap<&str, usize>> {
+    pub(crate) fn index(&self) -> Result<HashMap<&str, usize>> {
         let mut index = HashMap::with_capacity(self.cells.len());
         for (i, cell) in self.cells.iter().enumerate() {
             if cell.name.is_empty() || index.insert(cell.name.as_str(), i).is_some() {
@@ -503,6 +503,14 @@ impl Layout {
 
     /// Allow unresolved references for a library fragment, while checking all defined cells.
     pub fn validate_references(&self, allow_external: bool) -> Result<()> {
+        self.validate_ordered(allow_external, |_| {})
+    }
+
+    pub(crate) fn validate_ordered(
+        &self,
+        allow_external: bool,
+        mut visit: impl FnMut(usize),
+    ) -> Result<()> {
         if !(self.dbu_meters.is_finite() && self.dbu_meters > 0.0) {
             return Err(Error::invalid("database unit must be positive and finite"));
         }
@@ -553,6 +561,7 @@ impl Layout {
         }
         let mut queue: VecDeque<_> = (0..incoming.len()).filter(|i| incoming[*i] == 0).collect();
         while let Some(i) = queue.pop_front() {
+            visit(i);
             for e in &self.cells[i].elements {
                 if let Element::Reference { cell, .. } = e.unadorned() {
                     let Some(&target) = index.get(cell.as_str()) else {

@@ -32,6 +32,8 @@ pub mod geometry;
 #[cfg(doc)]
 pub mod guides;
 pub mod hierarchy;
+#[cfg(any(feature = "python", feature = "cli"))]
+pub mod maintenance;
 mod model;
 pub mod paths;
 #[cfg(feature = "python")]
@@ -246,13 +248,30 @@ pub fn check_write(layout: &Layout, format: Format) -> Result<()> {
 /// Finish serialization in the destination directory before replacing the target.
 pub fn write(layout: &Layout, path: impl AsRef<Path>) -> Result<()> {
     let path = path.as_ref();
+    write_atomic(layout, path, false)
+}
+
+/// Use the strongest DEFLATE setting for OASIS blocks without changing the model.
+pub fn write_compressed_oasis(layout: &Layout, path: impl AsRef<Path>) -> Result<()> {
+    write_atomic(layout, path.as_ref(), true)
+}
+
+fn write_atomic(layout: &Layout, path: &Path, compressed: bool) -> Result<()> {
     let format = Format::from_path(path)?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
-    write_to(layout, tmp.as_file_mut(), format)?;
+    if compressed {
+        if !matches!(format, Format::Oasis) {
+            return Err(Error::invalid("expected an OASIS output"));
+        }
+        layout.validate()?;
+        oasis::write_compressed(layout, tmp.as_file_mut(), flate2::Compression::best())?;
+    } else {
+        write_to(layout, tmp.as_file_mut(), format)?;
+    }
     tmp.persist(path).map_err(|e| e.error)?;
     Ok(())
 }

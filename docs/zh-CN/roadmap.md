@@ -2,7 +2,11 @@
 
 **layouttk 的目标是让工程师用同一套工具设计、审阅和交付 GDSII / OASIS 版图。** 以一次试流片为例，工程师先用 Python 扫描参数、生成测试图形或光子器件，在独立桌面应用中检查尺寸和层级，再用 CLI 或 MCP 重跑检查并准备交付包。各入口对同一份文件应给出一致的物理尺寸、实例位置和诊断。
 
-## 0.6.0 交付范围
+## 下一阶段
+
+[完整开发计划和验收矩阵](https://github.com/nanoOPC/layouttk/blob/main/docs/development-plan.zh-CN.md)覆盖空间测量、诊断和修复、超大文件、轻量 DRC、层级压缩、参数化布线、曲线和掩模、Agent 工作流与 EL8 桌面兼容。候选版本仅用于排期。
+
+## 0.7.0 交付范围
 
 - [桌面审图](desktop.rst)已有 macOS SwiftUI、Windows WPF 和 Linux GTK4 三个只读界面。Rust 内核提供带索引的视口查询、版图比较和格式预检。在[一亿次放置的阵列基准](https://github.com/nanoOPC/layouttk/blob/main/desktop/benchmark.md)中，两种格式分别验证了 64 个小视窗。MCP 新增只读工具 `layout_check` 和 `layout_verify`。
 - Python 的 `patterns` 可生成[线宽与间距测试版图](test-patterns.rst)和清单。`photonics` 支持[按端口连接器件](photonics-design.rst)，可写入和读回 PinRec 与 DevRec 标记。
@@ -29,12 +33,12 @@ Rust 内核和公开 crate 负责文件、层级、几何、网格换算和目�
 
 - **PyPI 库**供工程师构建和编辑设计。`pip install layouttk` 提供 Python 3.11+ 库。NumPy、PyTorch、图像和 MCP 按需安装。
 - **独立 CLI**供终端、CI 和离线服务器使用，单独分发。保留已有参数、退出码、`--format json` 与 JSONL `batch`。仓库 [Skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) 提供可重放的操作示例。
-- **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。这三项工具均为只读操作。后续写操作还应返回产物路径。
+- **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。0.7.0 新增只读 `layout_audit`，按根统计阵列并检查缺层和坐标。参见 [KLayout 调研](https://github.com/nanoOPC/layouttk/blob/main/docs/klayout-research.zh-CN.md)和[设计](https://github.com/nanoOPC/layouttk/blob/main/docs/klayout-design.zh-CN.md)。0.7.0  [Agent 工作流](engineering.md)也提供输入指纹和受限的新文件导出。
 - **独立桌面 GUI** 通过 GitHub Releases 单独分发。只读界面管理视口、图层样式和选择状态。未来的编辑与写出将交给共享内核。Python、CLI 和 MCP 仍可在无显示环境中运行。
 
 ## 两个现在就能复验的案例
 
-在仓库根目录使用 0.6.0 CLI，输出放在新的工作目录。样本来源、哈希和许可见[公开版图清单](https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts)。
+在仓库根目录使用 0.7.0 CLI，输出放在新的工作目录。样本来源、哈希和许可见[公开版图清单](https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts)。
 
 ```sh
 mkdir -p work

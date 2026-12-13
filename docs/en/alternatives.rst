@@ -6,7 +6,7 @@ and conversion. The Python 3.11+ library, Rust crate, standalone CLI and
 optional local MCP server run without a display. Engineers can migrate
 ``gdspy`` and ``gdstk`` scripts and use KLayout to check the results.
 
-Version 0.6.0 supports SVG and offline HTML previews, a separate read-only
+Version 0.7.0 supports SVG and offline HTML previews, a separate native
 :doc:`desktop viewer <desktop>` and
 Python workflows for :doc:`test patterns <test-patterns>`,
 :doc:`photonic devices <photonics-design>` and :doc:`handoff checks <handoff>`.
@@ -131,8 +131,8 @@ How does layouttk differ from KLayout?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use layouttk for scripted generation, layer extraction, clipping and
-conversion preflight. Version 0.6.0 offers SVG and offline HTML exports
-and a separate read-only desktop viewer. KLayout
+conversion preflight. Version 0.7.0 offers SVG and offline HTML exports
+and a separate native desktop viewer. KLayout
 provides interactive editing, independent read-back and DRC/LVS engines.
 
 How do I convert OASIS to GDSII without silent data loss?
@@ -174,7 +174,7 @@ and a bundled Agent Skill (``.agents/skills/layouttk/SKILL.md``). Static Linux
 x86_64 musl, macOS arm64, and Windows x64 archives run without Python, Rust, or
 network access.
 
-The local read-only MCP server offers ``layout_metadata`` for summaries,
+The MCP server defaults to read-only access. It offers ``layout_metadata`` for summaries,
 ``layout_check`` for format preflight and
 ``layout_verify`` for comparison. Use the CLI or Python to write files.
 See :doc:`command-line`.

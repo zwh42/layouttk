@@ -1,7 +1,7 @@
 按端口连接硅光器件
 ====================
 
-在 Python 3.11 或更高版本中运行 ``python -m pip install "layouttk==0.6.0"``。示例按
+在 Python 3.11 或更高版本中运行 ``python -m pip install "layouttk==0.7.0"``。示例按
 `SiEPIC 的 PinRec 与 DevRec 约定 <https://github.com/SiEPIC/SiEPIC-Tools/wiki/Component-and-PCell-Layout>`_
 生成双端口器件。层号和尺寸仅用于演示，实际设计请换成所选工艺设计套件（PDK）的定义。
 

@@ -1,12 +1,12 @@
 # Python API reference by task
 
-Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.6.0/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.6.0/layouttk/guides/python_workflows/).
+Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.7.0/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.7.0/layouttk/guides/python_workflows/).
 
 See the [illustrated Python examples on real GDSII and OASIS layouts](https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html) for these API families in use, with screenshots and independent KLayout readback.
 
 ## Test patterns, photonic components and handoff
 
-Import the modules with `from layouttk import patterns, photonics, handoff`. All three ship with the core Python package as of 0.6.0.
+Import the modules with `from layouttk import patterns, photonics, handoff`. All three ship with the core Python package as of 0.7.0.
 
 | Task | API | Result |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ KLayout exposes the same database model through `klayout.db` in standalone Pytho
 | Select layer and datatype | `layout.layer(7, 0)` | `layout.layer(7, 0)` | `Layer(7, 0)` |
 | Resolve filled geometry through hierarchy | `kdb.Region(cell.begin_shapes_rec(index))` | `RBA::Region.new(cell.begin_shapes_rec(index))` | `cell.region(Layer(7, 0))` |
 
-KLayout returns an internal index from `layout.layer` and expresses `dbu` in micrometres. layouttk passes the file's layer pair directly and expresses `dbu_nm` in nanometres. Both write a layout with `layout.write(path)`. As a first independent check, read the output with a second reader and compare the physical grid and placed geometry. [File-exchange example](https://docs.rs/layouttk/0.6.0/layouttk/guides/interoperability/) · [CLI and agent examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html)
+KLayout returns an internal index from `layout.layer` and expresses `dbu` in micrometres. layouttk passes the file's layer pair directly and expresses `dbu_nm` in nanometres. Both write a layout with `layout.write(path)`. As a first independent check, read the output with a second reader and compare the physical grid and placed geometry. [File-exchange example](https://docs.rs/layouttk/0.7.0/layouttk/guides/interoperability/) · [CLI and agent examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html)
 
 ## Files and coordinates
 
@@ -53,6 +53,7 @@ Use `allow_external_references=True` for a deliberately incomplete input, then i
 | `cell.elements()` / `cell.layers(recursive=False)` | Get snapshots of directly stored elements or their layer inventory. `cell.layers()` includes referenced children by default. |
 | `cell.add_reference(target, origin, angle_deg=..., reflect_x=...)` | Place a name or a handle from the same layout. A regular array also takes `columns`, `rows`, `column_step` and `row_step`. |
 | `layout.set_repetition(name, index, offsets)` | Set extra OASIS placements for a stored record. The original location is implicit. Duplicate offsets preserve multiplicity. Omit repetition arguments to clear it. |
+| `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)], grid_dbu=5, limit=1_000_000, max_examples=20)` | Development version. Returns a detached dictionary matching CLI `report.result`. Read `cells` for placement counts and `passes` for required shape layers and coordinate checks. By default no layers are required and no grid traversal runs. |
 | `hierarchy.dependencies(layout, name)` / `layout.extract(name)` | Find referenced definitions without expanding arrays, or return a separate layout containing the root and its dependency tree. |
 | `hierarchy.import_cells(dst, src, roots, conflict="rename")` | Return the source-to-destination name mapping. The default conflict policy raises an error. Use `names`, `layers` and `text_layers` for explicit simultaneous mappings. |
 | `hierarchy.placed_elements`, `labels`, `paths`, `polygons` | Traverse placed data with a depth or expansion limit. `hierarchy.tags` can inventory layers without expanding every placement. |
@@ -75,7 +76,7 @@ other_layers = LayerSet(chip.cell("TOP").layers()) - metal
 | --- | --- | --- |
 | Integer cell geometry | `cell.add_polygon(points, layer=...)`, `layout.add_path(name, layer, points, width)`, `layout.add_circle(name, layer, center, radius)` | Stored records on the layout grid. A native circle is an OASIS feature. |
 | Filled area | `Region.box(p0, p1)`, `cell.region(layer)`, `+` or `\|` for union, `&` for intersection, `-` for difference, `^` for XOR, `sized`, `contains` | These operators act on filled geometry. A `Region` can represent holes and can be inserted into any destination layer with `cell.add_region(result, layer=...)`. `area` is net square DBU, `bounds` is the bounding box. `polygons(max_points=...)` fractures into independently filled pieces. |
-| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.6.0/layouttk/guides/polygon_drafts/) |
+| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.7.0/layouttk/guides/polygon_drafts/) |
 | Sampled contours | `rectangle`, `ellipse`, `elliptic_sector`, `regular_polygon`, `fillet`, `fracture`, `boolean`, `slice`, `inside` | Operate directly on points and rings. Use a sampling tolerance or sector vertex count when approximating curves. |
 | Routes and centrelines | `Curve`, `FlexPath`, `RobustPath`, `Path`, `PolyPath`, `L1Path` and `PathBuilder` | Generate straight and curved segments, offset tracks and width profiles. Choose polygon outlines or a representable native PATH when adding routes to a cell. |
 | Text | `layout.add_text(name, layer, origin, text, angle_deg=...)`, `polygon_text`, `add_polygon_text` | A label keeps its string and anchor. Polygon glyphs contribute filled material and can participate in Booleans. |
@@ -97,7 +98,7 @@ The `shapes` and `templates` modules use layouttk's integer DBU, layer pairs and
 
 Block windows use ordered lower-left and upper-right corners in the destination cell. A block packs one target from the lower-left margin, a range block packs one column per target in input order, and a wafer grid packs a lattice of one target inside a circular edge clearance. `gap=(x, y)` separates placed target bounds. Placement templates include shapes in descendants when computing a target footprint. They return instance counts and keep the definitions shared. `limit` bounds footprint traversal and the number of columns examined for a range block or rows examined for a wafer grid. The existing format encoders enforce file limits, including the GDSII AREF limit of 32,767 per axis.
 
-When migrating dimensions, convert the source user units by dividing their physical length by `layout.dbu_meters` and quantize placement values to integer DBU. Existing top-level `ellipse` and `elliptic_sector` still return point lists. The namespaced shape helpers return `Region`, so a hole stays intact through Boolean operations and fracture. See the [Python workflow examples](https://docs.rs/layouttk/0.6.0/layouttk/guides/python_workflows/).
+When migrating dimensions, convert the source user units by dividing their physical length by `layout.dbu_meters` and quantize placement values to integer DBU. Existing top-level `ellipse` and `elliptic_sector` still return point lists. The namespaced shape helpers return `Region`, so a hole stays intact through Boolean operations and fracture. See the [Python workflow examples](https://docs.rs/layouttk/0.7.0/layouttk/guides/python_workflows/).
 
 ## Properties, regions of interest and output
 
@@ -128,3 +129,19 @@ When migrating dimensions, convert the source user units by dividing their physi
 | `raster.write_png(layout, cell, layer, window, path, pixel_size=1)` | Export the same window as a grayscale PNG with white material and a black background. The `image` extra installs Pillow and NumPy. |
 
 For full signatures while scripting, run `help(Layout.read)`, `help(hierarchy.import_cells)` or `help(PolygonBatch.from_torch)` in your interpreter. The wheel also supplies Python typing information for editor completion.
+
+## Locate grid findings in KLayout
+
+Install the optional dependency with `python -m pip install klayout`. The audit itself needs only layouttk. Substitute your input file and cell name.
+
+```python
+from layouttk import Layout, hierarchy
+
+layout = Layout.read("mask.oas")
+report = hierarchy.audit(layout, "TOP", required_layers=[(67, 20)], grid_dbu=5)
+print(report["passes"], report["missing_layers"])
+shown = hierarchy.write_grid_markers(report, "review.lyrdb")
+print(shown, report["grid"]["off_grid_points"])
+```
+
+Open the same layout and cell in KLayout and load `review.lyrdb` in the Marker Browser. Each example box extends one DBU around a sampled point. The function returns the exported count, capped by the audit sample size (20 by default). Missing layers have no location. A CLI JSON `report.result` or MCP `report` from a grid audit also works. Successful writes replace the existing report.

@@ -46,6 +46,9 @@
 {% endblock %}
 
 {% block document %}
+  {% if pagename == root_doc %}
+    <img src="{{ pathto('_static/banner.jpg', 1) | e }}" width="1600" height="900" style="width:100%;height:auto;margin-bottom:1rem" alt="layouttk">
+  {% endif %}
   {% if language_switch %}
     {% set lang, label, url = language_switch %}
     <div class="manual-meta">
@@ -58,10 +61,7 @@
 
 {% macro wordmark() %}
   <a class="layouttk-home" href="{{ pathto(root_doc) }}">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="{{ pathto('_static/lockup-dark.png', 1) | e }}">
-      <img src="{{ logo_url | e }}" alt="layouttk" class="logo">
-    </picture>
+    <img src="{{ logo_url | e }}" alt="" class="logo"> layouttk
   </a>
 {% endmacro %}
 

@@ -10,6 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="layouttk.ico" />
     <None Include="../engine/target/release/layouttk-engine.exe"
           Condition="Exists('../engine/target/release/layouttk-engine.exe')"
           Link="layouttk-engine.exe"
@@ -17,6 +18,7 @@
   </ItemGroup>
   <Target Name="IncludeRuntimeNotices" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
     <ItemGroup>
+    <Resource Include="layouttk.ico" />
       <Notice Include="%(ResolvedRuntimePack.PackageDirectory)/LICENSE*;%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES*"
               Condition="'%(ResolvedRuntimePack.FrameworkName)' != 'Microsoft.AspNetCore.App'">
         <Framework>%(ResolvedRuntimePack.FrameworkName)</Framework>

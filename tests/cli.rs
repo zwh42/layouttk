@@ -1743,3 +1743,88 @@ fn hierarchical_clip_window_query_and_raster_prune_large_arrays_and_offscreen_sh
     let bool_json: Value = serde_json::from_slice(&bool_out.stdout).unwrap();
     assert_eq!(bool_json["report"]["polygons"], 0);
 }
+
+#[test]
+fn audit_reports_findings_and_rejects_partial_results() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let args = [
+        "query",
+        "audit",
+        "tests/fixtures/public_layouts/sky130-inv.gds",
+        "--cell",
+        "sky130_fd_sc_hd__inv_1",
+        "--require-layer",
+        "68/20",
+        "--require-layer",
+        "999/0",
+        "--format",
+        "json",
+    ];
+    let result = parsed(success(root, &args));
+    assert_eq!(result["status"], "ok");
+    let audit = &result["report"]["result"];
+    assert_eq!(
+        audit["missing_layers"],
+        json!([{"number":999,"datatype":0}])
+    );
+    assert_eq!(audit["passes"], false);
+    assert!(audit["grid"].is_null());
+    let mut limited = args.to_vec();
+    limited.extend(["--grid-dbu", "5", "--limit", "1"]);
+    let failure = run(root, &limited);
+    assert!(!failure.status.success());
+    let response: Value = serde_json::from_slice(&failure.stdout).unwrap();
+    assert_eq!(response["status"], "error");
+    assert!(response["report"]["result"].is_null());
+}
+
+#[test]
+fn select_doctor_repair_optimize_and_output_preservation() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut records: Vec<_> = (0..8)
+        .map(
+            |i| json!({"kind":"rectangle","layer":[1,0],"corner1":[i*20,0],"corner2":[i*20+10,10]}),
+        )
+        .collect();
+    records.push(records[0].clone());
+    let spec =
+        json!({"version":1,"name":"TEST","dbu_nm":1,"cells":[{"name":"TOP","elements":records}]});
+    std::fs::write(root.join("spec.json"), spec.to_string()).unwrap();
+    success(root, &["create", "spec.json", "mask.gds"]);
+    let query = parsed(success(
+        root,
+        &[
+            "query",
+            "select",
+            "mask.gds",
+            "--cell",
+            "TOP",
+            "--kind",
+            "polygon",
+            "--window=20,0,30,10",
+            "--min-area",
+            "100",
+        ],
+    ));
+    assert_eq!(query["report"]["result"]["count"], 1);
+    let doctor = parsed(success(root, &["doctor", "mask.gds"]));
+    assert_eq!(doctor["report"]["findings"]["duplicate_record"], 1);
+    let plan = parsed(success(root, &["repair", "mask.gds", "--deduplicate"]));
+    assert_eq!(plan["report"]["records_after"], 8);
+    success(root, &["repair", "mask.gds", "clean.gds", "--deduplicate"]);
+    let compact = parsed(success(root, &["optimize", "clean.gds", "packed.oas"]));
+    assert_eq!(compact["report"]["records_after"], 1);
+    let before = std::fs::read(root.join("packed.oas")).unwrap();
+    assert!(
+        !run(root, &["optimize", "packed.oas", "packed.oas"])
+            .status
+            .success()
+    );
+    assert_eq!(std::fs::read(root.join("packed.oas")).unwrap(), before);
+    let audit = parsed(success(
+        root,
+        &["query", "audit", "packed.oas", "--cell", "TOP"],
+    ));
+    assert_eq!(audit["report"]["result"]["layers"][0]["placed_shapes"], 8);
+}

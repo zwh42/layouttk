@@ -21,14 +21,14 @@ html_baseurl = os.environ.get(
     "READTHEDOCS_CANONICAL_URL", "https://layouttk.readthedocs.io/en/latest/"
 ).rstrip("/") + "/"
 html_extra_path = ["_extra"]
-html_static_path = ["_static", "../../brand/lockup-dark.png"]
-html_logo = "../../brand/lockup-light.png"
+html_static_path = ["_static", "../../brand/banner.jpg"]
+html_logo = "../../brand/favicon.png"
 html_favicon = "../../brand/favicon.png"
 html_css_files = ["gallery.css", "layouttk.css"]
 templates_path = ["_templates"]
 
 RAW_BASE = "https://raw.githubusercontent.com/nanoOPC/layouttk/main/"
-DEFAULT_OG_IMAGE = RAW_BASE + "brand/social.png"
+DEFAULT_OG_IMAGE = RAW_BASE + "brand/banner.jpg"
 DEFAULT_OG_IMAGE_ALT_EN = "layouttk for GDSII and OASIS layout design and inspection"
 DEFAULT_OG_IMAGE_ALT_ZH = "layouttk 芯片与光子版图设计和审图工具"
 
@@ -109,7 +109,7 @@ ALTERNATIVES_FAQS_EN = [
     ),
     (
         "How does layouttk differ from KLayout?",
-        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.6.0 offers SVG and offline HTML exports and a separate read-only desktop viewer. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
+        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.7.0 offers SVG and offline HTML exports and a separate native desktop viewer. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
     ),
     (
         "How do I convert OASIS to GDSII without silent data loss?",
@@ -136,7 +136,7 @@ ALTERNATIVES_FAQS_ZH = [
     ),
     (
         "layouttk 和 KLayout 有什么区别？可以一起用吗？",
-        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.6.0 支持导出 SVG 和离线 HTML，还提供独立的只读桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
+        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.7.0 支持导出 SVG 和离线 HTML，还提供独立的桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
     ),
     (
         "如何把 OASIS 无损转换为 GDSII，避免静默丢数据？",

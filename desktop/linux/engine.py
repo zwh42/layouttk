@@ -84,7 +84,7 @@ class Engine:
     def close(self):
         self.closed = True
         self.queue.clear()
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        self.pool.shutdown(wait=False)
         stream = self.process
         if stream and stream.poll() is None:
             stream.terminate()

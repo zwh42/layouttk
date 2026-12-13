@@ -33,3 +33,25 @@ for file in sky130-inv.gds openebl-mzi.oas; do
     --smoke-test "tests/fixtures/public_layouts/$file"
 done
 ```
+
+## Enterprise Linux 8 x86_64 (GTK 3)
+
+Use the separate `layouttk-desktop-linux-el8-x86_64.tar.gz` archive on RHEL 8
+or a compatible desktop. Extract the directory and keep all files together.
+
+```sh
+sudo dnf install python3 python3-gobject python3-cairo gtk3
+./layouttk-viewer examples/sky130-inv.gds
+```
+
+This package contains a static musl engine and a GTK 3 shell using the system
+Python 3.6 bindings. No layouttk wheel, Rust installation or GTK 4 is needed
+at runtime. Select a cell, toggle layers, drag to pan and scroll to zoom.
+Fit, Check GDS, Check OASIS and Compare use the same engine protocol.
+The compact shell omits GTK4's picking, ruler and interactive difference list.
+To build, install the Rust x86_64-unknown-linux-musl target and musl-tools,
+then run `bash desktop/linux/build-el8.sh` from the repository root.
+
+EL8 兼容包内含静态 Rust 引擎，依赖系统 Python 3、GTK 3 和 Cairo。
+解压后在包目录内执行上面的安装和启动命令。支持选择单元、分层显示、
+拖拽平移、滚轮缩放、格式预检和比较报告。无标尺、拾取和差异跳转。

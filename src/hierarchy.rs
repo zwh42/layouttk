@@ -1,6 +1,8 @@
 //! Queries and edits on cell definitions and placed geometry.
 //! Array vectors are expressed in the containing cell, before outer transforms.
+pub mod audit;
 pub mod scene;
+pub mod select;
 mod tables;
 pub(crate) mod windows;
 
@@ -794,21 +796,61 @@ impl Layout {
         strict_placements: bool,
         transform_labels: bool,
     ) -> Result<Vec<Element>> {
+        let mut output = Vec::new();
+        self.visit_placements(root, depth, limit, strict_placements, |e, p, _| {
+            let mut value = match e.unadorned() {
+                Element::Repeated { element, .. } => element
+                    .as_ref()
+                    .clone()
+                    .with_properties(e.properties().to_vec()),
+                _ => e.clone(),
+            };
+
+            if let Element::Text { origin, .. } = value.unadorned_mut()
+                && !transform_labels
+            {
+                *origin = p.point(*origin)?;
+            } else {
+                transform_element(&mut value, p)?;
+            }
+            output.push(value);
+            Ok(())
+        })?;
+        Ok(output)
+    }
+
+    fn visit_placements(
+        &self,
+        root: &str,
+        depth: Option<usize>,
+        limit: usize,
+        strict_placements: bool,
+        mut emit: impl FnMut(&Element, Placement, &[(&str, usize, u64)]) -> Result<()>,
+    ) -> Result<()> {
         self.validate()?;
         let cells = cell_index(self);
         let root = find_cell(self, root)?;
-        let mut stack = vec![Visit::Cell(&root.elements, Placement::identity(), depth)];
+        enum Task<'a> {
+            Record(&'a Cell, usize, Placement, Option<usize>, u64),
+            Leave,
+        }
+        let mut path = Vec::new();
+        let mut stack = vec![Task::Record(root, 0, Placement::identity(), depth, 0)];
         let mut expanded = 0usize;
-        let mut output = Vec::new();
+        let mut emitted = 0;
         while let Some(task) = stack.pop() {
             match task {
-                Visit::Cell(elements, placement, depth) => {
-                    if let Some((e, rest)) = elements.split_first() {
-                        stack.push(Visit::Cell(rest, placement, depth));
-                        stack.push(Visit::Instances(e, placement, depth, 0));
-                    }
+                Task::Leave => {
+                    path.pop();
                 }
-                Visit::Instances(e, placement, depth, i) => {
+                Task::Record(owner, index, placement, depth, i) => {
+                    let Some(e) = owner.elements.get(index) else {
+                        continue;
+                    };
+                    if i == 0 {
+                        stack.push(Task::Record(owner, index + 1, placement, depth, 0));
+                    }
+                    path.push((owner.name.as_str(), index, i));
                     let (rep, expands_ref) = match e.unadorned() {
                         Element::Reference { array, .. } if depth != Some(0) => {
                             (array.as_ref(), true)
@@ -826,8 +868,9 @@ impl Layout {
                         expanded += 1;
                     }
                     if i + 1 < count {
-                        stack.push(Visit::Instances(e, placement, depth, i + 1));
+                        stack.push(Task::Record(owner, index, placement, depth, i + 1));
                     }
+                    stack.push(Task::Leave);
                     let offset = repeat_offset(rep, i);
                     if expands_ref
                         && let Element::Reference {
@@ -846,38 +889,26 @@ impl Layout {
                             origin: placement.map(offset.add(Position::point(*origin))?)?,
                             transform: compose(placement.transform, *transform)?,
                         };
-                        stack.push(Visit::Cell(
-                            &cells[cell.as_str()].elements,
+                        stack.push(Task::Record(
+                            cells[cell.as_str()],
+                            0,
                             child,
                             depth.map(|d| d - 1),
+                            0,
                         ));
                     } else {
-                        if output.len() == limit {
+                        if emitted == limit {
                             return Err(Error::invalid(format!(
                                 "hierarchy output exceeds limit {limit}"
                             )));
                         }
-                        let mut value = match e.unadorned() {
-                            Element::Repeated { element, .. } => element
-                                .as_ref()
-                                .clone()
-                                .with_properties(e.properties().to_vec()),
-                            _ => e.clone(),
-                        };
-                        let p = placement.shifted(offset)?;
-                        if let Element::Text { origin, .. } = value.unadorned_mut()
-                            && !transform_labels
-                        {
-                            *origin = p.point(*origin)?;
-                        } else {
-                            transform_element(&mut value, p)?;
-                        }
-                        output.push(value);
+                        emit(e, placement.shifted(offset)?, &path)?;
+                        emitted += 1;
                     }
                 }
             }
         }
-        Ok(output)
+        Ok(())
     }
 
     /// Return placed material elements matching an optional layer, pruning subtrees and

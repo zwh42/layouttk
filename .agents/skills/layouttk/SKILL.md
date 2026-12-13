@@ -21,6 +21,10 @@ description: Process GDSII and OASIS locally with layouttk. Use for reading DBU,
 
 For a single operation, use `--format json` and read `schema_version`, `status`, and `report` from stdout. Check the exit code and use `report.file` to locate the output of a write. For several operations, run `layouttk batch job.jsonl` and match each result by its source `line` or request `id`. See [CLI automation](references/automation.md) for an offline batch you can run and verify.
 
+## Count devices and check a grid
+
+When listed by `layouttk describe --json`, use `layouttk query audit chip.oas --cell TOP --require-layer 7/0 --grid-dbu 5 --format json`. Read `report.result.passes` even on exit 0. MCP `layout_audit` accepts `{"path":"chip.oas","cell":"TOP","required_layers":[[7,0]],"grid_dbu":5}` and returns the same data under `report`. Omit the pitch for compact counts. Read the device's `placements` in `cells`, without summing parents. Text alone does not satisfy a required pair. Grid examples are placed control points in root DBU, not stored edit indices or process DRC results. A limit error means the audit is incomplete.
+
 ## Read-only MCP checks
 
 When listed by the server, call `layout_check` with `{"path":"chip.oas","to":"gds"}` and inspect `structuredContent.report.can_write` and `diagnostics`. Call `layout_verify` with `{"left":"chip.oas","right":"copy.gds","layers":[[7,0]]}` to compare layer 7/0. Omit `layers` to include all layers. Set `left_top` and `right_top` for inputs with multiple roots. Both files must resolve inside the configured root and use compatible physical grids. Check `geometry_equal` and `stored_equal` separately. MCP `isError` means the operation did not complete. Use the CLI for writes.
@@ -31,3 +35,10 @@ When listed by the server, call `layout_check` with `{"path":"chip.oas","to":"gd
 - The [English public-layout guide](https://layouttk.readthedocs.io/en/latest/public-layouts.html) and [简体中文](https://layouttk.readthedocs.io/en/latest/zh-CN/public-layouts.html) show how to generate an ASAP7 OASIS array, render an openEBL layer to PNG, and write one rectangle per placed shape. Use the expected dimensions, box count, and source-layer verification fields as completion checks.
 - [Python workflows](references/python.md) covers `LayerSet` filters, `Region` geometry, and NumPy, PyTorch and binary mask exchange.
 - [Mona Lisa](assets/mona-lisa/README.md) includes a local JPEG, a Python script, and verified OASIS and PNG outputs for image-to-layout conversion.
+
+## Engineering tasks (0.7.0+)
+
+- Discover the native commands with `layouttk describe --json` and the wheel's job operations with `layouttk-flow describe`. Use `layouttk query select mask.oas --cell TOP --kind polygon --max-results 10 --format json` for placed paths. Check `count` and `truncated`. A path triple identifies a definition, stored index and repetition ordinal. Editing a definition affects all its instances.
+- Run `layouttk doctor mask.oas`. Preview `layouttk repair mask.oas --simplify` or `layouttk optimize mask.oas` without an output first. Only remove duplicates or fold cell names when explicitly intended. Read back outputs and compare geometry separately from storage.
+- Save `{"version":1,"input":"mask.oas","cell":"TOP","operations":[{"op":"measure","layer":[1,0]}]}` as job.json. Run `layouttk-flow validate job.json`, then `layouttk-flow plan job.json`. Pin the returned input_sha256 as job field sha256 and run `layouttk-flow run job.json`. Exit 2 means a failed gate without publication. Exit 1 is an error. DRC requires the optional drc extra.
+- MCP defaults to read-only. Check the tool list for `layout_query`, `layout_measure`, `layout_drc`, `layout_diff` and `layout_doctor`. The optional `layout_export` requires an enabled output directory, the sampled input_sha256 and a new filename. Never retry a stale fingerprint without re-reading the source.

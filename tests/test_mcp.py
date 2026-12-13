@@ -61,7 +61,7 @@ def test_mcp_lists_typed_metadata_and_reads_both_formats(layouts):
     async def check():
         async with connect(layouts) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-            assert set(tools) == {"layout_metadata", "layout_check", "layout_verify"}
+            assert set(tools) == {"layout_metadata", "layout_check", "layout_verify", "layout_audit", "layout_query", "layout_measure", "layout_doctor", "layout_drc", "layout_diff"}
             for tool in tools.values():
                 assert tool.annotations.read_only_hint
                 assert not tool.annotations.open_world_hint
@@ -289,5 +289,54 @@ def test_mcp_rejects_large_contours_before_expanding_repetitions(layouts):
                 client, "layout_verify", **pair, left_top="DEVICE", right_top="DEVICE"
             )
             assert result["report"]["geometry_equal"]
+
+    asyncio.run(check())
+
+
+def test_mcp_audit_matches_python_and_rejects_invalid_requests(layouts):
+    from layouttk import Layout, hierarchy
+
+    async def check():
+        args = dict(path="named chip.oas", cell="TOP", grid_dbu=3,
+                    required_layers=[[67, 21]], max_examples=1)
+        async with connect(layouts) as client:
+            result = await call(client, "layout_audit", **args)
+            assert result["status"] == "ok" and not result["report"]["passes"]
+            assert result["report"] == hierarchy.audit(
+                Layout.read(layouts / args["path"]), "TOP", grid_dbu=3,
+                required_layers=[(67, 21)], max_examples=1,
+            )
+            for invalid in ({"path": "../outside.oas"}, {"grid_dbu": 0},
+                            {"cell": "MISSING"}, {"max_examples": 1001},
+                            {"required_layers": [[1, -1]]}):
+                assert (await client.call_tool("layout_audit", args | invalid)).is_error
+        async with connect(layouts, "--placement-limit", "1") as client:
+            assert (await client.call_tool("layout_audit", args)).is_error
+            await call(client, "layout_audit", path=args["path"], cell="TOP")
+
+    asyncio.run(check())
+
+
+def test_agent_queries_and_exclusive_export(layouts, tmp_path):
+    async def check():
+        base = {"path": "named chip.oas", "cell": "TOP"}
+        async with connect(layouts) as client:
+            data = await call(client,"layout_query",**base,kind="polygon")
+            assert data["report"]["records"][0]["path"][-1][0]=="DEVICE"
+            measured=await call(client,"layout_measure",**base,layer=[67,20])
+            assert measured["report"]["area_dbu2"]==200
+            checked=await call(client,"layout_drc",**base,rules=[
+                {"op":"width","layer":[67,20],"minimum":11}])
+            assert not checked["report"]["passes"]
+            diff=await call(client,"layout_diff",**base,right="unnamed chip.gds")
+            assert diff["report"]["geometry_equal"]
+            assert (await call(client,"layout_doctor",path=base["path"]))["report"]["records_before"]==3
+        async with connect(layouts,"--output-root",str(tmp_path)) as client:
+            args=dict(**base,input_sha256=data["input_sha256"],filename="clean.oas",optimize=True)
+            for bad in ({"filename":"../bad.oas"},{"input_sha256":"stale"},{"filename":"outside.oas"}):
+                assert (await client.call_tool("layout_export",args|bad)).is_error
+            done=await call(client,"layout_export",**args)
+            assert (tmp_path/"clean.oas").stat().st_size==done["report"]["size_bytes"]
+            assert (await client.call_tool("layout_export",args)).is_error
 
     asyncio.run(check())

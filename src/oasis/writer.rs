@@ -567,9 +567,13 @@ fn element(out: &mut Vec<u8>, e: &Element, tables: &Preflight) -> Result<()> {
 
 // Keep compression independent of the size of a cell. Every block ends on a
 // record boundary, allowing record-sequence decoding with bounded buffers.
-fn flush_records<W: Write>(w: &mut W, records: &mut Vec<u8>) -> Result<()> {
+fn flush_records<W: Write>(
+    w: &mut W,
+    records: &mut Vec<u8>,
+    compression: Compression,
+) -> Result<()> {
     if records.len() >= 256 && records.len() <= MAX_BLOCK {
-        let mut enc = DeflateEncoder::new(Vec::new(), Compression::fast());
+        let mut enc = DeflateEncoder::new(Vec::new(), compression);
         enc.write_all(records)?;
         let compressed = enc.finish()?;
         if compressed.len() + 24 < records.len() {
@@ -586,6 +590,14 @@ fn flush_records<W: Write>(w: &mut W, records: &mut Vec<u8>) -> Result<()> {
     Ok(())
 }
 pub(crate) fn write<W: Write>(layout: &Layout, w: W) -> Result<()> {
+    write_compressed(layout, w, Compression::fast())
+}
+
+pub(crate) fn write_compressed<W: Write>(
+    layout: &Layout,
+    w: W,
+    compression: Compression,
+) -> Result<()> {
     let unit = 1e-6 / layout.dbu_meters;
     if !unit.is_finite() || unit <= 0.0 {
         return Err(Error::invalid("invalid OASIS database unit"));
@@ -672,10 +684,10 @@ pub(crate) fn write<W: Write>(layout: &Layout, w: W) -> Result<()> {
         for (idx, e) in cell.elements.iter().enumerate() {
             element(&mut records, e, &tables).map_err(|err| err.at_element(&cell.name, idx, e))?;
             if records.len() >= 1024 * 1024 {
-                flush_records(&mut out, &mut records)?;
+                flush_records(&mut out, &mut records, compression)?;
             }
         }
-        flush_records(&mut out, &mut records)?;
+        flush_records(&mut out, &mut records, compression)?;
     }
     out.octet(2)?;
     out.uint(252)?;

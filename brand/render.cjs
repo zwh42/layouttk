@@ -55,8 +55,6 @@ for (const style of ["light", "dark"]) {
   exportArt("lockup-" + style, 576, 144, lockup(themes[style]), 1152);
 }
 exportArt("lockup", 576, 144, lockup(themes.neutral), 1152);
-exportArt("favicon", 100, 100, mark(themes.light, true), 64, false);
-exportArt("../desktop/linux/layouttk", 100, 100, mark(themes.light), 256, false);
 
 // Equal-pitch waveguides around a side-coupled ring, for link previews.
 const traces = Array.from({length: 6}, (_, i) => {
@@ -83,22 +81,3 @@ ${traces}
   </g>
   <g transform="translate(68 206) scale(.94)">${lockup(themes.dark)}</g>
   <text x="81" y="394" fill="#D0E4FF" font-family="Arial, sans-serif" font-size="35" font-weight="400">GDSII &amp; OASIS layout toolkit</text>`, 1200);
-
-// Windows reads a PNG payload per size from this little-endian ICO directory.
-const sizes = [16, 24, 32, 48, 64, 128, 256];
-const header = Buffer.alloc(6 + 16 * sizes.length);
-header.writeUInt16LE(1, 2);
-header.writeUInt16LE(sizes.length, 4);
-let offset = header.length;
-const icons = sizes.map((size, index) => {
-  const bytes = exportArt("", 100, 100, mark(themes.light, size <= 32), size, false);
-  const start = 6 + 16 * index;
-  header[start] = header[start + 1] = size % 256;
-  header.writeUInt16LE(1, start + 4);
-  header.writeUInt16LE(32, start + 6);
-  header.writeUInt32LE(bytes.length, start + 8);
-  header.writeUInt32LE(offset, start + 12);
-  offset += bytes.length;
-  return bytes;
-});
-writeFileSync(join(__dirname, "../desktop/windows/layouttk.ico"), Buffer.concat([header, ...icons]));

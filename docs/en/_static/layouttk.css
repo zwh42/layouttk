@@ -71,7 +71,7 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   .wy-side-scroll { scroll-padding-top: 12rem; }
 }
 
-.wy-side-nav-search > .layouttk-home img.logo { width: 170px; padding: 0; }
+.wy-side-nav-search > .layouttk-home img.logo { width: 40px; padding: 0; vertical-align: middle; }
 .wy-side-nav-search input[type=text] {
   background: var(--page);
   color: var(--ink);
@@ -162,7 +162,7 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   }
   .wy-nav-top .layouttk-home { display: block; margin: 0 auto; width: 126px; }
   .wy-nav-top img.logo {
-    width: 100%;
+    width: 32px;
     height: auto;
     padding: 0;
     background: transparent;

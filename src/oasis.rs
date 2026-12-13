@@ -3,6 +3,7 @@ mod binary;
 mod reader;
 mod trapezoid;
 mod writer;
+pub(crate) use writer::write_compressed;
 
 pub(crate) use binary::legal_string;
 #[cfg(test)]

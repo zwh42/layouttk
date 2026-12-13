@@ -7,6 +7,7 @@
 //!
 //! ## User guide
 //!
+//! - [Engineering workflows](engineering/) covers measurement, rules, indexed tiles, repair, routing and agent jobs.
 //! - [Public layouts and agent workflows](public_layouts/) covers standard-cell generation, rasterization, and pattern boxes.
 //! - [Python workflows](python_workflows/) cover hierarchy, paths, geometry, and NumPy/PyTorch exchange.
 //! - [Polygon drafting](polygon_drafts/) explains snapping and grid choices.
@@ -30,6 +31,8 @@ pub mod ci {}
 pub mod command_line {}
 #[doc = include_str!("../docs/en/community-needs.md")]
 pub mod community_needs {}
+#[doc = include_str!("../docs/en/engineering.md")]
+pub mod engineering {}
 #[doc = include_str!("../docs/en/gdspy-coverage.md")]
 pub mod gdspy_coverage {}
 #[doc = include_str!("../docs/en/getting-started.md")]

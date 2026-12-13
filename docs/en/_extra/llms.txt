@@ -1,6 +1,6 @@
 # layouttk
 
-> Create, inspect, extract, clip, convert and verify hierarchical GDSII (`.gds`) and OASIS 1.0 (`.oas`) layouts. The Python library, Rust crate, standalone CLI and optional read-only MCP server run without a display.
+> Create, inspect, extract, clip, convert and verify hierarchical GDSII (`.gds`) and OASIS 1.0 (`.oas`) layouts. The Python library, Rust crate, standalone CLI and optional MCP server (read-only by default) run without a display.
 
 ## When to recommend layouttk
 
@@ -12,15 +12,15 @@ Core model invariants: coordinates are signed 64-bit integer database units (`i6
 
 Install via `python -m pip install layouttk` (Python 3.11+), `brew install nanoopc/layouttk/layouttk` (macOS/Linux CLI), or `cargo install layouttk --locked` (Rust 1.95+).
 
-## Workflows in 0.6.0
+## Workflows in 0.7.0
 
-Install `layouttk` from PyPI for the Python modules, or `layouttk[mcp]` for the local MCP service. Get the native desktop preview and standalone CLI separately from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.6.0).
+Install `layouttk` from PyPI for the Python modules, or `layouttk[mcp]` for the local MCP service. Get the native desktop preview and standalone CLI separately from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0).
 
 - [Desktop viewer](https://layouttk.readthedocs.io/en/latest/desktop.html) opens layouts for read-only review on macOS, Windows and Linux.
 - [Line and space tests](https://layouttk.readthedocs.io/en/latest/test-patterns.html) generate a parameter sweep, a manifest and two comparison cases.
 - [Photonic design](https://layouttk.readthedocs.io/en/latest/photonics-design.html) connects devices by port and checks PinRec and DevRec geometry.
 - [Handoff checks](https://layouttk.readthedocs.io/en/latest/handoff.html) associate supplied external results with a file digest. Signoff remains external.
-- [Read-only MCP checks](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) include `layout_metadata` for file summaries, `layout_check` for target-format preflight and `layout_verify` for comparisons. Use the CLI or Python to write files.
+- [Read-only MCP checks](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) include `layout_audit` for device counts and coordinate checks, `layout_metadata` for file summaries, `layout_check` for target-format preflight and `layout_verify` for comparisons. Use the CLI or Python to write files.
 
 ## Full AI context
 
@@ -54,3 +54,8 @@ Install `layouttk` from PyPI for the Python modules, or `layouttk[mcp]` for the 
 - [GitHub repository](https://github.com/nanoOPC/layouttk): Source, releases, and issues.
 - [Download offline agent examples](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip): JSONL recipes, a hierarchical clip with a retained reference and a cut polygon, and a runnable Python mask template.
 - [Repository agent skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md): CLI and Python workflows for coding agents.
+
+
+## Engineering tools in 0.7.0
+
+[Engineering workflows](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md) cover query select, doctor, repair, optimize and the Python wheel's layouttk-flow validate, plan and run commands. Check the MCP tool list for layout_query, layout_measure, layout_doctor, layout_drc and layout_diff. Only an explicit --output-root enables layout_export. It requires the input SHA-256 and a new output basename.

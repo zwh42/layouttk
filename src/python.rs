@@ -62,6 +62,82 @@ pub(crate) struct PyLayout {
 
 #[pymethods]
 impl PyLayout {
+    fn _check_outline_budget(&self, py: Python<'_>, cell: &str, limit: u64) -> PyResult<()> {
+        py.detach(|| crate::file_workflows::check_outline_budget(&self.inner, cell, limit, 0.25))?;
+        Ok(())
+    }
+
+    fn _select_json(
+        &self,
+        py: Python<'_>,
+        cell: &str,
+        filter: &str,
+        limit: usize,
+        max_results: usize,
+    ) -> PyResult<String> {
+        let filter =
+            serde_json::from_str(filter).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        py.detach(|| {
+            serde_json::to_string(&self.inner.select(cell, &filter, limit, max_results)?)
+                .map_err(|e| LayoutError::new_err(e.to_string()))
+        })
+    }
+
+    /// Write OASIS with maximum DEFLATE compression, preserving the stored model.
+    fn write_compressed_oasis(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
+        py.detach(|| crate::write_compressed_oasis(&self.inner, path))?;
+        Ok(())
+    }
+
+    fn snap_coordinates(&self, py: Python<'_>, grid_dbu: u32) -> PyResult<Self> {
+        Ok(Self {
+            inner: py.detach(|| self.inner.snap_coordinates(grid_dbu))?,
+        })
+    }
+    fn _fold_cells(
+        &self,
+        py: Python<'_>,
+    ) -> PyResult<(Self, std::collections::BTreeMap<String, String>)> {
+        py.detach(|| {
+            let (inner, aliases) = self.inner.fold_cells()?;
+            Ok((Self { inner }, aliases))
+        })
+    }
+
+    fn _maintenance(
+        &self,
+        py: Python<'_>,
+        deduplicate: bool,
+        simplify: bool,
+        optimize: bool,
+    ) -> PyResult<(Self, String)> {
+        py.detach(|| {
+            let (inner, report) = self.inner.maintenance(deduplicate, simplify, optimize)?;
+            Ok((
+                Self { inner },
+                serde_json::to_string(&report).map_err(|e| LayoutError::new_err(e.to_string()))?,
+            ))
+        })
+    }
+
+    fn _audit_json(
+        &self,
+        py: Python<'_>,
+        cell: &str,
+        required_layers: Vec<Tag>,
+        grid_dbu: Option<i64>,
+        limit: usize,
+        max_examples: usize,
+    ) -> PyResult<String> {
+        let layers: Vec<_> = required_layers.into_iter().map(layer).collect();
+        py.detach(|| {
+            let audit = self
+                .inner
+                .audit(cell, &layers, grid_dbu, limit, max_examples)?;
+            serde_json::to_string(&audit).map_err(|error| LayoutError::new_err(error.to_string()))
+        })
+    }
+
     #[new]
     #[pyo3(signature=(name="LIBRARY", *, dbu_nm=None, dbu_meters=None))]
     fn new(name: &str, dbu_nm: Option<f64>, dbu_meters: Option<f64>) -> PyResult<Self> {

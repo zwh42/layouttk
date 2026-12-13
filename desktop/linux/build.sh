@@ -14,7 +14,7 @@ app="$stage/$name"
 mkdir -p "$app/examples/licenses"
 install -m 755 "${CARGO_TARGET_DIR:-desktop/engine/target}/release/layouttk-engine" \
   desktop/linux/layouttk-viewer "$app/"
-cp desktop/linux/{canvas,engine,smoke,viewer}.py desktop/linux/layouttk.png "$app/"
+cp desktop/linux/{canvas,drawing,engine,smoke,viewer}.py desktop/linux/layouttk.png "$app/"
 cp LICENSE NOTICE THIRD-PARTY-LICENSES.txt "$app/"
 cp -R licenses "$app/"
 cp desktop/engine/README.md "$app/ENGINE.md"

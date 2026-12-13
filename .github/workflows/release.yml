@@ -146,7 +146,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for archive in layouttk-desktop-{linux-x86_64.tar.gz,macos-arm64.zip,windows-x64.zip}; do
+          for archive in layouttk-desktop-{linux-x86_64.tar.gz,linux-el8-x86_64.tar.gz,macos-arm64.zip,windows-x64.zip}; do
             test -s "dist/$archive" || { echo "Missing $archive" >&2; exit 1; }
           done
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json tagName; then

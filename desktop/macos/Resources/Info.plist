@@ -14,8 +14,21 @@
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>UTExportedTypeDeclarations</key>
+    <array><dict>
+        <key>UTTypeIdentifier</key><string>org.nanoopc.layouttk.design</string>
+        <key>UTTypeDescription</key><string>layouttk Design</string>
+        <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+        <key>UTTypeTagSpecification</key><dict>
+            <key>public.filename-extension</key><array><string>ltkdesign</string></array>
+        </dict>
+    </dict></array>
     <key>CFBundleDocumentTypes</key>
     <array><dict>
+        <key>CFBundleTypeName</key><string>layouttk Design</string>
+        <key>CFBundleTypeRole</key><string>Editor</string>
+        <key>LSItemContentTypes</key><array><string>org.nanoopc.layouttk.design</string></array>
+    </dict><dict>
         <key>CFBundleTypeName</key><string>GDSII and OASIS layouts</string>
         <key>CFBundleTypeRole</key><string>Viewer</string>
         <key>LSHandlerRank</key><string>Alternate</string>

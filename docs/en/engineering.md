@@ -1,0 +1,107 @@
+# Inspect, modify and validate a layout
+
+Install `layouttk==0.7.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.7.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0).
+
+Run the Python example under **Calculate and check** first to create mask.oas in a fresh working directory.
+
+## Find the source of a shape
+
+```sh
+layouttk query select mask.oas --cell TOP --kind polygon --layer 1/0 --window=0,0,200,200 --min-area 20 --format json
+layouttk doctor mask.oas --format json
+layouttk repair mask.oas --simplify --deduplicate --format json
+layouttk repair mask.oas clean.oas --simplify --format json
+layouttk optimize clean.oas packed.oas --format json
+layouttk verify clean.oas packed.oas --format json
+```
+
+Read `report.result.count` for all matches, `truncated` for sampling and `records` for witnesses. Each path step is [definition name, stored index, repetition ordinal], starting at zero. A stored edit affects every instance. Re-query after editing. Use `--source` to select a definition, `--text` for a substring, or repeat `--layer`. Text anchors use half-open bounds. Shapes require positive-area overlap. Area filters use the full outline in DBU² with 0.25 DBU curve tolerance. This query enumerates placements (100,000 default), caps processed outlines at four million vertices and returns 100 samples by default. Use tiles for sparse windows in dense hierarchies.
+
+Doctor scans decoded stored records, including unplaced cells. Review duplicate records, redundant vertices, degenerate polygons, proper self-crossings, zero-width paths, zero-length path edges and empty definitions. A crossing scan exceeding ten million candidate comparisons reports `crossing_check_incomplete`. Touching vertices and collinear overlaps are outside that test. Repair and optimize preview without an output argument. Supplying an output replaces that distinct target atomically. Simplification removes redundant polygon points. Explicit deduplication also removes identical references and labels. Both skip annotated records. Neither attempts to infer the intent of crossing edges.
+
+Optimize detects adjacent regular rows and grids of at least three translated references, polygons or native circles and requests maximum DEFLATE compression. `--fold-cells` explicitly discards alias names for identical unannotated non-root definitions. Read `cell_aliases` before using stored names. File size may increase. Check both byte counts and `geometry_equal`. Compaction can change `stored_equal` and the verify exit code.
+
+## Calculate and check
+
+```python
+from layouttk import Layout, Layer, Region, drc, spatial, flow
+
+layout = Layout(dbu_nm=1)
+cell = layout.add_cell("TOP")
+for x in (0, 50):
+    cell.add_region(Region.box((x, 0), (x+20, 100)), layer=Layer(1))
+layout.write("mask.oas")
+assert spatial.measure(layout, "TOP", [1, 0])["area_dbu2"] == 4000
+assert spatial.select(layout, "TOP", kind="polygon")["count"] == 2
+clean, findings = flow.maintain(layout, simplify=True)
+rules = [{"op": "space", "layer": [1, 0], "minimum": 31}]
+report = drc.run(layout, "TOP", rules)
+assert report["counts"] == [1]
+drc.write_markers(report, "review.lyrdb")
+```
+
+`Region.distance(other)` returns the filled Euclidean distance, exact squared distance and rational witnesses. Intersection or containment gives zero. Empty inputs and exceeded edge-pair limits raise errors. `spatial.measure` merges material, counts holes in perimeter and accepts `other` for distance and overlap. Its JSON numbers are approximate. `spatial.differences(a,b,cell)` returns directional area and bounds plus a DIFF layout. Each changed layer and direction uses a separate overlay layer listed in `changes`. Compare texts, properties and hierarchy separately with verify. Resample incompatible grids explicitly.
+
+The rule runner uses KLayout Region operations on merged Rust outlines, including sampled paths and circles. Width, space, notch, area, hole_area and grid take one layer. For enclosure, separation and overlap add `other`. Enclosure checks the first layer around the second and also reports uncovered material. Overlap checks existing overlaps. Minimum is a positive integer in DBU or DBU² for area rules. Grid checks merged polygon vertices. Audit instead checks placed control points. Empty layers may pass rules, so require material explicitly with audit. Counts refer to findings, which can include several edge pairs on one shape. No process signoff is implied.
+
+Measurement, differences and DRC reject estimated placed outlines above one million vertices per selected tree. DRC also requires coordinates strictly inside ±2³⁰ DBU. Up to 100 rules are accepted. The first 100 findings are returned by default (maximum 1,000). Marker export includes only returned findings.
+
+## Process large files
+
+```python
+from layouttk.tiles import TileStore
+
+store = TileStore("mask.oas", "TOP", "windows.sqlite", size=50, halo=5)
+for index, core, tile in store.scan(((0, 0), (100, 100)), workers=2):
+    print(index, core, tile.cell_names)
+```
+
+Each miss uses the two-pass Rust window reader and stores a flat OASIS WIN_1 in root coordinates. The SQLite index includes the full-file SHA-256, version, filters, pitch, halo and budgets. Reopen the same cache to resume. Use `fetch(i,j)` for random access. The scan returns whole aligned tiles intersecting the window. Trim halo and boundary tiles before summing. A halo needs to cover the interaction radius of the operation. Parallelism multiplies per-worker budgets. This is a cache of clipped material, without labels or hierarchy. It does not index raw source offsets. A cold scan reads the source once per batch of missing tiles. A batch shares one set of clip budgets. Set `batch_size` to 1–64 (default 8).
+
+## Design and curves
+
+```python
+from layouttk import Layout, Layer, Region, design
+from layouttk.curves import CurveMask
+
+chip = Layout()
+top = chip.add_cell("TOP")
+library = design.Library(chip)
+
+@library.component(revision="A")
+def pad(cell, width=20):
+    cell.add_region(Region.box((0, 0), (width, 40)), layer=Layer(1))
+
+for i, w in enumerate((20, 30, 20)):
+    top.add_reference(pad(w).cell, (i*100, 0))
+assert len(library.manifest()) == 2
+points = design.manhattan((0, 80), (200, 80), width=4,
+                          obstacles=[((70, 60), (110, 100))], clearance=5)
+chip.add_path("TOP", (2, 0), points, 4)
+curve = CurveMask(([(0, 0), (0, 50), (50, 50), (50, 0)], [(50, 0), (0, 0)]))
+print(curve.add_polygon(top, Layer(3), tolerance=1))
+chip.write("design.oas")
+```
+
+Use JSON parameters and bump the revision when the factory changes. The decorator builds in an isolated layout and can return a port mapping. Keep cached cells immutable. `design.connect(cell, left, right)` inserts an orthogonal PATH for compatible cardinal ports. Supply rectangular obstacles explicitly. Routing minimizes Manhattan length plus `bend_cost` per turn on a finite grid. It does not enforce optical bend radii.
+
+CurveMask supports connected linear, quadratic and cubic Bézier segments, uniform non-clamped cubic B-splines via `spline`, and signed curvature. `sample` subdivides until the distances between corresponding control points of each span and its rounded, degree-elevated chord satisfy the DBU tolerance. This bounds pointwise deviation in real arithmetic. It does not certify topology. Preserve the versioned control net with `dumps` and `loads`. The file receives polygons. Native SEMI P49 MULTIGON exchange remains pending.
+
+## Agent jobs
+
+Save the following as job.json after creating mask.oas above.
+
+```json
+{"version":1,"input":"mask.oas","cell":"TOP","operations":[{"op":"optimize"},{"op":"audit","required_layers":[[1,0]]},{"op":"drc","rules":[{"op":"space","layer":[1,0],"minimum":30}]}],"output":"checked.oas"}
+```
+
+```sh
+layouttk-flow describe
+layouttk-flow validate job.json
+layouttk-flow plan job.json
+layouttk-flow run job.json
+```
+
+Validate checks structure and operation fields. Plan reads the input, estimates placed records and returns `input_sha256`. Copy it to job field `sha256` to pin the input. Run executes ordered operations in memory. Paths are relative to the working directory. A job may have up to 100 steps. The default `limit` is 100,000. Omit output for dry runs. Publishing reopens the encoded file and checks cell names and layers. Existing targets require `--replace`. Exit 0 means completion, 1 means error, 2 means a failed audit, snap or DRC gate with no output. Inspect `results` even on success. Doctor and diff report observations only. Run checks after edits. Repair, snap and optimize change the whole library. The selected cell scopes queries and the snap comparison. Snap rounds stored coordinates and repetition vectors to multiples of `grid_dbu`, halfway away from zero, keeping widths and radii. Review geometry changes before delivery. A single diff step accepts `right` and optional `right_cell` and produces an overlay. Curve expects a control net object in `control`. Route accepts the rectangular obstacles shown above.
+
+The default MCP tool set is read-only. In addition to metadata, audit, check and verify, use `layout_query`, `layout_measure`, `layout_drc`, `layout_doctor` and `layout_diff`. These five return `input_sha256`. Explicitly passing `--output-root DIR` enables `layout_export` with `path`, `filename`, `input_sha256`, optional `cell` and `optimize`. The target must be a new basename in that existing directory. No overwrite or arbitrary script execution is supported. Use trusted local directories that are stable during operations.

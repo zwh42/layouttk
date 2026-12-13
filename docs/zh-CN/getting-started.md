@@ -3,7 +3,7 @@
 :relative-docs: zh-CN/
 ```
 
-交互审图时，单独下载 macOS、Windows 或 Linux 版[只读桌面查看器](desktop.rst)。直接打开 GDSII 或 OASIS 文件，选择单元和图层后量测。CLI 和 Python 库可独立运行。
+交互审图时，单独下载 macOS、Windows 或 Linux 版[桌面查看器](desktop.rst)。直接打开 GDSII 或 OASIS 文件，选择单元和图层后量测。CLI 和 Python 库可独立运行。
 
 NumPy、PyTorch 和 PNG 输出是可选依赖，分别通过 `layouttk[numpy]`、`layouttk[torch]` 和 `layouttk[image]` 安装。
 

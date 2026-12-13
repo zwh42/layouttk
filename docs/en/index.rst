@@ -47,6 +47,7 @@ See :doc:`command-line`, :doc:`python-workflows` and
    :maxdepth: 2
    :caption: User guide
 
+   engineering
    public-layouts
    python-visual-workflows
    python-workflows

@@ -2,7 +2,7 @@
 
 Use `layouttk` to inspect GDSII files (`.gds`, `.gdsii`) and OASIS files (`.oas`, `.oasis`), extract layer pairs, convert formats, or clip a layout window. Run `inventory` first to find the top cell, layers, and physical grid spacing.
 
-Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.6.0. [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
+Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.7.0. [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
 
 ## Extract one layer from an existing layout
 
@@ -94,11 +94,11 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.6.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.6.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.6.0/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.7.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.7.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.7.0/layouttk/guides/raster_images/).
 
 ### Convert OASIS to GDSII
 
-Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.6.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
+Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.7.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
 
 ```sh
 layouttk check mask.oas --to gds --json
@@ -145,16 +145,30 @@ Call `layout_metadata` with `{"path":"mask.oas"}`. Its `structuredContent` has t
 
 ### Preflight and compare over MCP
 
-The development version adds two read-only tools. Check the server's tool list before use. All three tools accept relative paths under `--root` or absolute paths inside it. Each input must resolve to a regular file within that directory, including after symlink resolution.
+Check the server's tool list before use. See [engineering jobs](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md) for query, measurement, DRC, doctor, directional differences and optional exports. All tools accept relative paths under `--root` or absolute paths inside it. Each input must resolve to a regular file within that directory, including after symlink resolution.
 
 | Tool | Example arguments | Read from `structuredContent` |
 | --- | --- | --- |
+| `layout_audit` | `{"path":"mask.oas","cell":"TOP","required_layers":[[67,20]],"grid_dbu":5}` | Inspect `report.passes`, `report.missing_layers` and `report.grid`. |
 | `layout_check` | `{"path":"mask.gds","to":"oas","regrid_factor":2}` | `report.can_write` and field-level `report.diagnostics`. A target constraint gives `status: "error"` and `can_write: false`. The server creates no file. |
 | `layout_verify` | `{"left":"mask.gds","right":"mask.oas","left_top":"TOP","right_top":"TOP","layers":[[67,20]]}` | `status` is `equal` or `different`. Check `report.geometry_equal`, `report.stored_equal`, `report.cell_differences` and `report.layer_differences` separately. |
 
 `to` accepts `gds` or `oas`. The default `regrid_factor` is 1. Verification requires compatible grids. Omit the top name for any file with a single root. Omit `layers` to compare all layers. The default `tolerance_dbu` of 0.25 controls path and circle sampling.
 
 The server applies `--max-file-bytes` and `--oas-budget-bytes` per input, each defaulting to 512 MiB. Verification can retain both layouts. The OASIS budget covers decoded data retained by the reader. The default `--placement-limit` is 1,000,000 per input when verification must expand placements and shapes. Before expanding geometry, MCP also checks a fixed budget of 1,000,000 estimated outline vertices per input. Shared cells use their largest placement scale for this estimate. A rejected path, invalid request, read failure, incompatible grid or exceeded budget sets MCP's `isError` flag with a reason in `content`. A completed preflight or comparison returns a structured report even when it finds an incompatibility or difference.
+
+## Count devices and check coordinates
+
+```sh
+layouttk query audit mask.oas --cell TOP --require-layer 67/20 --grid-dbu 5 --format json
+layouttk describe --json query audit
+```
+
+Find the device by name in `report.result.cells` and read `placements`. The selected root counts once. Each path to a shared cell contributes separately. Summing across hierarchy levels double counts devices. `reference_records` counts incoming records in reachable definitions. `direct_instances` multiplies each record by its own array size. If TOP places BLOCK twice and BLOCK contains one three-column DIE array, DIE has 6 placements, 1 reference record and 3 direct instances.
+
+`empty_definition` means no stored records. `has_shapes` and `has_text` include descendants. Each layer has root-only `direct_shapes` and `direct_texts`, plus recursive `placed_shapes` and `placed_texts`. Overlaps count separately. The sum of `placed_polygons`, `placed_paths` and `placed_circles` equals `placed_shapes`. Counts use decoded types, with rectangles counted as polygons. Repeat `--require-layer` to require material on several pairs. Text alone leaves a pair in `missing_layers`. Completed queries exit 0. Test `report.result.passes` in automation. Counts exceeding u64 or traversal limits fail the query.
+
+Omitting `--grid-dbu` gives a null `grid` and avoids expansion. A pitch checks all polygon vertices, path centerline points, circle centers and text origins after transformation and rounding to integer DBU, relative to the origin. Path edges, radii and process rules remain unchecked. `--limit` (MCP `--placement-limit`, default 1,000,000) caps expanded instances, emitted records and checked points separately. `--max-examples` (MCP `max_examples`, default 20, range 0 to 1000) caps samples only. Read `off_grid_points` for the full count. Each sample gives `xy` in root DBU, `placed_index` into unfiltered `query elements --placed` and zero-based `point_index`. Never use a placed index for stored edits.
 
 ## Clip windows from a large file
 
@@ -171,7 +185,7 @@ Output is one atomically replaced file with window cells `WIN_1`, `WIN_2`, and s
 
 Use `--output-vertex-limit` to limit the total stored vertices across output cells. Paths and circles clipped at boundaries are outlined at `--tolerance-dbu`, and labels and source properties are omitted. Use the in-memory `analysis.clip_windows` for already loaded layouts and `extract` when you need full labels and properties.
 
-Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.6.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
+Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.7.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
 
 ```sh
 layouttk clip mask.oas roi-hier.oas --top TOP --layer 7/0 --window=1900,2900,3100,3600 --keep-hierarchy --format json

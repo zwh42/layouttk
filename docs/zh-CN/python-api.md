@@ -6,7 +6,7 @@
 
 ## 测试图形、硅光器件与交付核对
 
-使用 `from layouttk import patterns, photonics, handoff` 导入模块。0.6.0 的基础 Python 包已包含这三个模块。
+使用 `from layouttk import patterns, photonics, handoff` 导入模块。0.7.0 的基础 Python 包已包含这三个模块。
 
 | 任务 | API | 结果 |
 | --- | --- | --- |
@@ -53,6 +53,7 @@ KLayout 的 `layout.layer` 返回内部图层索引，`dbu` 用 µm 表示。lay
 | `cell.elements()` / `cell.layers(recursive=False)` | 获取直接存储元素的快照或局部图层列表。`cell.layers()` 默认递归包含子单元图层。 |
 | `cell.add_reference(target, origin, angle_deg=..., reflect_x=...)` | 放置同一版图中的单元。规则阵列还可指定 `columns`、`rows`、`column_step`、`row_step`。 |
 | `layout.set_repetition(name, index, offsets)` | 给存储记录设置 OASIS 附加偏移，基准位置隐含在原记录中。相同偏移保留多次放置。省略重复参数可清除重复。 |
+| `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)], grid_dbu=5, limit=1_000_000, max_examples=20)` | 0.7.0 。只读字典快照，字段同 CLI 的 `report.result`。用 `cells` 查看各单元放置次数，`passes` 判断所需图形层和坐标检查是否通过。默认不要求任何层，也不展开检查网格。 |
 | `hierarchy.dependencies(layout, name)` / `layout.extract(name)` | 查询引用依赖时无需展开阵列。`extract` 返回包含目标根及其依赖的独立版图。 |
 | `hierarchy.import_cells(dst, src, roots, conflict="rename")` | 导入单元并返回源名称到目标名称的映射。默认冲突策略会报错。可通过 `names`、`layers` 和 `text_layers` 显式映射。 |
 | `hierarchy.placed_elements`、`hierarchy.labels`、`hierarchy.paths`、`hierarchy.polygons` | 遍历放置后的数据，可限制遍历深度或展开数量。`hierarchy.tags` 无需逐实例展开即可列出图层。 |
@@ -128,3 +129,19 @@ other_layers = LayerSet(chip.cell("TOP").layers()) - metal
 | `raster.write_png(layout, cell, layer, window, path, pixel_size=1)` | 将同一窗口导出为白色材料、黑色背景的灰度 PNG。`layouttk[image]` 安装 NumPy 和 Pillow。 |
 
 完整栅格示例见[二值图像与版图窗口](raster-images.md)。可在解释器里用 `help(Layout.read)` 或 `help(PolygonBatch.from_torch)` 查询完整签名，wheel 也提供 Python 类型提示。
+
+## 在 KLayout 中定位网格问题
+
+安装可选依赖 `python -m pip install klayout`。只做审计无需安装。把示例中的输入文件和单元名换为实际值。
+
+```python
+from layouttk import Layout, hierarchy
+
+layout = Layout.read("mask.oas")
+report = hierarchy.audit(layout, "TOP", required_layers=[(67, 20)], grid_dbu=5)
+print(report["passes"], report["missing_layers"])
+shown = hierarchy.write_grid_markers(report, "review.lyrdb")
+print(shown, report["grid"]["off_grid_points"])
+```
+
+在 KLayout 打开同一文件并选中同一单元，在 Marker Browser 加载 `review.lyrdb`。按层查看偏网格样例，每个定位框从该点向四周延伸一个 DBU。返回值是导出的点数，默认最多 20 个。缺层不生成定位框。可直接传入 CLI JSON 的 `report.result` 或 MCP 的 `report`。必须已请求网格检查。输出成功后替换同名报告。

@@ -1,0 +1,107 @@
+# 查询、修改和验证版图
+
+安装 `layouttk==0.7.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.7.0`。独立 CLI 从 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
+
+## 定位图形并检查存储记录
+
+```sh
+layouttk query select mask.oas --cell TOP --kind polygon --layer 1/0 --window=0,0,200,200 --min-area 20 --format json
+layouttk doctor mask.oas --format json
+layouttk repair mask.oas --simplify --deduplicate --format json
+layouttk repair mask.oas clean.oas --simplify --format json
+layouttk optimize clean.oas packed.oas --format json
+layouttk verify clean.oas packed.oas --format json
+```
+
+`report.result.count` 是匹配总数，`truncated` 表示是否截断样例。每个 `records` 条目的 path 是从根到叶的三元组序列，每级列出单元定义名、从 0 开始的存储索引、从 0 开始的重复序号。编辑定义会影响所有引用，修改后应重新查询。可用 `--source` 精确匹配所在单元，`--text` 选文字子串，重复 `--layer` 选多层。文字锚点按左闭右开窗口判断，图形需要正面积相交。面积范围使用整个轮廓，单位 DBU²，曲线容差为 0.25 DBU。默认最多展开十万项，轮廓顶点上限四百万，默认返回一百条样例。超大阵列的局部查询优先用裁片。
+
+doctor 扫描所有解码后的定义，报告重复记录、冗余点、退化多边形、边的严格自交、零宽路径、零长度路径边和空单元。自交候选比较超过一千万次时会标出 `crossing_check_incomplete`。接触点和共线重叠不属于严格自交。repair 和 optimize 省略输出时只预演，指定不同目标后原子替换。simplify 删除多边形冗余共线点。deduplicate 也会移除完全重复的引用和文字，须先判断重复是否有意。两者均跳过带属性的记录，不自动改写自交边。
+
+optimize 将连续、规则平移的至少三个引用、多边形或原生圆压成行或二维阵列，并对 OASIS 压缩块使用最高 DEFLATE 等级。`--fold-cells` 会合并无属性的等价非根定义，丢弃别名。用 `cell_aliases` 追踪名称变化。比较输出字节数和 `geometry_equal`，文件不保证缩小。存储表示变更可能导致 `stored_equal` 为假和 verify 非零退出。
+
+## 测量和检查
+
+```python
+from layouttk import Layout, Layer, Region, drc, spatial, flow
+
+layout = Layout(dbu_nm=1)
+cell = layout.add_cell("TOP")
+for x in (0, 50):
+    cell.add_region(Region.box((x, 0), (x+20, 100)), layer=Layer(1))
+layout.write("mask.oas")
+assert spatial.measure(layout, "TOP", [1, 0])["area_dbu2"] == 4000
+assert spatial.select(layout, "TOP", kind="polygon")["count"] == 2
+clean, findings = flow.maintain(layout, simplify=True)
+rules = [{"op": "space", "layer": [1, 0], "minimum": 31}]
+report = drc.run(layout, "TOP", rules)
+assert report["counts"] == [1]
+drc.write_markers(report, "review.lyrdb")
+```
+
+`Region.distance(other)` 返回填充区域的欧氏距离、精确的距离平方和有理数最近点。相交或包含时为零。空集合、边对数量超限会报错。`spatial.measure` 对合并后的材料计面积，周长包含孔边界。传入 `other` 可同时获得距离和交叠面积。JSON 输出为近似数。`spatial.differences(a,b,cell)` 返回分层增减面积、边界和 DIFF 版图。每个有变化的层和方向对应一个输出层，见 `changes`。文字、属性和层级另用 verify。不同 DBU 应显式重采样。
+
+规则使用 Rust 的放置轮廓与 KLayout Region 边对运算，路径和圆使用采样轮廓。单层规则为 width、space、notch、area、hole_area、grid。双层 enclosure、separation、overlap 还需 `other`。enclosure 检查第一层对第二层的包围量并报告未覆盖区域，overlap 检查已有的重叠。minimum 必须是正整数，面积类单位为 DBU²，其余为 DBU。grid 检查合并后的顶点，audit 检查放置控制点。空层可以没有线宽违规，必需材料层应另用 audit 声明。一个图形可能对应多个边对。工艺签核仍需外部流程。
+
+测量、差异和 DRC 对所选根的预计放置轮廓设置一百万顶点上限。DRC 的坐标绝对值须小于 2³⁰ DBU。每次最多 100 条规则，默认返回前 100 个问题，最多 1000 个。标记文件只包含这些样例。
+
+## 大文件与可恢复分块
+
+```python
+from layouttk.tiles import TileStore
+
+store = TileStore("mask.oas", "TOP", "windows.sqlite", size=50, halo=5)
+for index, core, tile in store.scan(((0, 0), (100, 100)), workers=2):
+    print(index, core, tile.cell_names)
+```
+
+首次读取一个块时执行 Rust 两遍裁剪，将顶层坐标中的材料存成扁平的 OASIS 单元 WIN_1。SQLite 索引包含原文件 SHA-256、版本、过滤层、块大小、外扩量和预算。重开相同缓存可续跑，`fetch(i,j)` 可随机读取。scan 返回所有与窗口相交的完整网格块。汇总前要按核心区和请求边界裁剪，外扩量应覆盖操作的影响半径。并行处理时每个工作线程各用一份预算。缓存只保存材料，不保留文字或层级。尚无源文件记录偏移索引，冷缓存每批缺失块共用一次两遍扫描和一组裁剪预算。`batch_size` 可取 1 到 64，默认 8。
+
+## 参数化设计与曲线
+
+```python
+from layouttk import Layout, Layer, Region, design
+from layouttk.curves import CurveMask
+
+chip = Layout()
+top = chip.add_cell("TOP")
+library = design.Library(chip)
+
+@library.component(revision="A")
+def pad(cell, width=20):
+    cell.add_region(Region.box((0, 0), (width, 40)), layer=Layer(1))
+
+for i, w in enumerate((20, 30, 20)):
+    top.add_reference(pad(w).cell, (i*100, 0))
+assert len(library.manifest()) == 2
+points = design.manhattan((0, 80), (200, 80), width=4,
+                          obstacles=[((70, 60), (110, 100))], clearance=5)
+chip.add_path("TOP", (2, 0), points, 4)
+curve = CurveMask(([(0, 0), (0, 50), (50, 50), (50, 0)], [(50, 0), (0, 0)]))
+print(curve.add_polygon(top, Layer(3), tolerance=1))
+chip.write("design.oas")
+```
+
+参数应能序列化为 JSON，工厂逻辑改变时更新 revision。装饰器会在独立版图构建单元，函数可返回端口映射。缓存的定义应视为不可变。`design.connect(cell, left, right)` 可在截面与 DBU 一致的正交端口之间插入 PATH。需显式传入矩形障碍物。有限网格上以曼哈顿长度加每个拐角的 `bend_cost` 为代价，未检查光学最小弯曲半径。
+
+CurveMask 支持相连的直线、二次与三次 Bézier 段、均匀非夹持三次 B 样条 `spline` 以及带符号曲率。`sample` 递归细分，将取整后的弦升到同阶，比较对应控制点的距离，直到满足 DBU 容差。此值在实数算术下界定同参数点的偏差，不能保证拓扑不变。用 `dumps` 和 `loads` 保留带版本的控制网，版图写出为多边形。尚不支持 SEMI P49 原生 MULTIGON 读写。
+
+## Agent 任务
+
+将下列内容保存为 job.json。
+
+```json
+{"version":1,"input":"mask.oas","cell":"TOP","operations":[{"op":"optimize"},{"op":"audit","required_layers":[[1,0]]},{"op":"drc","rules":[{"op":"space","layer":[1,0],"minimum":30}]}],"output":"checked.oas"}
+```
+
+```sh
+layouttk-flow describe
+layouttk-flow validate job.json
+layouttk-flow plan job.json
+layouttk-flow run job.json
+```
+
+validate 检查结构和操作字段。plan 读取文件，估算放置记录数并返回 `input_sha256`。把摘要传入任务的 `sha256` 可拒绝过期输入。run 按顺序在内存中执行，路径相对当前工作目录。每个任务最多 100 步，默认 `limit` 为十万。省略输出可预演。写出前会重新打开临时文件，核对单元名和层对。目标已存在时需要 `--replace`，禁止覆盖输入。退出码 0 表示完成，1 表示错误，2 表示 audit、snap 或 DRC 未通过且未发布输出。请读取 `results`，doctor 和 diff 只报告观察结果。应把检查放在编辑之后。
+
+repair、snap 和 optimize 作用于全库。所选 cell 决定查询与吸附前后比较的范围。snap 将存储坐标及重复步距吸附到 `grid_dbu` 的整数倍，半格远离零，保留线宽和半径。交付前复核差异。diff 必须独立运行，可传 `right` 和 `right_cell` 生成差异层。curve 的 `control` 为控制网对象。route 的矩形障碍物格式同上。
+
+MCP 默认只读。除了元数据、审计、预检和比较，可调用 `layout_query`、`layout_measure`、`layout_drc`、`layout_doctor` 和 `layout_diff`，这五个工具会返回 `input_sha256`。只有显式设置 `--output-root DIR` 才启用 `layout_export`，参数为 `path`、`filename`、`input_sha256`，另可选 `cell` 和 `optimize`。输出须为该现有目录中的新文件名，不能覆盖文件或执行脚本。请使用操作期间保持稳定的可信本地目录。

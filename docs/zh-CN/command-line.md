@@ -2,7 +2,7 @@
 
 用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
 
-按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.6.0。 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
+按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.7.0。 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
 
 ## 从已有版图提取一层
 
@@ -145,16 +145,30 @@ codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts
 
 ### 通过 MCP 预检和核验版图
 
-开发版新增两个只读工具，调用前先确认服务端列出的工具。三个工具都接受相对 `--root` 的路径或该目录内的绝对路径。解析符号链接后，每个输入都必须是目录内的普通文件。
+请先确认服务端列出的工具。0.7.0 新增查询、测量、规则检查、诊断、差异定位和可选导出，见[工程任务](engineering.md)。各工具均接受相对 `--root` 的路径或该目录内的绝对路径。解析符号链接后，每个输入都必须是目录内的普通文件。
 
 | 工具 | 参数示例 | 如何读取 `structuredContent` |
 | --- | --- | --- |
+| `layout_audit` | `{"path":"mask.oas","cell":"TOP","required_layers":[[67,20]],"grid_dbu":5}` | 读取 `report.passes`、`report.missing_layers` 和 `report.grid`。 |
 | `layout_check` | `{"path":"mask.gds","to":"oas","regrid_factor":2}` | 读 `report.can_write` 和逐字段的 `report.diagnostics`。目标格式无法表示时，返回 `status: "error"` 和 `can_write: false`。预检不写文件。 |
 | `layout_verify` | `{"left":"mask.gds","right":"mask.oas","left_top":"TOP","right_top":"TOP","layers":[[67,20]]}` | 完成比较后，`status` 为 `equal` 或 `different`。分别读 `report.geometry_equal`、`report.stored_equal`、`report.cell_differences` 和 `report.layer_differences`。 |
 
 `to` 可选 `gds` 或 `oas`，`regrid_factor` 默认为 1。核验要求两个输入的物理网格兼容。某个文件只有一个根时可省略它的顶层名。省略 `layers` 比较全部层。`tolerance_dbu` 默认为 0.25，控制路径和圆的轮廓采样。
 
 服务对每个输入分别应用 `--max-file-bytes`（文件大小）和 `--oas-budget-bytes`（OASIS 解码器的保留数据预算），各默认 512 MiB。核验时两份版图可同时驻留内存。需要展开放置与图形时，`--placement-limit` 默认限制每个输入展开 1,000,000 项。展开前，MCP 还会按共享单元的最大放大倍率估算轮廓顶点数，每个输入固定上限为 1,000,000 个顶点。路径越界、参数错误、读取失败、网格不兼容或超预算时，MCP 返回 `isError`，原因见 `content`。已完成的预检或核验即使发现格式限制或版图差异，仍返回结构化报告。
+
+## 统计晶圆上的器件并检查坐标
+
+```sh
+layouttk query audit mask.oas --cell TOP --require-layer 67/20 --grid-dbu 5 --format json
+layouttk describe --json query audit
+```
+
+在 `report.result.cells` 按器件名找 `placements`。选中的根计一次，重复经过同一子单元的路径分别计数。不要把父单元和子单元加在一起。`reference_records` 是可达定义内指向该单元的引用记录条数，`direct_instances` 仅乘这些记录各自的阵列大小。若 TOP 放了两份 BLOCK，BLOCK 内有一个三列 DIE 阵列，则 DIE 的三个数依次为 6、1、3。
+
+`empty_definition` 表示没有任何记录，`has_shapes` 和 `has_text` 包含后代。每层的 `direct_shapes`、`direct_texts` 只看所选单元，`placed_shapes`、`placed_texts` 包括全部后代。重叠照计。每层的 `placed_polygons`、`placed_paths` 和 `placed_circles` 之和为 `placed_shapes`，按解码类型统计，矩形计入多边形。可重复指定 `--require-layer`，只有文字的层也会列入 `missing_layers`。查询完成退出 0，自动化应检查 `report.result.passes`。计数超出 u64 或遍历超限会失败。
+
+省略 `--grid-dbu` 时 `grid` 为 null，统计无需展开。指定后以原点为基准，检查变换并取整到 DBU 后的所有多边形顶点、路径中心线点、圆心和文字原点。未检查路径边缘、半径或工艺规则。`--limit`（MCP 为 `--placement-limit`，默认 1,000,000）分别限制展开次数、输出记录数和检查点数。`--max-examples`（MCP 为 `max_examples`，默认 20，范围 0 至 1000）只限制样例，不影响 `off_grid_points`。样例的 `xy` 是所选根的 DBU 坐标，`placed_index` 对应无筛选的 `query elements --placed`，`point_index` 从 0 开始。请勿把放置序号当成编辑索引。
 
 ## 从大文件裁出窗口
 

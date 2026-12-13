@@ -130,3 +130,36 @@ jobs:
           if-no-files-found: error
           overwrite: true
           compression-level: 0
+
+  el8:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build a static x86_64 engine for Enterprise Linux 8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target x86_64-unknown-linux-musl
+          bash desktop/linux/build-el8.sh
+      - name: Smoke-test both formats in EL8 user space
+        run: |
+          docker run --rm -v "$PWD/target/desktop:/packages:ro" almalinux:8 bash -ec '
+            dnf install -y python3 python3-gobject python3-cairo gtk3 xorg-x11-server-Xvfb tar gzip dejavu-sans-fonts
+            cd /tmp
+            tar -xzf /packages/layouttk-desktop-linux-el8-x86_64.tar.gz
+            cd layouttk-desktop-linux-el8-x86_64
+            Xvfb :99 -screen 0 1280x800x24 -nolisten tcp &
+            export DISPLAY=:99 NO_AT_BRIDGE=1
+            sleep 2
+            for sample in examples/*.gds examples/*.oas; do
+              timeout 70 ./layouttk-viewer --smoke-test "$sample"
+            done'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: layouttk-desktop-linux-el8-x86_64
+          path: target/desktop/layouttk-desktop-linux-el8-x86_64.tar.gz
+          if-no-files-found: error
+          overwrite: true

@@ -7,7 +7,7 @@ Python 真实版图示例
 
 .. code-block:: sh
 
-   python -m pip install 'layouttk[image]==0.6.0' klayout==0.30.14
+   python -m pip install 'layouttk[image]==0.7.0' klayout==0.30.14
    python examples/public_layouts/python_visual_workflows.py all work/python-layouts
 
 将 ``all`` 换成各节所示的案例名，可以单独执行。每个案例在各自的输出目录写出版图及 ``report.json``。需要体验 CPU PyTorch 时，安装 ``torch`` 可选依赖，并在运行 ``arrays`` 或 ``all`` 时加上 ``--torch``。

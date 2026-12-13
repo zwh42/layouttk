@@ -450,6 +450,12 @@ fn check_grid(left: &Layout, right: &Layout) -> Result<()> {
     Ok(())
 }
 
+/// Reject excessive placed outline estimates before allocating flattened geometry.
+pub fn check_outline_budget(layout: &Layout, root: &str, limit: u64, tolerance: f64) -> Result<()> {
+    validate_verification(1, tolerance)?;
+    Tree::select(layout, root)?.check_vertices(limit, tolerance)
+}
+
 struct Tree<'a> {
     layout: &'a Layout,
     top: String,

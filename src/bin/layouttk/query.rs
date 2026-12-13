@@ -83,6 +83,61 @@ impl RecordKind {
 
 #[derive(Subcommand)]
 pub(super) enum Command {
+    /// Filter placed objects by kind, layer, containing definition, window and area.
+    #[command(
+        after_help = "Example: layouttk query select chip.oas --cell TOP --layer 7/0 --kind polygon --min-area 100\nResult paths contain [definition, stored index, repetition ordinal] per level."
+    )]
+    Select {
+        #[command(flatten)]
+        cell: Cell,
+        /// Layer/datatype pair. Repeat to select more layers.
+        #[arg(long,value_parser=parse_layer)]
+        layer: Vec<Layer>,
+        /// One of polygon, circle, path or text.
+        #[arg(long)]
+        kind: Option<String>,
+        /// Exact containing cell name.
+        #[arg(long)]
+        source: Option<String>,
+        /// Substring of a text label.
+        #[arg(long)]
+        text: Option<String>,
+        /// Root DBU rectangle x0,y0,x1,y1. Label anchors use half-open bounds.
+        #[arg(long,value_parser=parse_window)]
+        window: Option<Window>,
+        /// Minimum full outline area in DBU squared, inclusive.
+        #[arg(long, default_value_t = 0.)]
+        min_area: f64,
+        /// Maximum full outline area in DBU squared, inclusive.
+        #[arg(long)]
+        max_area: Option<f64>,
+        /// Sample at most this many hits (0..1000).
+        #[arg(long, default_value_t = 100)]
+        max_results: usize,
+        /// Cap expanded records and placements.
+        #[arg(long, default_value_t = 100000)]
+        limit: usize,
+    },
+    /// Count reachable placements, empty cells and layer contents. Optionally check coordinates.
+    #[command(
+        after_help = "Example: layouttk query audit chip.oas --cell TOP --require-layer 7/0 --grid-dbu 5 --format json\nRead report.result.passes, missing_layers and grid.off_grid_points. A completed query exits 0 even with findings. Checks placed vertices, path centerlines, circle centers and text origins, not mask edges."
+    )]
+    Audit {
+        #[command(flatten)]
+        cell: Cell,
+        /// Require at least one placed shape on this pair. Repeat for more layers.
+        #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
+        require_layer: Vec<Layer>,
+        /// Check placed integer coordinates against this positive grid pitch in DBU.
+        #[arg(long)]
+        grid_dbu: Option<i64>,
+        /// Separate cap on each of expanded placements, records and checked points.
+        #[arg(long, default_value_t = DEFAULT_EXPANSION_LIMIT)]
+        limit: usize,
+        /// Return up to this many off-grid points (0 to 1000).
+        #[arg(long, default_value_t = 20)]
+        max_examples: usize,
+    },
     /// List the cells that a cell references.
     #[command(
         after_help = "Example: layouttk query dependencies chip.oas --cell TOP\nRead report.result for the list of unique dependency names. The default follows indirect references. Add --direct for just the cells referenced by TOP itself."
@@ -198,6 +253,49 @@ fn with_grid(layout: &Layout, result: Value) -> Value {
 impl Command {
     pub(super) fn run(self, options: ReadOptions<'_>, out: &mut Output<'_>) -> CliResult<()> {
         let data = match self {
+            Self::Select {
+                cell,
+                layer,
+                kind,
+                source,
+                text,
+                window,
+                min_area,
+                max_area,
+                max_results,
+                limit,
+            } => {
+                let layout = cell.read(options)?;
+                let filter = layouttk::hierarchy::select::Filter {
+                    layers: (!layer.is_empty())
+                        .then(|| layer.iter().map(|l| (l.number, l.datatype)).collect()),
+                    window: window.map(|w| {
+                        let (a, b) = w.corners();
+                        [[a.x, a.y], [b.x, b.y]]
+                    }),
+                    kind,
+                    source,
+                    text,
+                    min_area,
+                    max_area,
+                };
+                with_grid(
+                    &layout,
+                    json!(layout.select(&cell.cell, &filter, limit, max_results)?),
+                )
+            }
+            Self::Audit {
+                cell,
+                require_layer,
+                grid_dbu,
+                limit,
+                max_examples,
+            } => {
+                let layout = cell.read(options)?;
+                let audit =
+                    layout.audit(&cell.cell, &require_layer, grid_dbu, limit, max_examples)?;
+                with_grid(&layout, json!(audit))
+            }
             Self::Dependencies { cell, direct } => {
                 let layout = cell.read(options)?;
                 json!({"result": layout.dependencies(&cell.cell, !direct)?})

@@ -50,6 +50,43 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Diagnose stored duplicates, empty cells and degenerate records without writing.
+    #[command(
+        after_help = "Example: layouttk doctor chip.oas --format json\nRead report.findings and up to 100 examples with stored indices."
+    )]
+    Doctor {
+        /// GDSII or OASIS input file.
+        input: PathBuf,
+    },
+    /// Clean unannotated records on a copy. Omit OUTPUT for a dry run.
+    #[command(
+        after_help = "Example: layouttk repair chip.gds clean.oas --simplify --deduplicate\nRead removed_vertices and removed_duplicates. Duplicate removal also affects repeated placements."
+    )]
+    Repair {
+        /// GDSII or OASIS input file.
+        input: PathBuf,
+        /// Destination file distinct from input. Omit to preview changes.
+        output: Option<PathBuf>,
+        /// Remove exactly duplicated unannotated records, including references.
+        #[arg(long)]
+        deduplicate: bool,
+        /// Remove redundant collinear polygon vertices.
+        #[arg(long)]
+        simplify: bool,
+    },
+    /// Compact adjacent translated runs into OASIS arrays. Omit OUTPUT for a dry run.
+    #[command(
+        after_help = "Example: layouttk optimize chip.gds compact.oas\nRead report.compacted_runs and records_after. Compression may change stored indices."
+    )]
+    Optimize {
+        /// Merge identical unannotated non-root definitions, losing alias names.
+        #[arg(long)]
+        fold_cells: bool,
+        /// GDSII or OASIS input file.
+        input: PathBuf,
+        /// Destination file distinct from input. Omit to preview changes.
+        output: Option<PathBuf>,
+    },
     /// Create a layout from a versioned JSON specification. Use - to read stdin.
     #[command(after_help = create::EXAMPLE, after_long_help = create::HELP)]
     Create {
@@ -375,6 +412,41 @@ fn write_file(path: &Path, write: impl FnOnce(&mut File) -> CliResult<()>) -> Cl
     Ok(())
 }
 
+fn maintenance(
+    options: ReadOptions<'_>,
+    input: &Path,
+    output: Option<PathBuf>,
+    deduplicate: bool,
+    simplify: bool,
+    optimize: Option<bool>,
+    out: &mut Output<'_>,
+) -> CliResult<()> {
+    let source = options.read(input)?;
+    let (input_layout, aliases) = if optimize == Some(true) {
+        source.fold_cells()?
+    } else {
+        (source, Default::default())
+    };
+    let (layout, report) = input_layout.maintenance(deduplicate, simplify, optimize.is_some())?;
+    let mut data = serde_json::to_value(report)?;
+    data["cell_aliases"] = serde_json::json!(aliases);
+    if let Some(path) = output {
+        if path.exists() && path.canonicalize()? == input.canonicalize()? {
+            return Err("choose an output distinct from the input".into());
+        }
+        data["input_bytes"] = input.metadata()?.len().into();
+        if optimize.is_some() {
+            layouttk::write_compressed_oasis(&layout, &path)?;
+        } else {
+            layouttk::write(&layout, &path)?;
+        }
+        data["output_bytes"] = path.metadata()?.len().into();
+        data["file"] = serde_json::json!(path);
+    }
+    out.report("ok", data)?;
+    Ok(())
+}
+
 fn stdout_contract(path: &[&str]) -> serde_json::Value {
     let (default, conditional, json) = match path {
         ["batch"] => ("jsonl", None, "jsonl"),
@@ -575,6 +647,26 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
                 out.data(data)?;
             }
         }
+        Command::Doctor { input } => {
+            let (_, report) = options.read(input)?.maintenance(false, false, false)?;
+            out.report("ok", report)?;
+        }
+        Command::Repair {
+            input,
+            output,
+            deduplicate,
+            simplify,
+        } => {
+            if !deduplicate && !simplify {
+                return Err("choose --deduplicate or --simplify".into());
+            }
+            maintenance(options, &input, output, deduplicate, simplify, None, out)?;
+        }
+        Command::Optimize {
+            input,
+            output,
+            fold_cells,
+        } => maintenance(options, &input, output, false, false, Some(fold_cells), out)?,
         Command::Inspect { input } => {
             let layout = options.read(input)?;
             out.data(layout.summary())?;

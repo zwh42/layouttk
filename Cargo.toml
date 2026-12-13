@@ -1,6 +1,6 @@
 [package]
 name = "layouttk"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Generate, inspect and verify GDSII and OASIS layouts with integer-grid geometry, indexed viewports and hierarchical clipping"
