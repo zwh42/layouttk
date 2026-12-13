@@ -24,6 +24,8 @@
 
 ## 其他安装方式
 
+使用 Node.js 18 及以上版本，可从[三个 CLI 压缩包构建 npm 包](https://github.com/nanoOPC/layouttk/blob/main/docs/releasing.md)，再运行 `npm install -g ./layouttk-0.7.0.tgz`。
+
 可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 
 在 Apple Silicon macOS 和 Linux x86_64 上，项目 Homebrew tap 会校验 SHA-256 摘要并安装预编译的 CLI。

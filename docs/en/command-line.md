@@ -24,6 +24,8 @@ Try three complete tasks with the standalone CLI. Extract a layer for delivery, 
 
 ## Other ways to install
 
+With Node.js 18 or later, [build a local npm package](https://github.com/nanoOPC/layouttk/blob/main/docs/en/releasing.md) from the three CLI archives, then run `npm install -g ./layouttk-0.7.0.tgz`.
+
 With Rust installed, you can run `cargo install layouttk --locked`.
 
 On Apple Silicon macOS or Linux x86_64, the project Homebrew tap installs the prebuilt CLI and checks its SHA-256 digest.

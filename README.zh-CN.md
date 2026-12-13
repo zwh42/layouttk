@@ -45,6 +45,7 @@
 | --- | --- |
 | [Python 库](https://pypi.org/project/layouttk/) | `python -m pip install layouttk`，支持 CPython 3.11 及以上版本。核心几何运算与文件读写无需第三方 Python 依赖。 |
 | [独立命令行工具](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | [macOS arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-x86_64-unknown-linux-musl.tar.gz) |
+| [npm 本地包](https://github.com/nanoOPC/layouttk/blob/main/docs/releasing.md) | 从已核验的 CLI 压缩包生成安装包，再用 `npm install -g ./layouttk-0.7.0.tgz` 安装。 |
 | [Rust 库](https://crates.io/crates/layouttk) | 用 `cargo add layouttk` 添加依赖，或用 `cargo install layouttk --locked` 安装 CLI。需要 Rust 1.95 及以上版本。 |
 | [MCP 服务](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | `python -m pip install "layouttk[mcp]"` |
 

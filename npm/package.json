@@ -1,0 +1,16 @@
+{
+  "name": "layouttk",
+  "description": "Native CLI for generating, inspecting, converting and comparing GDSII and OASIS layouts",
+  "license": "MIT",
+  "homepage": "https://layouttk.readthedocs.io/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nanoOPC/layouttk.git",
+    "directory": "npm"
+  },
+  "keywords": ["gdsii", "oasis", "eda", "photonics", "layout", "cli"],
+  "engines": { "node": ">=18" },
+  "bin": { "layouttk": "layouttk.cjs" },
+  "files": ["layouttk.cjs", "bin/", "licenses/", "NOTICE", "THIRD-PARTY-LICENSES.txt"],
+  "private": true
+}

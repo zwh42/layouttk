@@ -66,3 +66,15 @@ Release 工作流会在标签提交上重新运行完整 CI。独立 CLI 和桌�
 GitHub Release 由 `github-release` 作业创建，并附上 Python wheel、Python 与 Rust 源码包、三平台独立 CLI、三个桌面查看器归档和 SHA-256 校验清单。重跑时复用摘要相同的附件。若提供 `docs/release-notes/v<VERSION>.md`，则使用该文件中的双语更新说明。
 
 独立 CLI 上线后，用已发布的归档摘要更新默认分支的 Homebrew formula，验证 tap 安装的版本。为现有 Release 补发独立 CLI 时，运行 **Attach CLI to an existing release** 并指定已发布的版本标签。
+
+## 发布 npm 命令行包
+
+将 GitHub Release 的三个 CLI 压缩包和已核验的 `SHA256SUMS` 放在 `dist/cli`。从仓库根目录执行以下命令，输出目录须为新目录。版本号由脚本读取 Cargo.toml。
+
+```sh
+python3 scripts/package_npm.py dist/cli dist/npm
+cd dist
+archive=$(npm pack ./npm --ignore-scripts)
+npm exec --yes --package="./$archive" -- layouttk --version
+npm publish "./$archive" --access public
+```

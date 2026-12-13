@@ -45,6 +45,7 @@ Extract the full desktop archive to keep the local engine with the app. The CLI 
 | --- | --- |
 | [Python library](https://pypi.org/project/layouttk/) | `python -m pip install layouttk` for CPython 3.11+. Core geometry and file I/O have no third-party Python dependencies. |
 | [Standalone CLI](https://layouttk.readthedocs.io/en/latest/command-line.html) | [macOS arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-x86_64-unknown-linux-musl.tar.gz) |
+| [Local npm package](https://github.com/nanoOPC/layouttk/blob/main/docs/en/releasing.md) | Build from the verified CLI archives, then run `npm install -g ./layouttk-0.7.0.tgz` with Node.js 18+. |
 | [Rust crate](https://crates.io/crates/layouttk) | `cargo add layouttk` for the library or `cargo install layouttk --locked` for the CLI. Requires Rust 1.95+. |
 | [MCP server](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) | `python -m pip install "layouttk[mcp]"` |
 

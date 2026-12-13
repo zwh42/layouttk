@@ -21,3 +21,15 @@ Both registries use GitHub OIDC for subsequent versions. The publisher registrat
 ## Recover a partial publication
 
 Check the first failing job and the registry's version-specific file list. After fixing an environment or registry configuration, rerun failed jobs in the original tagged run. The workflow accepts an existing crate only if the published digest matches the staged archive. PyPI can receive missing artifacts, and the final audit compares every expected SHA-256 with the registry. A different digest or a yanked file requires investigation. To change a public artifact or its README, increment the version. Rebuilding files for an existing version can produce a different digest. [Cargo publishing](https://doc.rust-lang.org/cargo/reference/publishing.html) · [PyPI file metadata](https://docs.pypi.org/api/json/) · [GitHub rerun behavior](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+
+## Publish the npm CLI
+
+Place all three CLI archives and the verified `SHA256SUMS` from the GitHub release in `dist/cli`. Run these commands at the repository root with a fresh output directory. The script reads the version from Cargo.toml.
+
+```sh
+python3 scripts/package_npm.py dist/cli dist/npm
+cd dist
+archive=$(npm pack ./npm --ignore-scripts)
+npm exec --yes --package="./$archive" -- layouttk --version
+npm publish "./$archive" --access public
+```
