@@ -70,6 +70,22 @@ def test_required_evidence_and_swapped_file(tmp_path, extension):
     assert not stale["complete"]
 
 
+def test_changed_during_inspection(tmp_path, monkeypatch):
+    path = tmp_path / "chip.oas"
+    write_chip(path)
+    file_digest = hashlib.file_digest
+
+    def change_after_hashing(source, algorithm):
+        result = file_digest(source, algorithm)
+        with path.open("ab") as target:
+            target.write(b"changed")
+        return result
+
+    monkeypatch.setattr(hashlib, "file_digest", change_after_hashing)
+    with pytest.raises(ValueError, match="layout changed during inspection"):
+        handoff.manifest(path, **REQUIREMENTS)
+
+
 def test_external_status_and_layer_policy(tmp_path):
     path = tmp_path / "chip.oas"
     write_chip(path)

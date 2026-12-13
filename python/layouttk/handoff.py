@@ -53,8 +53,11 @@ def _inspect(path: Path) -> dict[str, Any]:
         header = source.read(4)
         source.seek(0)
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-        if _stamp(before) != _stamp(path.stat()):
-            raise ValueError("layout changed during inspection")
+        # Reopen the path to catch replacements. Compare two handle snapshots
+        # because Windows can report different metadata via stat and fstat.
+        with path.open("rb") as current:
+            if _stamp(before) != _stamp(os.fstat(current.fileno())):
+                raise ValueError("layout changed during inspection")
     return {
         "format": "oas" if header == b"%SEM" else "gds",
         "sha256": digest,
