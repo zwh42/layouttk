@@ -1,26 +1,25 @@
 class Layouttk < Formula
   desc "GDSII and OASIS toolkit for offline layout processing"
   homepage "https://layouttk.readthedocs.io/"
-  url "https://codeload.github.com/nanoOPC/layouttk/tar.gz/27f61241f1447b8095198131e7913b8210bf5bc9"
-  version "0.5.1"
-  sha256 "863c684577b18f4d52e03eda677ac8061b7c8428be4282c778bd73e8c5c2767e"
+  version "0.6.0"
   license "MIT"
-
-  depends_on "rust" => :build
 
   on_macos do
     depends_on arch: :arm64
     depends_on macos: :big_sur
+    url "https://github.com/nanoOPC/layouttk/releases/download/v0.6.0/layouttk-0.6.0-aarch64-apple-darwin.tar.gz"
+    sha256 "d18002817e2ddcdd5dfbdf0aa823552fea5cdfffcdfc54e9f5b4106ecb4cdd32"
   end
 
   on_linux do
     depends_on arch: :x86_64
+    url "https://github.com/nanoOPC/layouttk/releases/download/v0.6.0/layouttk-0.6.0-x86_64-unknown-linux-musl.tar.gz"
+    sha256 "c6f2f9ae07697c506cd30b67957a88281387f3c15483c3ef8e832adc4afc4056"
   end
 
   def install
-    system "cargo", "install", *std_cargo_args(path: ".")
-    (share/"layouttk").install "docs"
-    (share/"layouttk/skills").install ".agents/skills/layouttk"
+    bin.install "layouttk"
+    (share/"layouttk").install "docs", "skills"
     (share/"licenses/layouttk").install "LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt", "licenses"
   end
 

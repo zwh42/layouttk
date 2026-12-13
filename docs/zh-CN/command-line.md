@@ -26,7 +26,7 @@
 
 可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 
-Apple Silicon macOS 和 Linux x86_64 上可通过项目 Homebrew tap 编译和安装 CLI。
+在 Apple Silicon macOS 和 Linux x86_64 上，项目 Homebrew tap 会校验 SHA-256 摘要并安装预编译的 CLI。
 
 ```sh
 brew tap nanoopc/layouttk https://github.com/nanoOPC/layouttk
