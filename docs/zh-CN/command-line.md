@@ -2,7 +2,7 @@
 
 用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
 
-按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.7.0。 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
+按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.8.0。 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
 
 ## 从已有版图提取一层
 
@@ -24,7 +24,7 @@
 
 ## 其他安装方式
 
-使用 Node.js 18 及以上版本，可从[三个 CLI 压缩包构建 npm 包](https://github.com/nanoOPC/layouttk/blob/main/docs/releasing.md)，再运行 `npm install -g ./layouttk-0.7.0.tgz`。
+使用 Node.js 18 及以上版本，可从[三个 CLI 压缩包构建 npm 包](https://github.com/nanoOPC/layouttk/blob/main/docs/releasing.md)，再运行 `npm install -g ./layouttk-0.8.0.tgz`。
 
 可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 

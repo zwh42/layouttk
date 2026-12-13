@@ -10,6 +10,7 @@ enum Tool: String, CaseIterable {
 }
 
 enum Report {
+    case maintenance(String, MaintenanceReport)
     case check(String, Preflight)
     case comparison(String, Comparison)
 }
@@ -206,6 +207,12 @@ final class Workspace {
         let root = cell
         inspectFile(String(localized: "Comparing files…")) { engine in
             .comparison(url.lastPathComponent, try await engine.compare(url, cell: root))
+        }
+    }
+
+    func maintenance(_ operation: String, title: String) {
+        inspectFile(title) { engine in
+            .maintenance(title, try await engine.maintenance(operation))
         }
     }
 

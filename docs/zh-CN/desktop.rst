@@ -8,26 +8,26 @@
    :alt: 选中 SiEPIC 干涉仪波导后查看实例路径和坐标范围
    :width: 100%
 
-下载 0.7.0 预览版
+下载 0.8.0 预览版
 ---------------------
 
 桌面查看器与 Python 包、CLI 分开发行。在
-`GitHub 发布页 <https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0>`_
+`GitHub 发布页 <https://github.com/nanoOPC/layouttk/releases/tag/v0.8.0>`_
 下载对应平台的压缩包，对照 ``SHA256SUMS`` 核验摘要后解压。
 保留完整目录，以便查看器找到配套的 ``layouttk-engine``。
 
-* `macOS arm64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-macos-arm64.zip>`_。
+* `macOS arm64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-macos-arm64.zip>`_。
   在装有 macOS 15 或更高版本的 Apple 芯片 Mac 上打开 ``layouttk.app``。预览版仅作本地临时签名，未经 Apple 公证。
-* `Windows x64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-windows-x64.zip>`_。
+* `Windows x64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-windows-x64.zip>`_。
   在解压目录中运行 ``Layouttk.exe``。预览包未签名，已包含 .NET 运行时。
-* `Linux x86_64 tar.gz <https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-linux-x86_64.tar.gz>`_。
+* `Linux x86_64 tar.gz <https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-linux-x86_64.tar.gz>`_。
   按下文安装 GTK 依赖，再到解压目录中运行 ``./layouttk-viewer``。压缩包已包含编译好的引擎。
 
 从源码构建及操作方法
 ----------------------
 
 如需自行构建，解压
-`0.7.0 源码包 <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.7.0.tar.gz>`_，
+`0.8.0 源码包 <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.8.0.tar.gz>`_，
 在根目录使用 Rust 1.95 或更高版本运行对应系统的命令。已下载桌面版的用户可跳过编译步骤。
 
 **macOS 15 及以上** 使用 Swift 6、SwiftUI、AppKit 和 Core Graphics。
@@ -41,7 +41,7 @@
 
 **从空白版图开始（macOS）**
 
-可直接使用上面的 macOS 发布包，也可从 0.7.0 源码构建。
+可直接使用上面的 macOS 发布包，也可从 0.8.0 源码构建。
 
 #. 在启动页点「新建版图」或按 ⌘N。填写顶层单元、DBU（nm）和初始图层，例如 TOP、0.5 和 ``1/0 7/2``。每个 DBU 的物理长度在创建时设定。坐标和尺寸须为 DBU 的整数倍，吸附步长可另调。旧工程默认 1 nm。
 #. 按 B 拖出矩形或依次点击两个对角，按住 Shift 可画正方形。要精确放置，可在右栏输入左下角坐标、宽高，点「添加矩形」或「应用」。按 P 逐点绘制多边形，点回起点或按回车闭合。
@@ -126,9 +126,16 @@ Ctrl+Shift+O 比较另一份文件。标题栏菜单提供格式预检。
 Enterprise Linux 8 预览
 ---------------------------
 
-0.7.0 提供独立压缩包 `EL8 x86_64 <https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_，
+0.8.0 提供独立压缩包 `EL8 x86_64 <https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_，
 内含静态 musl 引擎。运行 ``sudo dnf install python3 python3-gobject python3-cairo gtk3``，
 完整解压后在包目录内运行 ``./layouttk-viewer examples/sky130-inv.gds``。
 支持选择单元、分层、平移、缩放、适配、预检和比较报告。拾取、标尺和交互差异跳转请用新版客户端。
 EL8 界面可使用系统 Python 3.6，Python 库仍要求 3.11 以上。
 参见 `构建方法 <https://github.com/nanoOPC/layouttk/blob/main/desktop/linux/README.md>`_。
+
+检查存储记录
+-------------------------
+
+在桌面应用中用「检查存储记录」扫描全部单元。「预演修复」对应 ``layouttk repair mask.oas --simplify --deduplicate``，「预演优化」对应 ``layouttk optimize mask.oas``。两项预演均保留当前打开的版图快照。
+
+macOS 使用「版图诊断」，Windows 在下拉框中选择操作后点击 Check，Linux 使用版图操作菜单，EL8 使用工具栏。报告最多列出 100 个示例，记录索引从 0 开始。

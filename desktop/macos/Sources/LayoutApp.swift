@@ -39,6 +39,7 @@ struct LayoutApp: App {
                 Divider()
                 Button("Compare with…") { model.chooseFile(compare: true) }
                     .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(model.file == nil)
+                MaintenanceMenu(model: model).disabled(model.file == nil || model.loading != nil)
                 Menu("Conversion Preflight") {
                     Button("GDSII") { model.check("gds") }
                     Button("OASIS") { model.check("oas") }
@@ -177,6 +178,7 @@ struct WorkspaceView: View {
                 model.chooseFile(compare: true)
             }.help("Compare with Layout (⇧⌘D)").disabled(model.file == nil || model.loading != nil)
             Menu("Options", systemImage: "ellipsis.circle") {
+                MaintenanceMenu(model: model).disabled(model.file == nil || model.loading != nil)
                 Button("Preflight GDSII") { model.check("gds") }
                 Button("Preflight OASIS") { model.check("oas") }
                 Divider()
@@ -248,5 +250,17 @@ struct StatusBar: View {
         let project = Design(grid: DesignGrid(nm: nm), top: top, layers: pairs)
         create(project)
         return
+    }
+}
+
+private struct MaintenanceMenu: View {
+    let model: Workspace
+
+    var body: some View {
+        Menu("Layout Diagnostics") {
+            Button("Doctor") { model.maintenance("doctor", title: String(localized: "Doctor")) }
+            Button("Preview Repair") { model.maintenance("repair", title: String(localized: "Preview Repair")) }
+            Button("Preview Optimization") { model.maintenance("optimize", title: String(localized: "Preview Optimization")) }
+        }
     }
 }

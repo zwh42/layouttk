@@ -189,3 +189,12 @@
 "Next" = "下一个";
 "Coordinates in DBU" = "使用 DBU 坐标";
 "Click twice or drag to measure" = "点击两点或拖动测量";
+
+"Layout Diagnostics" = "版图诊断";
+"Doctor" = "检查存储记录";
+"Preview Repair" = "预演修复";
+"Preview Optimization" = "预演优化";
+"Read-only · All cells" = "只读 · 全部单元";
+"Duplicates removed" = "移除的重复记录";
+"Vertices removed" = "移除的顶点";
+"Compacted runs" = "压缩的连续序列";

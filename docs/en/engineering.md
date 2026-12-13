@@ -1,6 +1,6 @@
 # Inspect, modify and validate a layout
 
-Install `layouttk==0.7.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.7.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0).
+Install `layouttk==0.8.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.8.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.8.0).
 
 Run the Python example under **Calculate and check** first to create mask.oas in a fresh working directory.
 
@@ -105,3 +105,12 @@ layouttk-flow run job.json
 Validate checks structure and operation fields. Plan reads the input, estimates placed records and returns `input_sha256`. Copy it to job field `sha256` to pin the input. Run executes ordered operations in memory. Paths are relative to the working directory. A job may have up to 100 steps. The default `limit` is 100,000. Omit output for dry runs. Publishing reopens the encoded file and checks cell names and layers. Existing targets require `--replace`. Exit 0 means completion, 1 means error, 2 means a failed audit, snap or DRC gate with no output. Inspect `results` even on success. Doctor and diff report observations only. Run checks after edits. Repair, snap and optimize change the whole library. The selected cell scopes queries and the snap comparison. Snap rounds stored coordinates and repetition vectors to multiples of `grid_dbu`, halfway away from zero, keeping widths and radii. Review geometry changes before delivery. A single diff step accepts `right` and optional `right_cell` and produces an overlay. Curve expects a control net object in `control`. Route accepts the rectangular obstacles shown above.
 
 The default MCP tool set is read-only. In addition to metadata, audit, check and verify, use `layout_query`, `layout_measure`, `layout_drc`, `layout_doctor` and `layout_diff`. These five return `input_sha256`. Explicitly passing `--output-root DIR` enables `layout_export` with `path`, `filename`, `input_sha256`, optional `cell` and `optimize`. The target must be a new basename in that existing directory. No overwrite or arbitrary script execution is supported. Use trusted local directories that are stable during operations.
+
+
+## Preview and export
+
+Use **Doctor** in the desktop app to scan all stored cells. **Preview repair** simulates `layouttk repair mask.oas --simplify --deduplicate` and **Preview optimization** simulates `layouttk optimize mask.oas`. Both leave the open snapshot unchanged.
+
+Call `layout_doctor` with `{"path":"mask.oas","simplify":true,"deduplicate":true}`. Inspect `report.examples` and `removed_duplicates` because duplicate references may be intentional. To apply the preview, start the server with `--output-root DIR`, pass the same arguments to `layout_export` and add the returned `input_sha256` and a new `filename` such as `clean.oas`. Compare `report.maintenance` with the preview. Optional `cell` selects a cell and its dependencies before maintenance. With `optimize:true`, choose OASIS output. Set `fold_cells:true` only with optimization and only if losing alias names is acceptable.
+
+In 0.8.0 the default expansion limit for `layout_query` changes from the server limit (normally 1,000,000) to 100,000, matching Python and the CLI. Pass `limit` to change it. The server's `--placement-limit` remains an upper bound.

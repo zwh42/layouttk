@@ -18,7 +18,7 @@ milestones cover density, fill, process definitions, pattern search, physical
 connectivity and lithography metrics. See the
 `acceptance matrix (Chinese) <https://github.com/nanoOPC/layouttk/blob/main/docs/development-plan.zh-CN.md>`_.
 
-What ships in 0.7.0
+What ships in 0.8.0
 -------------------
 
 * The :doc:`desktop viewer <desktop>` has read-only native interfaces for
@@ -104,7 +104,7 @@ choice of exact conversion or rounding.
 Two checks to run today
 -----------------------
 
-Run the 0.7.0 CLI at the repository root with a fresh work directory.
+Run the 0.8.0 CLI at the repository root with a fresh work directory.
 The `public fixtures <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
 include provenance, hashes and licenses.
 

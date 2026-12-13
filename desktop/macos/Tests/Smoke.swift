@@ -94,6 +94,10 @@ struct Smoke {
         precondition(frame.items.allSatisfy { $0.layer == [1, 0] && !$0.points.isEmpty })
         let pins = try await engine.frame(cell: top, window: view.window, layers: [[1, 10]], scale: view.dbuPerPoint)
         precondition(pins.items.contains { $0.text == "opt1" })
+        for op in ["doctor", "repair", "optimize"] {
+            let preview = try await engine.maintenance(op)
+            precondition(preview.recordsBefore > 0 && preview.recordsAfter <= preview.recordsBefore)
+        }
         let check = try await engine.check("gds")
         precondition(!check.canWrite && check.diagnostics.count == 29)
         let cursor = CGPoint(x: 258, y: 226)

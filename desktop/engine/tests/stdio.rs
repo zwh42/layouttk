@@ -132,6 +132,13 @@ fn rejects_bad_requests_then_opens_and_checks_photonic_layout() {
     );
     let native = engine.report(json!({"id":11,"op":"check","to":"oas"}));
     assert_eq!(native["can_write"], true);
+    let scan = engine.report(json!({"id":12,"op":"doctor"}));
+    assert!(scan["records_before"].as_u64().unwrap() > 0);
+    for (id, op) in [(13, "repair"), (14, "optimize")] {
+        let preview = engine.report(json!({"id":id,"op":op}));
+        assert_eq!(preview["records_before"], scan["records_before"]);
+    }
+    assert_eq!(engine.report(json!({"id":15,"op":"doctor"})), scan);
 }
 
 #[test]

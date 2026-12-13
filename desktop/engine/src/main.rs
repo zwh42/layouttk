@@ -33,6 +33,9 @@ enum Command {
         layers: Option<Vec<[u32; 2]>>,
         dbu_per_pixel: f64,
     },
+    Doctor,
+    Repair,
+    Optimize,
     Check {
         to: String,
     },
@@ -166,6 +169,15 @@ impl Session {
                     MAX_ITEMS,
                 )?;
                 success(id, items)
+            }
+            mode @ (Command::Doctor | Command::Repair | Command::Optimize) => {
+                let repair = matches!(mode, Command::Repair);
+                let (_, report) = self.current()?.layout().maintenance(
+                    repair,
+                    repair,
+                    matches!(mode, Command::Optimize),
+                )?;
+                success(id, report)
             }
             Command::Check { to } => success(id, preflight(self.current()?.layout(), &to)?),
             Command::Compare { path, cell } => {

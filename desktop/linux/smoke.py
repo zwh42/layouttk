@@ -75,6 +75,10 @@ def exercise(window, path):
         yield
         assert results[0]["can_write"]
         assert results[1]["geometry_equal"] and results[1]["stored_equal"]
+        for op in ("doctor", "repair", "optimize"):
+            window.engine.request(op, lambda data, err: results.append(data))
+            yield
+            assert results[-1]["records_before"] >= results[-1]["records_after"]
         print(f"GTK smoke passed · {window.cell} · {size} objects", flush=True)
 
     run = steps()

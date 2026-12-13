@@ -336,6 +336,22 @@ public partial class MainWindow : Window
 
     private async void PreflightClicked(object sender, RoutedEventArgs e)
     {
+        if (Target.SelectedItem is ComboBoxItem { Tag: string op } item)
+        {
+            await Run("Checking records…", async () =>
+            {
+                var result = await engine.Maintenance(op);
+                Locations.Children.Clear();
+                ReportTitle.Text = $"{item.Content} · Read-only";
+                Report.Text = $"All cells · {result.RecordsBefore:N0} → {result.RecordsAfter:N0} records\n" +
+                    $"Duplicates removed: {result.RemovedDuplicates:N0}\nVertices removed: {result.RemovedVertices:N0}\n" +
+                    $"Compacted runs: {result.CompactedRuns:N0}\n\n" +
+                    string.Join("\n", result.Findings.Select(p => $"{p.Key}: {p.Value:N0}")) + "\n\n" +
+                    string.Join("\n", result.Examples.Select(e =>
+                        e.Cell + (e.Element is int i ? $" #{i}" : "") + " · " + e.Code));
+            });
+            return;
+        }
         string target = Target.SelectedIndex == 0 ? "gds" : "oas";
         await Run("Checking conversion…", async () =>
         {
@@ -411,5 +427,11 @@ public partial class MainWindow : Window
         if (!diff.GeometryEqual || !diff.StoredEqual || diff.LibraryPropertiesDiffer)
             throw new InvalidDataException("Self-comparison failed.");
         await engine.Preflight("gds");
+        foreach (var op in new[] { "doctor", "repair", "optimize" })
+        {
+            var preview = await engine.Maintenance(op);
+            if (preview.RecordsBefore == 0 || preview.RecordsAfter > preview.RecordsBefore)
+                throw new InvalidDataException("Invalid maintenance preview");
+        }
     }
 }

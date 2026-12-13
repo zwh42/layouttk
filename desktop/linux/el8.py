@@ -37,6 +37,9 @@ class Viewer(Gtk.Window):
         for title, callback in (
             ("Open", self.choose),
             ("Fit", self.fit),
+            ("Doctor", lambda _: self.engine.request("doctor", self.report)),
+            ("Preview repair", lambda _: self.engine.request("repair", self.report)),
+            ("Preview optimization", lambda _: self.engine.request("optimize", self.report)),
             ("Check GDS", lambda _: self.check("gds")),
             ("Check OASIS", lambda _: self.check("oas")),
             ("Compare", lambda _: self.choose(compare=True)),

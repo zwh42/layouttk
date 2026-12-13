@@ -16,7 +16,7 @@ try:
     from mcp.server import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.types import ToolAnnotations
-    from pydantic import Field
+    from pydantic import Field, StrictBool
     from typing_extensions import TypedDict
 except ModuleNotFoundError:
     raise SystemExit(
@@ -304,6 +304,7 @@ class _Artifact(TypedDict):
     file: str
     sha256: str
     size_bytes: int
+    maintenance: NotRequired[_DoctorReport]
 
 
 class _ExportResult(_TaskResult):
@@ -472,9 +473,10 @@ def _server(
         min_area: float = 0,
         max_area: float | None = None,
         max_results: _Samples = 100,
+        limit: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)] = 100_000,
     ) -> _QueryResult:
         """Select placed objects. Path rows give source cell, stored index and repetition ordinal.
-        Window corners are DBU, full outline area is DBU squared. Check count and truncated.
+        Window corners are DBU, full outline area is DBU squared. Check count and truncated. The server placement limit also applies.
         """
         with _tool_errors():
             digest, layout = snapshot(path)
@@ -491,7 +493,7 @@ def _server(
                     min_area=min_area,
                     max_area=max_area,
                     max_results=max_results,
-                    limit=placement_limit,
+                    limit=min(limit, placement_limit),
                 ),
             )
 
@@ -507,12 +509,32 @@ def _server(
                 spatial.measure(layout, cell, layer, other, limit=placement_limit),
             )
 
+    def maintenance(layout, cell, simplify, deduplicate, optimize, fold_cells):
+        if fold_cells and not optimize:
+            raise ValueError("fold_cells requires optimize")
+        if cell is not None:
+            layout = layout.extract(cell)
+        return flow.maintain(
+            layout, simplify=simplify, deduplicate=deduplicate,
+            optimize=optimize, fold_cells=fold_cells,
+        )
+
     @server.tool(structured_output=True, annotations=read_only)
-    def layout_doctor(path: str) -> _DoctorResult:
-        """Scan stored definitions for duplicates, empty cells and redundant vertices."""
+    def layout_doctor(
+        path: str,
+        cell: str | None = None,
+        simplify: StrictBool = False,
+        deduplicate: StrictBool = False,
+        optimize: StrictBool = False,
+        fold_cells: StrictBool = False,
+    ) -> _DoctorResult:
+        """Scan definitions or preview export flags without writing. Select cell with dependencies first.
+        Removing duplicates includes references. Folding cells requires optimize and loses alias names.
+        """
         with _tool_errors():
             digest, layout = snapshot(path)
-            return result(digest, flow.maintain(layout)[1])
+            _, report = maintenance(layout, cell, simplify, deduplicate, optimize, fold_cells)
+            return result(digest, report)
 
     @server.tool(structured_output=True, annotations=read_only)
     def layout_drc(
@@ -568,10 +590,14 @@ def _server(
             filename: str,
             input_sha256: str,
             cell: str | None = None,
-            optimize: bool = False,
+            optimize: StrictBool = False,
+            simplify: StrictBool = False,
+            deduplicate: StrictBool = False,
+            fold_cells: StrictBool = False,
         ) -> _ExportResult:
             """Export to a new basename in the server output directory. Pin the input with layout_query's SHA-256.
-            Optionally extract a cell with dependencies or compact translated runs for OASIS. Never overwrites.
+            Preview the same flags with layout_doctor first. Optimize requires OASIS.
+            Deduplication includes references. Folding loses alias names. Never overwrites.
             """
             with _tool_errors():
                 if (
@@ -583,14 +609,17 @@ def _server(
                 digest, layout = snapshot(path)
                 if input_sha256 != digest:
                     raise ValueError("input fingerprint mismatch")
-                if cell is not None:
+                report = None
+                if simplify or deduplicate or optimize or fold_cells:
+                    layout, report = maintenance(
+                        layout, cell, simplify, deduplicate, optimize, fold_cells
+                    )
+                elif cell is not None:
                     layout = layout.extract(cell)
-                if optimize:
-                    layout, _ = flow.maintain(layout, optimize=True)
-                return result(
-                    digest,
-                    flow.publish(layout, output_root / filename, compressed=optimize),
-                )
+                artifact = flow.publish(layout, output_root / filename, compressed=optimize)
+                if report is not None:
+                    artifact["maintenance"] = report
+                return result(digest, artifact)
 
     return server
 

@@ -14,6 +14,9 @@ internal sealed record Layer(uint Number, uint Datatype, string? Name)
 internal sealed record Frame(Item[] Items, bool Truncated);
 internal sealed record Item(string Kind, uint[] Layer, long[][] Points, string? Text,
     string Cell, int Element, string Path, long[]? LocalBounds);
+internal sealed record Finding(string Cell, int? Element, string Code);
+internal sealed record MaintenanceReport(long RecordsBefore, long RecordsAfter, long RemovedDuplicates,
+    long RemovedVertices, long CompactedRuns, Dictionary<string, long> Findings, Finding[] Examples);
 internal sealed record Check(bool CanWrite, Diagnostic[] Diagnostics);
 internal sealed record Diagnostic(string? Cell, string Field, string Reason);
 internal sealed record Comparison(bool GeometryEqual, bool StoredEqual, bool LibraryPropertiesDiffer,
@@ -86,6 +89,9 @@ internal sealed class Engine : IDisposable
 
     public Task<Frame> Render(string cell, long[] window, uint[][]? layers, double scale) =>
         Send<Frame>(id => new { id, op = "frame", cell, window, layers, dbu_per_pixel = scale });
+
+    public Task<MaintenanceReport> Maintenance(string op) =>
+        Send<MaintenanceReport>(id => new { id, op });
 
     public Task<Check> Preflight(string target) =>
         Send<Check>(id => new { id, op = "check", to = target });

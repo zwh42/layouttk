@@ -269,6 +269,8 @@ class Viewer(Gtk.ApplicationWindow):
         action("zoom-out", lambda: self.canvas.zoom(1.25), "<Control>minus")
         action("ruler", self.measure, "<Control>m", state=False)
         action("sidebar", self.nav.set_visible, "<Control>b", state=True)
+        for op in ("doctor", "repair", "optimize"):
+            action(op, lambda op=op: self.maintenance(op))
         action("check-gds", lambda: self.check("gds"))
         action("check-oas", lambda: self.check("oas"))
         action("close", self.close, "<Control>w", "<Control>q")
@@ -291,6 +293,9 @@ class Viewer(Gtk.ApplicationWindow):
         bar.pack_start(self.spinner)
         menu = Gio.Menu()
         menu.append("Compare with…", "win.compare")
+        menu.append("Doctor", "win.doctor")
+        menu.append("Preview repair", "win.repair")
+        menu.append("Preview optimization", "win.optimize")
         menu.append("Check GDSII export", "win.check-gds")
         menu.append("Check OASIS export", "win.check-oas")
         if EXAMPLE.is_file():
@@ -341,6 +346,9 @@ class Viewer(Gtk.ApplicationWindow):
         for name in (
             "open",
             "example",
+            "doctor",
+            "repair",
+            "optimize",
             "check-oas",
             "check-gds",
             "compare",
@@ -473,6 +481,29 @@ class Viewer(Gtk.ApplicationWindow):
         if not self.get_application().smoke:
             alert = Gtk.AlertDialog(message="Unable to complete the operation", detail=message)
             alert.show(self)
+
+    def maintenance(self, op):
+        self._busy(True)
+
+        def result(report, error):
+            self._busy(False)
+            self.refresh()
+            if error:
+                self.error(error)
+                return
+            rows = [
+                f"Records: {report['records_before']} → {report['records_after']}",
+                f"Duplicates removed: {report['removed_duplicates']}",
+                f"Vertices removed: {report['removed_vertices']}",
+                f"Compacted runs: {report['compacted_runs']}",
+            ]
+            rows.extend(f"{key}: {value}" for key, value in report["findings"].items())
+            for item in report["examples"]:
+                index = "" if item["element"] is None else f" #{item['element']}"
+                rows.append(f"{item['cell']}{index} · {item['code']}")
+            self.report(f"{op.title()} · Read-only · All cells", rows)
+
+        self.engine.request(op, result)
 
     def check(self, target):
         self._busy(True)

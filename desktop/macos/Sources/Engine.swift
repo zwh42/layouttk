@@ -38,6 +38,16 @@ struct Frame: Decodable, Sendable {
     let truncated: Bool
 }
 
+struct MaintenanceReport: Decodable, Sendable {
+    struct Example: Decodable, Sendable {
+        let cell, code: String
+        let element: Int?
+    }
+    let recordsBefore, recordsAfter, removedDuplicates, removedVertices, compactedRuns: Int
+    let findings: [String: Int]
+    let examples: [Example]
+}
+
 struct Preflight: Decodable, Sendable {
     struct Diagnostic: Decodable, Sendable {
         let cell: String?
@@ -147,6 +157,10 @@ actor Engine {
         var args: [String: Any] = ["cell": cell, "window": window, "dbu_per_pixel": scale]
         if let layers { args["layers"] = layers }
         return try request("frame", args)
+    }
+
+    func maintenance(_ operation: String) throws -> MaintenanceReport {
+        try request(operation, [:])
     }
 
     func check(_ format: String) throws -> Preflight {

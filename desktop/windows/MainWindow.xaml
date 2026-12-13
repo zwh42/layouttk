@@ -31,11 +31,14 @@
             <StackPanel x:Name="Analysis" DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="False">
                 <Button Content="_Compare…" Click="CompareClicked" ToolTip="Compare the selected cell with another file"/>
                 <ComboBox x:Name="Target" SelectedIndex="0" Margin="12,0,5,0" MinWidth="92"
-                          AutomationProperties.Name="Target format">
+                          AutomationProperties.Name="Document check">
                     <ComboBoxItem Content="GDSII"/>
                     <ComboBoxItem Content="OASIS"/>
+                    <ComboBoxItem Content="Doctor" Tag="doctor"/>
+                    <ComboBoxItem Content="Preview repair" Tag="repair"/>
+                    <ComboBoxItem Content="Preview optimization" Tag="optimize"/>
                 </ComboBox>
-                <Button Content="_Preflight" Click="PreflightClicked" ToolTip="Check the full document for conversion issues"/>
+                <Button Content="_Check" Click="PreflightClicked" ToolTip="Preflight a format or preview maintenance across all cells"/>
             </StackPanel>
             <StackPanel x:Name="Tools" Orientation="Horizontal" Margin="20,0,0,0" IsEnabled="False">
                 <Button Content="−" MinWidth="36" Click="ZoomOut" ToolTip="Zoom out (−)" AutomationProperties.Name="Zoom out"/>

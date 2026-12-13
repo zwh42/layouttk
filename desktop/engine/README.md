@@ -9,7 +9,7 @@ cargo build --release --locked
 cargo test --locked --all-features
 ```
 
-The executable is `target/release/layouttk-engine` (`.exe` on Windows). It uses the library in the repository root with all default features disabled. The command-line tool, Python installation and desktop runtime have separate dependency sets.
+The executable is `target/release/layouttk-engine` (`.exe` on Windows). It uses the library in the repository root with only the `maintenance` feature enabled. The command-line tool, Python installation and desktop runtime have separate dependency sets.
 
 ## Protocol v1
 
@@ -67,3 +67,7 @@ A request including LF is limited to 1 MiB. Oversized lines are drained before t
 Frames allow 25,000 items, 500,000 output vertices, two million candidate contour points, 2 MiB of strings and one million traversal steps. The scene index allows four million layer memberships across all definitions. An instance path exceeding 8192 bytes fails its frame.
 
 Verification uses a 250,000 expansion limit and 0.25 DBU contour tolerance. When geometry needs to be expanded, each side has a budget of 1,000,000 vertices. Before placing either side, the verifier estimates both copied points and outline vertices across nested arrays, including magnified circles, path joins and round caps. Shared definitions use the largest magnification seen, so the estimate can exceed the actual count. Normalized contours are counted again before XOR. Exceeding a budget fails the comparison. Select a smaller cell or clip a window to compare it separately. Identical geometry records with only text or property changes skip expansion. A preview frame never serves as verification input.
+
+### doctor, repair and optimize
+
+Send `{"id":5,"op":"doctor"}` to scan all stored definitions. Use `repair` for a dry run with simplification and deduplication, or `optimize` for a dry run of array compaction without folding cells. These operations never change the snapshot or write files. Each returns the Rust maintenance report with records_before, records_after, removed_duplicates, removed_vertices, compacted_runs, findings and up to 100 examples (cell, optional zero-based element, code).

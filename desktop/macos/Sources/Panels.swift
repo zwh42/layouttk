@@ -119,6 +119,19 @@ struct Inspector: View {
             if let report = model.report {
                 Section {
                     switch report {
+                    case let .maintenance(title, result):
+                        Text(title).font(.headline)
+                        Text("Read-only · All cells").foregroundStyle(.secondary)
+                        LabeledContent("Records", value: "\(result.recordsBefore) → \(result.recordsAfter)")
+                        LabeledContent("Duplicates removed", value: String(result.removedDuplicates))
+                        LabeledContent("Vertices removed", value: String(result.removedVertices))
+                        LabeledContent("Compacted runs", value: String(result.compactedRuns))
+                        ForEach(result.findings.keys.sorted(), id: \.self) { code in
+                            LabeledContent(code, value: String(result.findings[code] ?? 0))
+                        }
+                        ForEach(Array(result.examples.enumerated()), id: \.offset) { _, item in
+                            Text(item.cell + (item.element.map { " #\($0)" } ?? "") + " · " + item.code)
+                        }
                     case let .check(format, result):
                         (format == "gds" ? Text("GDSII Preflight") : Text("OASIS Preflight")).font(.headline)
                         Label(result.canWrite ? String(localized: "Encodable") : String(localized: "Cannot encode"),

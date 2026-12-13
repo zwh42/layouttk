@@ -340,3 +340,38 @@ def test_agent_queries_and_exclusive_export(layouts, tmp_path):
             assert (await client.call_tool("layout_export",args)).is_error
 
     asyncio.run(check())
+
+
+def test_maintenance_preview_matches_exclusive_export(layouts, tmp_path):
+    import klayout.db as db
+
+    source = layouts / "duplicates.gds"
+    layout = db.Layout()
+    top = layout.create_cell("TOP")
+    layer = layout.layer(1, 0)
+    for _ in range(2):
+        top.shapes(layer).insert(db.Box(0, 0, 10, 10))
+    layout.write(str(source))
+    original = source.read_bytes()
+
+    async def check():
+        args = dict(path=source.name, cell="TOP", simplify=True, deduplicate=True)
+        async with connect(layouts) as client:
+            preview = await call(client, "layout_doctor", **args)
+            assert preview["report"]["removed_duplicates"] == 1
+            assert preview["report"]["records_after"] == 1
+            assert (await client.call_tool("layout_doctor", args | {"fold_cells": True})).is_error
+            assert (await client.call_tool("layout_query", {"path": source.name, "cell": "TOP", "limit": 1})).is_error
+        async with connect(layouts, "--output-root", str(tmp_path)) as client:
+            export = args | dict(filename="fixed.gds", input_sha256=preview["input_sha256"])
+            assert (await client.call_tool("layout_export", export | {"fold_cells": True})).is_error
+            assert not (tmp_path / "fixed.gds").exists()
+            result = await call(client, "layout_export", **export)
+            assert result["report"]["maintenance"] == preview["report"]
+            assert (await client.call_tool("layout_export", export)).is_error
+
+    asyncio.run(check())
+    assert source.read_bytes() == original
+    fixed = db.Layout()
+    fixed.read(str(tmp_path / "fixed.gds"))
+    assert fixed.top_cell().shapes(fixed.layer(1, 0)).size() == 1

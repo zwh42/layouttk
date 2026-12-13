@@ -1,6 +1,6 @@
 # 查询、修改和验证版图
 
-安装 `layouttk==0.7.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.7.0`。独立 CLI 从 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
+安装 `layouttk==0.8.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.8.0`。独立 CLI 从 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.8.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
 
 ## 定位图形并检查存储记录
 
@@ -105,3 +105,12 @@ validate 检查结构和操作字段。plan 读取文件，估算放置记录数
 repair、snap 和 optimize 作用于全库。所选 cell 决定查询与吸附前后比较的范围。snap 将存储坐标及重复步距吸附到 `grid_dbu` 的整数倍，半格远离零，保留线宽和半径。交付前复核差异。diff 必须独立运行，可传 `right` 和 `right_cell` 生成差异层。curve 的 `control` 为控制网对象。route 的矩形障碍物格式同上。
 
 MCP 默认只读。除了元数据、审计、预检和比较，可调用 `layout_query`、`layout_measure`、`layout_drc`、`layout_doctor` 和 `layout_diff`，这五个工具会返回 `input_sha256`。只有显式设置 `--output-root DIR` 才启用 `layout_export`，参数为 `path`、`filename`、`input_sha256`，另可选 `cell` 和 `optimize`。输出须为该现有目录中的新文件名，不能覆盖文件或执行脚本。请使用操作期间保持稳定的可信本地目录。
+
+
+## 预演与导出
+
+在桌面应用中用「检查存储记录」扫描全部单元。「预演修复」对应 `layouttk repair mask.oas --simplify --deduplicate`，「预演优化」对应 `layouttk optimize mask.oas`。两项预演均保留当前打开的版图快照。
+
+用 `{"path":"mask.oas","simplify":true,"deduplicate":true}` 调用 `layout_doctor`。检查 `report.examples` 和 `removed_duplicates`，确认重复引用是否有意保留。需要实际修复时，用 `--output-root DIR` 启动服务，将相同参数传给 `layout_export`，另附预演返回的 `input_sha256` 和新文件名 `filename`（如 `clean.oas`）。核对 `report.maintenance` 与预演报告。可选的 `cell` 会先提取指定单元及依赖。启用 `optimize:true` 时输出须为 OASIS。仅在启用优化且允许丢失别名时使用 `fold_cells:true`。
+
+从 0.8.0 起，`layout_query` 的默认展开上限由服务端上限（通常为 100 万）调整为 10 万，与 Python 和 CLI 一致。可传入 `limit` 修改，实际生效值不超过服务端的 `--placement-limit`。

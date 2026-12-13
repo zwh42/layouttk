@@ -32,7 +32,7 @@ pub mod geometry;
 #[cfg(doc)]
 pub mod guides;
 pub mod hierarchy;
-#[cfg(any(feature = "python", feature = "cli"))]
+#[cfg(feature = "maintenance")]
 pub mod maintenance;
 mod model;
 pub mod paths;
