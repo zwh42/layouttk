@@ -1,11 +1,14 @@
 //! Single-document desktop worker. The owning window controls its lifetime.
 mod document;
+mod drawing;
 mod editor;
+mod shapes;
 
 use document::{compare, preflight, read_layout};
 use editor::{Edit, Editor};
 use layouttk::Layer;
 use serde::{Deserialize, Serialize};
+use shapes::Action;
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;
@@ -14,6 +17,7 @@ const MAX_REQUEST: usize = 1024 * 1024;
 const MAX_REPLY: usize = 32 * 1024 * 1024;
 const MAX_ERROR: usize = 8192;
 const MAX_ITEMS: usize = 25_000;
+const MAX_HISTORY_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct Request {
@@ -25,6 +29,44 @@ struct Request {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    New {
+        cell: String,
+        dbu_nm: f64,
+    },
+    Draw {
+        cell: String,
+        layer: [u32; 2],
+        kind: String,
+        points: Vec<[i64; 2]>,
+        width: Option<i64>,
+    },
+    Geometry {
+        cell: String,
+        element: usize,
+    },
+    Reshape {
+        cell: String,
+        element: usize,
+        points: Vec<[i64; 2]>,
+        width: Option<i64>,
+    },
+    Translate {
+        cell: String,
+        elements: Vec<usize>,
+        dx: i64,
+        dy: i64,
+    },
+    Delete {
+        cell: String,
+        elements: Vec<usize>,
+    },
+    Boolean {
+        cell: String,
+        elements: Vec<usize>,
+        operation: String,
+        layer: [u32; 2],
+        keep_originals: bool,
+    },
     Open {
         path: PathBuf,
     },
@@ -154,16 +196,71 @@ impl Session {
             .ok_or_else(|| Failure::new("no_document", "Open a layout first"))
     }
 
+    fn replace_document(&mut self, id: i64, editor: Editor) -> Result<Vec<u8>> {
+        let reply = editor.inventory(id)?;
+        // Keep the previous snapshot until the full metadata reply is ready.
+        self.editor = Some(editor);
+        Ok(reply)
+    }
+
     fn execute(&mut self, request: Request) -> Result<Vec<u8>> {
         let id = request.id;
         match request.command {
-            Command::Open { path } => {
-                let editor = Editor::open(&path)?;
-                let reply = editor.inventory(id)?;
-                // Keep the previous snapshot until the full metadata reply is ready.
-                self.editor = Some(editor);
-                Ok(reply)
+            Command::Open { path } => self.replace_document(id, Editor::open(&path)?),
+            Command::New { cell, dbu_nm } => self.replace_document(id, Editor::new(cell, dbu_nm)?),
+            Command::Draw {
+                cell,
+                layer,
+                kind,
+                points,
+                width,
+            } => self.current()?.shapes(
+                id,
+                &cell,
+                Action::Append(drawing::draw(&kind, layer, points, width)?),
+            ),
+            Command::Geometry { cell, element } => self.current()?.geometry(id, &cell, element),
+            Command::Reshape {
+                cell,
+                element,
+                points,
+                width,
+            } => self.current()?.shapes(
+                id,
+                &cell,
+                Action::Reshape {
+                    element,
+                    points,
+                    width,
+                },
+            ),
+            Command::Translate {
+                cell,
+                elements,
+                dx,
+                dy,
+            } => self
+                .current()?
+                .shapes(id, &cell, Action::Translate { elements, dx, dy }),
+            Command::Delete { cell, elements } => {
+                self.current()?.shapes(id, &cell, Action::Delete(elements))
             }
+            Command::Boolean {
+                cell,
+                elements,
+                operation,
+                layer,
+                keep_originals,
+            } => self.current()?.shapes(
+                id,
+                &cell,
+                Action::Boolean {
+                    elements,
+                    operation,
+                    layer,
+                    keep_originals,
+                },
+            ),
             Command::Move {
                 cell,
                 element,
@@ -192,14 +289,10 @@ impl Session {
                         .map(|[number, datatype]| Layer { number, datatype })
                         .collect::<BTreeSet<_>>()
                 });
-                let items = self.current()?.scene().render(
-                    &cell,
-                    window,
-                    layers.as_ref(),
-                    dbu_per_pixel,
-                    MAX_ITEMS,
-                )?;
-                success(id, items)
+                let scene = self.current()?.scene();
+                let items =
+                    scene.render(&cell, window, layers.as_ref(), dbu_per_pixel, MAX_ITEMS)?;
+                success(id, document::frame_report(scene, &cell, items)?)
             }
             Command::Check { to } => success(id, preflight(self.current()?.scene().layout(), &to)?),
             Command::Compare { path, cell } => success(

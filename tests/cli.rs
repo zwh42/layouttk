@@ -1069,6 +1069,55 @@ fn raster_and_preview_outputs_are_local_and_have_expected_orientation() {
 }
 
 #[test]
+fn offline_html_embeds_only_selected_layers_and_escapes_layout_strings() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let name = "TOP</title><script>";
+    let created = json_stdin(
+        root,
+        &["create", "-", "chip.oas"],
+        &json!({
+            "version": 1, "name": "CHIP", "dbu_nm": 0.5,
+            "cells": [{"name": name, "elements": [
+                {"kind":"rectangle", "layer":[9,4], "corner1":[-7,-8], "corner2":[12,17]},
+                {"kind":"text", "layer":[9,4], "origin":[0,0], "text":"</text><script>alert(1)</script>"},
+                {"kind":"rectangle", "layer":[1,2], "corner1":[-99,-99], "corner2":[99,99]}
+            ]}]
+        }),
+    );
+    assert!(
+        created.status.success(),
+        "{}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    for format in ["html", "svg", "fragment"] {
+        let output = success(
+            root,
+            &[
+                "view", format, "chip.oas", "preview", "--cell", name, "--layer", "9/4",
+            ],
+        );
+        assert!(output.stdout.is_empty());
+        let preview = std::fs::read_to_string(root.join("preview")).unwrap();
+        assert!(preview.contains("TOP&lt;/title&gt;&lt;script&gt;"));
+        assert!(preview.contains("&lt;/text&gt;&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!preview.contains(r#"data-layer="1-2""#));
+        if format == "html" {
+            assert!(preview.contains(r#"data-x="-7" data-y="17" data-dbu="0.5""#));
+            assert!(preview.contains(r#"data-layer="9-4" class="tone-0""#));
+            assert!(preview.contains(r#"checked value="9-4""#));
+            assert_eq!(preview.matches("<script>").count(), 1);
+            assert!(!preview.contains("<script src="));
+            assert!(!preview.contains("<link "));
+        } else {
+            assert!(preview.contains(r##"data-layer="9-4" fill="#58abe8""##));
+            assert!(!preview.contains("<script"));
+            assert!(!preview.contains("<style"));
+        }
+    }
+}
+
+#[test]
 fn the_offline_help_index_covers_commands_and_arguments() {
     fn check(command: &Value, path: &str) {
         assert!(

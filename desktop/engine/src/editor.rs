@@ -1,8 +1,9 @@
 //! In-memory edits to stored records, independent of viewport approximations.
-//! Record indices remain stable since neither operation inserts or removes records.
+//! Patches reverse in order, so each sees exactly the record indices it captured.
 
 use crate::document::{FILE_LIMIT, OpenReport, base, open_report, read_layout};
-use crate::{Failure, Result, success};
+use crate::shapes::{Action, Delta};
+use crate::{Failure, MAX_HISTORY_BYTES, Result, success};
 use layouttk::hierarchy::scene::SceneIndex;
 use layouttk::{Element, Format, Layout, Point, TableEntry};
 use serde::Serialize;
@@ -12,7 +13,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const MAX_EDITS: usize = 100;
-const MAX_TEXT_BYTES: usize = 8 * 1024 * 1024;
 
 pub enum Edit {
     Move { dx: i64, dy: i64 },
@@ -20,6 +20,11 @@ pub enum Edit {
 }
 
 enum Change {
+    Record { element: usize, edit: RecordEdit },
+    Shapes(Delta),
+}
+
+enum RecordEdit {
     Origin {
         before: Point,
         after: Point,
@@ -33,7 +38,6 @@ enum Change {
 
 struct Patch {
     cell: usize,
-    element: usize,
     change: Change,
     revision: u64,
 }
@@ -41,23 +45,31 @@ struct Patch {
 impl Patch {
     fn bytes(&self) -> usize {
         match &self.change {
-            Change::Origin { .. } => 0,
-            Change::Label { before, after, .. } => before.len() + after.len(),
+            Change::Record {
+                edit: RecordEdit::Label { before, after, .. },
+                ..
+            } => before.len() + after.len(),
+            Change::Record { .. } => 0,
+            Change::Shapes(delta) => delta.bytes(),
         }
     }
 
-    fn apply(&self, layout: &mut Layout, undo: bool) {
-        let record = layout.cells[self.cell].elements[self.element].unadorned_mut();
+    fn apply(&self, layout: &mut Layout, undo: bool) -> Result<()> {
+        let records = &mut layout.cells[self.cell].elements;
+        let (record, edit) = match &self.change {
+            Change::Shapes(delta) => return delta.apply(records, undo),
+            Change::Record { element, edit } => (records[*element].unadorned_mut(), edit),
+        };
         let base = match record {
             Element::Repeated { element, .. } => element.as_mut(),
             other => other,
         };
-        match (&self.change, base) {
-            (Change::Origin { before, after }, Element::Reference { origin, .. }) => {
+        match (edit, base) {
+            (RecordEdit::Origin { before, after }, Element::Reference { origin, .. }) => {
                 *origin = if undo { *before } else { *after };
             }
             (
-                Change::Label {
+                RecordEdit::Label {
                     before,
                     after,
                     reference,
@@ -74,6 +86,7 @@ impl Patch {
             }
             _ => unreachable!("edit history preserves all record types and indices"),
         }
+        Ok(())
     }
 }
 
@@ -96,7 +109,7 @@ impl History {
         }
     }
 
-    fn push(&mut self, cell: usize, element: usize, change: Change) -> Result<()> {
+    fn push(&mut self, cell: usize, change: Change) -> Result<()> {
         self.edits.truncate(self.cursor);
         self.issued = self
             .issued
@@ -104,19 +117,18 @@ impl History {
             .ok_or_else(|| Failure::new("history_limit", "Revision counter exhausted"))?;
         let patch = Patch {
             cell,
-            element,
             change,
             revision: self.issued,
         };
-        if patch.bytes() > MAX_TEXT_BYTES {
+        if patch.bytes() > MAX_HISTORY_BYTES {
             return Err(Failure::new(
                 "history_limit",
-                "Label exceeds the 8 MiB undo budget",
+                "Edit exceeds the 8 MiB undo budget",
             ));
         }
         self.edits.push_back(Rc::new(patch));
         let mut bytes = self.edits.iter().map(|p| p.bytes()).sum::<usize>();
-        while self.edits.len() > MAX_EDITS || bytes > MAX_TEXT_BYTES {
+        while self.edits.len() > MAX_EDITS || bytes > MAX_HISTORY_BYTES {
             let oldest = self.edits.pop_front().expect("history over budget");
             self.base = oldest.revision;
             bytes -= oldest.bytes();
@@ -151,18 +163,33 @@ impl History {
 
 pub struct Editor {
     scene: SceneIndex,
-    source: PathBuf,
-    resolved_source: PathBuf,
+    source: Option<(PathBuf, PathBuf)>,
     history: History,
 }
 
 impl Editor {
+    pub fn new(cell: String, dbu_nm: f64) -> Result<Self> {
+        if cell.is_empty() || !cell.bytes().all(|c| c.is_ascii_graphic()) {
+            return Err(Failure::new(
+                "invalid_edit",
+                "A cell name requires printable ASCII without spaces",
+            ));
+        }
+        let mut layout =
+            Layout::new("LAYOUTTK", dbu_nm * 1e-9).map_err(|e| Failure::new("invalid_edit", e))?;
+        layout.add_cell(cell)?;
+        Ok(Self {
+            scene: SceneIndex::new(layout)?,
+            source: None,
+            history: History::default(),
+        })
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         let scene = SceneIndex::new(read_layout(path)?)?;
         Ok(Self {
             scene,
-            source: path.to_owned(),
-            resolved_source: path.canonicalize()?,
+            source: Some((path.to_owned(), path.canonicalize()?)),
             history: History::default(),
         })
     }
@@ -183,11 +210,7 @@ impl Editor {
                 format!("Cell {name:?}, element {element}: {reason}"),
             )
         };
-        let cell = layout
-            .cells
-            .iter()
-            .position(|c| c.name == name)
-            .ok_or_else(|| invalid("unknown definition"))?;
+        let cell = self.definition(name)?;
         let record = layout.cells[cell]
             .elements
             .get(element)
@@ -214,7 +237,7 @@ impl Editor {
                         .checked_add(dy)
                         .ok_or_else(|| invalid("y exceeds signed DBU range"))?,
                 };
-                Change::Origin {
+                RecordEdit::Origin {
                     before: *origin,
                     after,
                 }
@@ -247,7 +270,7 @@ impl Editor {
                         "new label would acquire OASIS TEXTSTRING annotations",
                     ));
                 }
-                Change::Label {
+                RecordEdit::Label {
                     before: text.clone(),
                     reference: *text_reference,
                     after,
@@ -255,8 +278,42 @@ impl Editor {
             }
             (Edit::Text(_), _) => return Err(invalid("select a TEXT record to rename")),
         };
+        self.apply(
+            id,
+            cell,
+            Change::Record {
+                element,
+                edit: change,
+            },
+        )
+    }
+
+    fn definition(&self, name: &str) -> Result<usize> {
+        self.scene
+            .layout()
+            .cells
+            .iter()
+            .position(|c| c.name == name)
+            .ok_or_else(|| Failure::new("invalid_edit", format!("Unknown definition {name:?}")))
+    }
+
+    pub fn geometry(&self, id: i64, name: &str, element: usize) -> Result<Vec<u8>> {
+        let cell = self.definition(name)?;
+        let records = &self.scene.layout().cells[cell].elements;
+        success(id, crate::shapes::geometry(records, element)?)
+    }
+
+    pub fn shapes(&mut self, id: i64, name: &str, action: Action) -> Result<Vec<u8>> {
+        let cell = self.definition(name)?;
+        let Some(delta) = action.prepare(&self.scene.layout().cells[cell].elements)? else {
+            return self.inventory(id);
+        };
+        self.apply(id, cell, Change::Shapes(delta))
+    }
+
+    fn apply(&mut self, id: i64, cell: usize, change: Change) -> Result<Vec<u8>> {
         let mut history = self.history.clone();
-        history.push(cell, element, change)?;
+        history.push(cell, change)?;
         self.commit(id, history, false)
     }
 
@@ -287,8 +344,8 @@ impl Editor {
         } else {
             history.cursor - 1
         };
-        history.edits[slot].apply(&mut layout, undo);
-        let scene = SceneIndex::new(layout)?;
+        history.edits[slot].apply(&mut layout, undo)?;
+        let scene = SceneIndex::new(layout).map_err(|e| Failure::new("invalid_edit", e))?;
         let response = history.inventory(id, &scene)?;
         self.scene = scene;
         self.history = history;
@@ -315,7 +372,11 @@ impl Editor {
                 "Choose a new file. The original and existing files cannot be overwritten.",
             )
         };
-        if path == self.source || destination == self.resolved_source {
+        if self
+            .source
+            .as_ref()
+            .is_some_and(|(source, resolved)| path == source || &destination == resolved)
+        {
             return Err(exists());
         }
         let response = self.inventory(id)?;

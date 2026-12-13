@@ -14,7 +14,8 @@ app="$stage/$name"
 mkdir -p "$app/examples/licenses"
 install -m 755 "${CARGO_TARGET_DIR:-desktop/engine/target}/release/layouttk-engine" \
   desktop/linux/layouttk-viewer "$app/"
-cp desktop/linux/{canvas,engine,smoke,viewer}.py desktop/linux/layouttk.png "$app/"
+python3 desktop/examples/boolean_shapes.py --engine "$app/layouttk-engine" "$app/examples/booleans"
+cp desktop/linux/{canvas,drawing,engine,smoke,viewer}.py desktop/linux/layouttk.png "$app/"
 cp LICENSE NOTICE THIRD-PARTY-LICENSES.txt "$app/"
 cp -R licenses "$app/"
 cp desktop/engine/README.md "$app/ENGINE.md"
@@ -32,8 +33,12 @@ sudo apt-get install python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0
 ./layouttk-viewer examples/openebl-mzi.oas
 ```
 
+Ctrl+N creates an empty TOP cell at 1 nm per DBU. Set the layer, datatype, snap grid and path width in the sidebar. Select a drawing tool, then drag a rectangle or click vertices and press Return. For a Boolean exercise, open `examples/booleans/inputs.gds`, select one shape, Shift+click another and choose **Boolean**. Ctrl+S saves a copy to a new file.
+
 请保留解压目录的完整结构。在 Ubuntu 24.04 上进入此目录，执行上面的命令安装系统依赖并打开硅光示例。
 使用 Ctrl+O 打开其他文件，Ctrl+0 显示整个单元，Ctrl+M 切换标尺，Ctrl+Shift+O 比较版图。
+Ctrl+N 新建 TOP 单元，每个 DBU 为 1 nm。侧栏可设置图层、数据类型、吸附网格与路径宽度。选择工具后拖出矩形，或逐点单击并按回车完成多边形和路径。
+打开 `examples/booleans/inputs.gds` 练习布尔运算。先选图形 A，再按住 Shift 单击图形 B，选择 **Boolean**。按 Ctrl+S 另存到新文件。
 
 [English guide](https://layouttk.readthedocs.io/en/latest/desktop.html) · [中文手册](https://layouttk.readthedocs.io/en/latest/zh-CN/desktop.html) · [Engine limits](ENGINE.md#resource-bounds) · [Sample licenses](examples/README.md)
 GUIDE

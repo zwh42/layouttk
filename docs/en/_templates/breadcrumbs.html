@@ -1,0 +1,37 @@
+{% extends "!breadcrumbs.html" %}
+
+{% set zh = og_locale == "zh_CN" %}
+{% block breadcrumbs %}
+  <li><a class="manual-start" href="{{ pathto(root_doc) }}" aria-label="{{ '文档首页' if zh else 'Documentation home' }}">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.2 12 3l9 7.2V20h-6v-7H9v7H3Z"/></svg>
+  </a></li>
+  {% for doc in parents %}
+    <li class="breadcrumb-item"><a href="{{ doc.link | e }}">{{ doc.title }}</a></li>
+  {% endfor %}
+  <li class="breadcrumb-item active" aria-current="page">{{ title }}</li>
+{% endblock %}
+
+{% block breadcrumbs_aside %}
+  {{ super() }}
+  <li class="manual-meta">
+    {% if language_switch %}
+      {% set lang, label, url = language_switch %}
+      <a href="{{ pathto(url, 1) | e }}" hreflang="{{ lang }}" lang="{{ lang }}">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M3 12h18M12 3q-8 9 0 18 8-9 0-18Z"/></svg>
+        {{ label }}
+      </a>
+    {% endif %}
+    <div class="appearance" role="radiogroup" aria-label="{{ '外观' if zh else 'Appearance' }}" hidden>
+      {% for mode, title, path in [
+        ('system', '跟随系统' if zh else 'System', 'M4 4h16q1.5 0 1.5 1.5v9q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5v-9Q2.5 4 4 4ZM12 16v4M8.5 20h7'),
+        ('light', '浅色' if zh else 'Light', 'M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM12 1.7v2.2M12 20.1v2.2M1.7 12h2.2M20.1 12h2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M19.3 4.7l-1.6 1.6M6.3 17.7l-1.6 1.6'),
+        ('dark', '深色' if zh else 'Dark', 'M20.8 14.1a9.1 9.1 0 0 1-11-11 9.2 9.2 0 1 0 11 11Z')
+      ] %}
+      <label title="{{ title }}">
+        <input type="radio" name="appearance" value="{{ mode }}" aria-label="{{ title }}">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="{{ path }}"/></svg>
+      </label>
+      {% endfor %}
+    </div>
+  </li>
+{% endblock %}

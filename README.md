@@ -1,13 +1,13 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/lockup-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/lockup-light.png">
-    <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/lockup.png" width="340" alt="layouttk">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nanoOPC/layouttk/9f6f8d709863fa04585fc468abec30a508003ecf/brand/lockup-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/nanoOPC/layouttk/9f6f8d709863fa04585fc468abec30a508003ecf/brand/lockup-light.png">
+    <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/9f6f8d709863fa04585fc468abec30a508003ecf/brand/lockup.png" width="340" alt="layouttk">
   </picture>
 </h1>
 <p align="center"><strong>Build, inspect and verify GDSII and OASIS layouts</strong></p>
 <p align="center">
-  <strong>English</strong> · <a href="https://github.com/nanoOPC/layouttk/blob/main/README.zh-CN.md">Simplified Chinese</a> ·
+  <strong>English</strong> · <a href="https://github.com/nanoOPC/layouttk/blob/codex/desktop-editing/README.zh-CN.md">Simplified Chinese</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/">Manual</a> ·
   <a href="https://github.com/nanoOPC/layouttk/releases/tag/v0.6.0">Downloads</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/gallery.html">Gallery</a> ·
@@ -21,7 +21,9 @@
 
 **layouttk** uses one Rust core for chip, mask and photonic layouts. Generate a design in Python, inspect it in a native viewer and compare the exported files from the command line. The Python library, CLI and MCP server run without a display.
 
-**Desktop editing is available from source.** The 0.6.0 desktop downloads are read-only. Build the `codex/desktop-editing` branch to move individual direct references, edit shared labels, undo, redo and save a new file. Choose a light or dark canvas or follow the system. See `docs/en/desktop.rst` in that checkout.
+**Native desktop editor · development build.** [Build the editing branch](https://github.com/nanoOPC/layouttk/blob/codex/desktop-editing/docs/en/desktop.rst) on macOS, Windows or Linux. Draw rectangles, polygons and paths on a DBU grid. Drag selected shapes, adjust vertices and path widths, move individual references and edit shared labels. Undo or redo changes and save a new GDSII or OASIS file. The 0.6.0 release downloads below are read-only.
+
+**Try a Boolean operation.** Open `examples/booleans/inputs.oas` from a development archive. Select the rectangle on layer `1/0`, then Shift-click the one on `2/0`. Choose **Difference (A − B)**, keep both inputs and send the result to `3/0`. Isolate that layer to see an L shape covering 8 µm². Union, intersection and XOR are also available. Both operands must be direct, nonrepeated polygons without properties in the current cell.
 
 **Python features on the same branch.** Build from the checkout with `python -m pip install ".[mcp]"` in a fresh environment with Rust 1.95+ and Python 3.11+. Use `photonics.audit_connections()` to compare placed ports with the intended pairs and `handoff.verify_delivery()` to check the actual report files against the receiver’s requirements. These additions are outside the 0.6.0 release.
 

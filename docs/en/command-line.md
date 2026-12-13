@@ -231,7 +231,7 @@ On an internal network, run `layouttk guide --lang en` for this guide or `layout
 | Save or restore the full set of stored records | `model export` and `model import` exchange versioned JSON, including typed properties and compact repetitions. |
 | Change grid spacing | `resample` keeps physical size. `reinterpret-dbu` changes physical size and keeps the coordinate numbers. Both take `--dbu-nm`. |
 | Build a layout from a black-and-white mask or view a layout window as pixels | `raster add-mask`, `raster to-mask`, or `raster png`. Row 0 is the top of the image. |
-| Share a drawing that opens in a browser | `view svg`, `view html`, or `view fragment`. The HTML preview includes layer toggles. |
+| Share a drawing | `view html` for an interactive offline preview, `view svg` for a static drawing, or `view fragment` for a group to embed in another SVG. |
 | Check GDSII units or compare content across timestamp changes | `gds units`, `gds index`, `gds hash`, and `gds timestamp`. Use `gds --help` for binary cell and record operations. |
 
 ### Combine two layers and open the result
@@ -245,6 +245,18 @@ layouttk view html result.gds result.html --cell TOP
 ```
 
 Open `result.gds` in KLayout or `result.html` in a browser. If the subtraction leaves no material, `TOP` still exists and the result has zero polygons.
+
+### Share an offline preview of one cell
+
+```sh
+layouttk view html chip.oas chip.html --cell TOP --layer 7/0 --layer 8/0
+```
+
+Send just `chip.html`. It contains the placed outlines and labels of `TOP` on the two selected layers, including shapes from child cells. Omit `--layer` to include every layer. The sidebar toggles visibility within the exported drawing. To switch between cell definitions or change hierarchy depth in the browser, export with Python's `write_viewer`.
+
+Open the file locally with JavaScript enabled. In the source build, choose **System**, **Light** or **Dark**. Drag to pan, scroll to zoom and press **F** to fit the cell. Toggle the grid with **G** and text labels with **L**. Press **M** and click two points to estimate their physical separation. The cursor shows coordinates in DBU. Press **P** to resume panning.
+
+All three `view` commands require `--cell`. The default `--limit 1000000` caps expanded placements and records. A request over the limit fails. Use `clip` first for a small area of a large design. The default curve outline tolerance is `--tolerance-dbu 0.25`. Check critical dimensions against the original layout.
 
 ### Automation reference
 
@@ -261,7 +273,7 @@ The envelope uses `schema_version: 1`. Direct `--help` and `--version` still pri
 
 Most point lists are `[x,y]` pairs. `model` and `query elements` use the structured record representation, with coordinates as objects and explicit property value types. `query polygons --placed` packs unioned material as independent filled polygons. `edit` can insert the packed result using `add_packed_polygons`; each ring starts at an entry in `indptr`, the first entry is zero and the last is the vertex count. Model JSON and polygon arrays are file exchange formats. NumPy, PyTorch, DLPack object sharing, and user-supplied function callbacks are in-process Python or Rust APIs. Sampled coordinates and profiles can be passed to CLI geometry methods.
 
-The built-in preview expands placements up to `--limit`. SVG is a drawing of placed geometry and labels. The raster commands sample pixel centers in the chosen cell coordinates and require the window dimensions to be multiples of `--pixel-size`. Large requests are subject to expansion and image budgets. Use `clip` to extract an area first if you only need a small part of a large file.
+The raster commands sample pixel centers in the chosen cell coordinates and require the window dimensions to be multiples of `--pixel-size`. Large requests are subject to expansion and image budgets. Use `clip` to extract an area first if you only need a small part of a large file.
 
 ### Run a sequence of commands
 

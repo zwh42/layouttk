@@ -9,9 +9,19 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_foreign("cairo")
-from canvas import DARK, LIGHT, MAX, MIN, Canvas  # noqa: E402
-from engine import EXAMPLE, Engine  # noqa: E402
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+from canvas import DARK, LIGHT, MAX, MIN, Canvas
+from drawing import (
+    OPERATIONS,
+    TOOLS,
+    DrawingSettings,
+    install_style,
+    number_field,
+    symbol,
+    tool_strip,
+    unsigned,
+)
+from engine import EXAMPLE, Engine
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 
 def displacement(value):
@@ -63,14 +73,14 @@ def scroll(widget):
     )
 
 
-def action_button(action, tooltip, icon=None, title=None, toggle=False):
+def action_button(action, tooltip, icon=False, title=None, toggle=False):
     button = (Gtk.ToggleButton if toggle else Gtk.Button)(
         action_name="win." + action, tooltip_text=tooltip
     )
     if icon and title:
-        button.set_child(box(Gtk.Image.new_from_icon_name(icon), Gtk.Label(label=title)))
+        button.set_child(box(symbol(action), Gtk.Label(label=title)))
     elif icon:
-        button.set_icon_name(icon)
+        button.set_child(symbol(action))
     else:
         button.set_label(title)
     button.update_property([Gtk.AccessibleProperty.LABEL], [title or tooltip])
@@ -80,8 +90,10 @@ def action_button(action, tooltip, icon=None, title=None, toggle=False):
 class Navigator(Gtk.Paned):
     """Expand direct dependencies on demand. Search covers all definitions."""
 
-    def __init__(self, activate, layers_changed):
+    def __init__(self, activate, layers_changed, drawing):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.drawing = drawing
+        self.add_css_class("layouttk-nav")
         self.layers_changed = layers_changed
         self.activate = activate
         self.cells = {}
@@ -121,8 +133,21 @@ class Navigator(Gtk.Paned):
             button.add_css_class("flat")
             button.connect("clicked", lambda _, active=show: self.toggle_all(active))
             controls.append(button)
-        self.set_end_child(box(controls, scroll(self.layers), vertical=True, margin=12))
-        self.set_position(340)
+        self.set_end_child(
+            box(
+                heading("Drawing"),
+                drawing,
+                Gtk.Separator(),
+                controls,
+                scroll(self.layers),
+                vertical=True,
+                margin=12,
+                gap=8,
+            )
+        )
+        self.set_position(300)
+        self.set_shrink_end_child(False)
+        self.set_shrink_start_child(False)
 
     def populate(self, report):
         self.cells = {row["name"]: row for row in report["cells"]}
@@ -130,12 +155,18 @@ class Navigator(Gtk.Paned):
         self.count.set_text(f"{len(self.cells):,}")
         self.search.set_text("")
         self._filter()
+        return self.set_layers(report["layers"], reset=True)
+
+    def set_layers(self, layers, reset=False, reveal=None):
+        # Preserve existing filters by key even when indices shift on undo.
+        hidden = set() if reset else set(self.layer_keys) - self.visible_layers
+        hidden.discard(reveal)
         self.layers.set_model(None)
-        self.layer_keys = [(row["number"], row["datatype"]) for row in report["layers"]]
-        self.visible_layers = set(self.layer_keys)
+        self.layer_keys = [(row["number"], row["datatype"]) for row in layers]
+        self.visible_layers = set(self.layer_keys) - hidden
         names = [
             f"{number}/{datatype}" + ("   " + layer["name"] if layer.get("name") else "")
-            for (number, datatype), layer in zip(self.layer_keys, report["layers"])
+            for (number, datatype), layer in zip(self.layer_keys, layers)
         ]
         self.layers.set_model(Gtk.NoSelection.new(Gtk.StringList.new(names)))
         return self.layer_colors()
@@ -145,14 +176,18 @@ class Navigator(Gtk.Paned):
 
     def _setup_layer(self, _, row):
         swatch = Gtk.DrawingArea(content_width=14, content_height=14, valign=Gtk.Align.CENTER)
-        check = Gtk.CheckButton(child=box(swatch, line(), margin=4, gap=10))
+        check = Gtk.CheckButton(child=box(swatch, line(), margin=4, gap=10), hexpand=True)
         check.connect("toggled", self._toggle)
-        row.set_child(check)
+        use = Gtk.Button(child=symbol("layer"))
+        use.add_css_class("flat")
+        use.connect("clicked", lambda *_: self.drawing.use_layer(check.layer))
+        row.set_child(box(check, use))
 
     def _bind_layer(self, _, row):
         name = row.get_item().get_string()
         index = row.get_position()
-        check = row.get_child()
+        check = row.get_child().get_first_child()
+        row.get_child().get_last_child().set_tooltip_text("Draw on layer " + name)
         swatch = check.get_child().get_first_child()
         swatch.set_draw_func(self._swatch, self.palette.layer(index))
         check.get_child().get_last_child().set_text(name)
@@ -222,6 +257,7 @@ class Viewer(Gtk.ApplicationWindow):
         theme = Gtk.IconTheme.get_for_display(self.get_display())
         theme.add_search_path(str(Path(__file__).resolve().parent))
         self.set_icon_name("layouttk")
+        install_style(self.get_display())
         self.set_size_request(820, 540)
         self.engine = Engine()
         self.path = self.cell = None
@@ -236,8 +272,14 @@ class Viewer(Gtk.ApplicationWindow):
         self.grid = Gtk.Label()
         self.summary = Gtk.Label()
         self.spinner = Gtk.Spinner()
-        self.nav = Navigator(self.choose_cell, self.layers_changed)
-        self.canvas = Canvas(self.refresh, self._detail, self.cursor.set_text)
+        self.drawing = DrawingSettings(self.settings_changed)
+        self.nav = Navigator(self.choose_cell, self.layers_changed, self.drawing)
+        self.canvas = Canvas(
+            self.refresh, self._detail, self.cursor.set_text, self.draw, self.translate
+        )
+        keys = Gtk.EventControllerKey.new()
+        keys.connect("key-pressed", self._canvas_key)
+        self.canvas.add_controller(keys)
         self.title_label = line("layouttk")
         self.title_label.set_xalign(0.5)
         self.title_label.add_css_class("heading")
@@ -256,9 +298,25 @@ class Viewer(Gtk.ApplicationWindow):
             vexpand=True,
         )
         status = box(self.summary, self.details, self.cursor, self.grid, gap=16, margin=9)
+        status.add_css_class("layouttk-status")
+        tools = box(
+            tool_strip(),
+            action_button(
+                "translate", "Move selected geometry by DBU offsets (Ctrl+T)", title="Translate"
+            ),
+            action_button("boolean", "Combine two shapes (Ctrl+Shift+B)", title="Boolean"),
+            action_button("delete", "Delete selected geometry (Delete)", True),
+            gap=4,
+        )
+        tools.add_css_class("layouttk-tools")
+        for widget in list(tools)[1:]:
+            widget.add_css_class("flat")
         self.pages = Gtk.Stack(vexpand=True)
         self.pages.add_named(self.welcome(), "welcome")
-        self.pages.add_named(box(self.pane, Gtk.Separator(), status, vertical=True, gap=0), "view")
+        self.pages.add_named(
+            box(tools, Gtk.Separator(), self.pane, Gtk.Separator(), status, vertical=True, gap=0),
+            "view",
+        )
         self.set_child(self.pages)
         target = Gtk.DropTarget.new(Gio.File, Gdk.DragAction.COPY)
         target.connect("drop", self._drop)
@@ -285,10 +343,13 @@ class Viewer(Gtk.ApplicationWindow):
         fg = self.get_color()
         dark = (0.213 * fg.red + 0.715 * fg.green + 0.072 * fg.blue) > 0.5
         palette = DARK if (dark if mode == "system" else mode == "dark") else LIGHT
+        self.pages.remove_css_class("layouttk-light" if palette is DARK else "layouttk-dark")
+        self.pages.add_css_class("layouttk-dark" if palette is DARK else "layouttk-light")
         if self.canvas.palette is palette:
             return
         self.canvas.palette = self.nav.palette = palette
         self.canvas.colors = self.nav.layer_colors()
+        self.settings_changed()
         model = self.nav.layers.get_model()
         if model:
             self.nav.layers.set_model(Gtk.NoSelection.new(model.get_model()))
@@ -324,6 +385,21 @@ class Viewer(Gtk.ApplicationWindow):
 
         appearance.connect("change-state", change_appearance)
         self.add_action(appearance)
+        tool = Gio.SimpleAction.new_stateful(
+            "tool", GLib.VariantType.new("s"), GLib.Variant("s", "inspect")
+        )
+
+        def change_tool(action, value):
+            name = value.get_string()
+            action.set_state(value)
+            self.lookup_action("ruler").set_state(GLib.Variant("b", name == "measure"))
+            self.canvas.set_tool(name)
+
+        tool.connect("change-state", change_tool)
+        self.add_action(tool)
+        for i, (name, _, _) in enumerate(TOOLS, 1):
+            self.get_application().set_accels_for_action(f"win.tool::{name}", [f"<Control>{i}"])
+        action("new", lambda: self.open(None), "<Control>n")
         action("open", self.choose_file, "<Control>o")
         action("example", lambda: self.open(EXAMPLE))
         action("compare", lambda: self.choose_file(compare=True), "<Control><Shift>o")
@@ -332,6 +408,10 @@ class Viewer(Gtk.ApplicationWindow):
         action("redo", lambda: self.edit("redo"), "<Control><Shift>z", "<Control>y")
         action("move", lambda: self.edit_dialog("move"), "<Control><Shift>m")
         action("set-text", lambda: self.edit_dialog("set_text"), "<Control>e")
+        action("translate", lambda: self.edit_dialog("translate"), "<Control>t")
+        action("vertices", self.edit_vertices, "<Control><Shift>e")
+        action("boolean", lambda: self.edit_dialog("boolean"), "<Control><Shift>b")
+        action("delete", self.delete)
         action("fit", self.canvas.fit, "<Control>0")
         action("zoom-in", lambda: self.canvas.zoom(0.8), "<Control>plus", "<Control>equal")
         action("zoom-out", lambda: self.canvas.zoom(1.25), "<Control>minus")
@@ -348,17 +428,12 @@ class Viewer(Gtk.ApplicationWindow):
 
     def header(self):
         bar = Gtk.HeaderBar(title_widget=box(self.title_label, self.subtitle, vertical=True, gap=1))
-        bar.pack_start(
-            action_button(
-                "sidebar", "Toggle sidebar (Ctrl+B)", "sidebar-show-symbolic", toggle=True
-            )
-        )
-        bar.pack_start(
-            action_button("open", "Open layout (Ctrl+O)", "document-open-symbolic", "Open")
-        )
+        bar.pack_start(action_button("sidebar", "Toggle sidebar (Ctrl+B)", True, toggle=True))
+        bar.pack_start(action_button("new", "New layout (Ctrl+N)", True))
+        bar.pack_start(action_button("open", "Open layout (Ctrl+O)", True, "Open"))
         history = box(
-            action_button("undo", "Undo (Ctrl+Z)", "edit-undo-symbolic"),
-            action_button("redo", "Redo (Ctrl+Shift+Z)", "edit-redo-symbolic"),
+            action_button("undo", "Undo (Ctrl+Z)", True),
+            action_button("redo", "Redo (Ctrl+Shift+Z)", True),
             gap=0,
         )
         history.add_css_class("linked")
@@ -366,6 +441,10 @@ class Viewer(Gtk.ApplicationWindow):
         bar.pack_start(self.spinner)
         menu = Gio.Menu()
         selected = Gio.Menu()
+        selected.append("Translate…", "win.translate")
+        selected.append("Edit Vertices…", "win.vertices")
+        selected.append("Boolean…", "win.boolean")
+        selected.append("Delete", "win.delete")
         selected.append("Move Instance…", "win.move")
         selected.append("Edit Label…", "win.set-text")
         menu.append_section("Selection", selected)
@@ -385,16 +464,11 @@ class Viewer(Gtk.ApplicationWindow):
                 menu_model=menu, icon_name="open-menu-symbolic", tooltip_text="Layout actions"
             )
         )
-        bar.pack_end(
-            action_button("save-as", "Save a copy (Ctrl+Shift+S)", "document-save-as-symbolic")
-        )
-        bar.pack_end(
-            action_button("ruler", "Measure two points (Ctrl+M)", title="Measure", toggle=True)
-        )
+        bar.pack_end(action_button("save-as", "Save a copy (Ctrl+Shift+S)", True))
         zoom = box(
-            action_button("zoom-out", "Zoom out (Ctrl+−)", "zoom-out-symbolic"),
-            action_button("fit", "Fit cell (Ctrl+0)", "zoom-fit-best-symbolic"),
-            action_button("zoom-in", "Zoom in (Ctrl++)", "zoom-in-symbolic"),
+            action_button("zoom-out", "Zoom out (Ctrl+−)", True),
+            action_button("fit", "Fit cell (Ctrl+0)", True),
+            action_button("zoom-in", "Zoom in (Ctrl++)", True),
             gap=0,
         )
         zoom.add_css_class("linked")
@@ -402,11 +476,15 @@ class Viewer(Gtk.ApplicationWindow):
         return bar
 
     def welcome(self):
-        artwork = Gtk.Image(icon_name="document-open-symbolic", pixel_size=56)
-        artwork.add_css_class("dim-label")
-        title = Gtk.Label(label="Open a layout")
+        artwork = Gtk.Image.new_from_file(str(Path(__file__).with_name("layouttk.png")))
+        artwork.set_pixel_size(80)
+        title = Gtk.Label(label="layouttk")
         title.add_css_class("title-1")
-        actions = box(action_button("open", "Open layout", title="Open File…"), gap=10)
+        actions = box(
+            action_button("new", "New TOP cell · 1 nm per DBU", title="New Layout"),
+            action_button("open", "Open layout", title="Open File…"),
+            gap=10,
+        )
         actions.get_first_child().add_css_class("suggested-action")
         if EXAMPLE.is_file():
             actions.append(action_button("example", "Open SiEPIC MZI", title="Open Example"))
@@ -420,6 +498,7 @@ class Viewer(Gtk.ApplicationWindow):
             gap=16,
         )
         content.set_valign(Gtk.Align.CENTER)
+        content.add_css_class("layouttk-welcome")
         return content
 
     def _busy(self, active):
@@ -428,13 +507,16 @@ class Viewer(Gtk.ApplicationWindow):
             self.epoch += 1
         self.spinner.set_spinning(active)
         self.nav.set_sensitive(not active)
+        self.canvas.set_sensitive(not active)
         for name in (
+            "new",
             "open",
             "example",
             "check-oas",
             "check-gds",
             "compare",
             "ruler",
+            "tool",
             "fit",
             "sidebar",
             "search",
@@ -442,7 +524,7 @@ class Viewer(Gtk.ApplicationWindow):
             "zoom-out",
         ):
             self.lookup_action(name).set_enabled(
-                not active and (name in ("open", "example") or self.path is not None)
+                not active and (name in ("new", "open", "example") or self.cell is not None)
             )
 
         self._edit_actions()
@@ -450,10 +532,17 @@ class Viewer(Gtk.ApplicationWindow):
     def _edit_actions(self):
         item = self.canvas.selected or {}
         movable = item.get("instance_element") is not None and item["kind"] != "proxy"
+        pair = self.canvas.secondary
+        geometry = bool(item.get("editable") and (not pair or pair.get("editable")))
+        combine = bool(pair and item.get("boolean_eligible") and pair.get("boolean_eligible"))
         for name, enabled in (
-            ("save-as", self.path is not None),
-            ("move", movable),
-            ("set-text", item.get("kind") == "text"),
+            ("save-as", self.cell is not None or self.path is not None),
+            ("translate", geometry),
+            ("vertices", geometry and not pair),
+            ("boolean", combine),
+            ("delete", geometry),
+            ("move", not pair and movable),
+            ("set-text", not pair and item.get("kind") == "text"),
             ("undo", self.can_undo),
             ("redo", self.can_redo),
         ):
@@ -471,9 +560,9 @@ class Viewer(Gtk.ApplicationWindow):
         self.can_redo = report.get("can_redo", False)
         self.dirty = report.get("dirty", False)
         self.revision = report.get("revision", 0)
-        title = self.path.name + (" •" if self.unsaved else "")
+        title = (self.path.name if self.path else "Untitled") + (" •" if self.unsaved else "")
         self.title_label.set_text(title)
-        self.title_label.set_tooltip_text(str(self.path))
+        self.title_label.set_tooltip_text(str(self.path) if self.path else "New layout")
         self.set_title(f"{title} — layouttk")
 
     def _close_requested(self, _):
@@ -486,9 +575,10 @@ class Viewer(Gtk.ApplicationWindow):
 
     def _confirm_discard(self, proceed):
         self.confirming = True
+        name = self.path.name if self.path else "Untitled"
         alert = Gtk.AlertDialog(
-            message=f"Save a copy of {self.path.name} before continuing?",
-            detail="Unsaved changes will be lost if discarded. The original file stays intact.",
+            message=f"Save a copy of {name} before continuing?",
+            detail="Unsaved changes will be lost if discarded.",
             buttons=["Cancel", "Discard Changes", "Save a Copy…"],
             cancel_button=0,
             default_button=0,
@@ -556,17 +646,21 @@ class Viewer(Gtk.ApplicationWindow):
             if error:
                 self._busy(False)
                 self.error(error)
-                if self.path:
+                if self.cell:
                     self.refresh()
                 return
-            self.path = path.absolute()
+            self.path = path.absolute() if path else None
             self.saved_revision = 0
             self._history(report)
             self.canvas.nm = report["dbu_nm"]
             self.grid.set_text(f"{self.canvas.nm:.6g} nm / DBU")
             self.canvas.colors = self.nav.populate(report)
+            self.drawing.use_layer(self.nav.layer_keys[0] if self.nav.layer_keys else (1, 0))
+            self.drawing.step.set_text("1")
+            self.drawing.width.set_text("100")
+            self.settings_changed()
             self.pages.set_visible_child_name("view")
-            self._busy(False)
+            self.measure(False)
             if self.nav.roots:
                 self.choose_cell(self.nav.roots[0])
             else:
@@ -574,13 +668,22 @@ class Viewer(Gtk.ApplicationWindow):
                 self.subtitle.set_text("No cells")
                 self.canvas.clear_scene()
                 self.summary.set_text("Empty layout")
+            self._busy(False)
+            self.canvas.grab_focus()
+            self.refresh()
 
-        self.engine.request("open", opened, path=str(path.absolute()))
+        if path is None:
+            self.engine.request("new", opened, cell="TOP", dbu_nm=1.0)
+        else:
+            self.engine.request("open", opened, path=str(path.absolute()))
 
     def save_dialog(self, proceed=None):
         picker = Gtk.FileDialog(title="Save a copy to a new GDSII or OASIS file")
-        picker.set_initial_folder(Gio.File.new_for_path(str(self.path.parent)))
-        picker.set_initial_name(self.path.stem + "-edited" + self.path.suffix)
+        if self.path:
+            picker.set_initial_folder(Gio.File.new_for_path(str(self.path.parent)))
+            picker.set_initial_name(self.path.stem + "-edited" + self.path.suffix)
+        else:
+            picker.set_initial_name("Untitled.gds")
 
         def finish(dialog, result):
             try:
@@ -621,15 +724,107 @@ class Viewer(Gtk.ApplicationWindow):
         # engine enforces no-replace semantics atomically at publication.
         self.engine.request("save_as", saved, path=str(destination.absolute()))
 
-    def edit_dialog(self, op):
+    def settings_changed(self, *_):
+        for entry, attr in ((self.drawing.step, "step"), (self.drawing.width, "path_width")):
+            try:
+                setattr(self.canvas, attr, unsigned(entry, positive=True))
+            except ValueError:
+                # Keep the last valid preview while typing. Always revalidate on submit.
+                pass
+        try:
+            layer = self.drawing.target()
+            self.canvas.draw_color = self.canvas.colors.get(
+                layer, self.canvas.palette.layer(len(self.canvas.colors))
+            )
+        except ValueError:
+            self.canvas.draw_color = None
+        self.canvas.queue_draw()
+
+    def draw(self, kind, points):
+        try:
+            layer = self.drawing.target()
+            step = unsigned(self.drawing.step, positive=True)
+            if any(coord % step for point in points for coord in point):
+                raise ValueError(
+                    "The snap grid changed. Start the shape again on the current grid."
+                )
+            params = (
+                {"width": unsigned(self.drawing.width, positive=True)} if kind == "path" else {}
+            )
+        except ValueError as exc:
+            self.error(str(exc))
+            return
+        self.edit("draw", cell=self.cell, kind=kind, points=points, layer=layer, **params)
+
+    def _canvas_key(self, _, key, keycode, modifiers):
+        if (
+            key in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete)
+            and self.lookup_action("delete").get_enabled()
+        ):
+            self.delete()
+            return True
+        return False
+
+    def _elements(self):
+        return [item["element"] for item in (self.canvas.selected, self.canvas.secondary) if item]
+
+    def delete(self):
+        self.edit("delete", cell=self.cell, elements=self._elements())
+
+    def translate(self, dx, dy):
+        try:
+            unsigned(self.drawing.step, positive=True)
+        except ValueError as exc:
+            self.error(str(exc))
+            return
+        self.edit("translate", cell=self.cell, elements=self._elements(), dx=dx, dy=dy)
+
+    def edit_vertices(self):
+        # Frame points can be simplified, transformed or a stroked outline.
+        # Only edit the defining coordinates returned by the worker.
+        cell, element = self.cell, self.canvas.selected["element"]
+        self._busy(True)
+
+        def received(report, error):
+            self._busy(False)
+            self.refresh()
+            if error:
+                self.error(error)
+            else:
+                self.edit_dialog("reshape", report)
+
+        self.engine.request("geometry", received, cell=cell, element=element)
+
+    def edit_dialog(self, op, geometry=None):
         item = self.canvas.selected
         if self.busy or not item or item["kind"] == "proxy":
             return
-        moving = op == "move"
-        if moving:
+        moving = op in ("move", "translate")
+        if op == "reshape":
+            cell, element = self.cell, item["element"]
+            number, datatype = geometry["layer"]
+            record = f"{geometry['kind'].title()}  #{element}  ·  Layer {number}/{datatype}"
+            title, action = "Edit Vertices", "Apply"
+            note = "One x,y pair per line in integer DBU. Applies to every instance of this cell."
+            note += (
+                " Edit the path centerline."
+                if geometry["kind"] == "path"
+                else " The last vertex connects to the first automatically."
+            )
+        elif op in ("translate", "boolean"):
+            elements, cell = self._elements(), self.cell
+            record = "    ".join(f"{letter}  #{index}" for letter, index in zip("AB", elements))
+            title, action = ("Translate Geometry", "Translate") if moving else ("Boolean", "Apply")
+            note = (
+                "Applies to every instance of this cell."
+                if moving
+                else "Every instance of this cell changes. Inputs are replaced by default."
+            )
+        elif moving:
             cell, element = self.cell, item.get("instance_element")
             if element is None:
                 return
+            record = f"Reference #{element}"
             title, action = "Move Instance", "Move"
             note = (
                 "Moves the direct instance in this cell, including its contents. "
@@ -639,6 +834,7 @@ class Viewer(Gtk.ApplicationWindow):
             if item["kind"] != "text":
                 return
             cell, element = item["cell"], item["element"]
+            record = f"Text #{element}"
             title, action = "Edit Label", "Apply"
             note = (
                 "Changes this TEXT record in the definition and affects all instances of the cell."
@@ -646,7 +842,7 @@ class Viewer(Gtk.ApplicationWindow):
         dialog = Gtk.Window(
             title=title, transient_for=self, modal=True, default_width=440, resizable=False
         )
-        scope = line(f"{cell}  ·  {'Reference' if moving else 'Text'} #{element}")
+        scope = line(f"{cell}  ·  {record}")
         scope.set_tooltip_text(scope.get_text())
         scope.add_css_class("heading")
         content = box(
@@ -656,7 +852,20 @@ class Viewer(Gtk.ApplicationWindow):
             margin=20,
             gap=12,
         )
-        if moving:
+        if op == "boolean":
+            focus = Gtk.DropDown.new_from_strings([label for _, label in OPERATIONS])
+            focus.set_hexpand(True)
+            focus.update_property([Gtk.AccessibleProperty.LABEL], ["Operation"])
+            content.append(box(Gtk.Label(label="Operation", xalign=0, width_chars=14), focus))
+            layer = number_field("Output layer", self.drawing.layer.get_text())
+            datatype = number_field("Output datatype", self.drawing.datatype.get_text())
+            for entry in (layer, datatype):
+                label = Gtk.Label(label=entry.get_tooltip_text(), xalign=0, width_chars=14)
+                label.set_mnemonic_widget(entry)
+                content.append(box(label, entry))
+            keep = Gtk.CheckButton(label="Keep originals")
+            content.append(keep)
+        elif moving:
             entries = []
             for caption in ("ΔX (DBU)", "ΔY (DBU)"):
                 entry = Gtk.Entry(text="0", hexpand=True, activates_default=True)
@@ -678,11 +887,23 @@ class Viewer(Gtk.ApplicationWindow):
                 top_margin=8,
                 bottom_margin=8,
             )
-            focus.update_property([Gtk.AccessibleProperty.LABEL], ["Label text"])
             buffer = focus.get_buffer()
-            buffer.set_text(item["text"].replace("\x00", "�"))
-            buffer.select_range(*buffer.get_bounds())
-            content.append(Gtk.ScrolledWindow(child=focus, min_content_height=92, has_frame=True))
+            if op == "reshape":
+                focus.update_property([Gtk.AccessibleProperty.LABEL], ["Vertex coordinates in DBU"])
+                buffer.set_text("\n".join(f"{x}, {y}" for x, y in geometry["points"]))
+                buffer.place_cursor(buffer.get_start_iter())
+                if geometry["kind"] == "path":
+                    width = number_field("Path width (DBU)", geometry["width"])
+                    content.append(box(Gtk.Label(label="Path width (DBU)"), width))
+            else:
+                focus.update_property([Gtk.AccessibleProperty.LABEL], ["Label text"])
+                buffer.set_text(item["text"].replace("\x00", "�"))
+                buffer.select_range(*buffer.get_bounds())
+            content.append(
+                Gtk.ScrolledWindow(
+                    child=focus, min_content_height=180 if op == "reshape" else 92, has_frame=True
+                )
+            )
         warning = Gtk.Label(xalign=0, wrap=True, max_width_chars=48, visible=False)
         warning.add_css_class("error")
         content.append(warning)
@@ -693,11 +914,40 @@ class Viewer(Gtk.ApplicationWindow):
 
         def submit(*_):
             try:
-                if moving:
+                if op == "boolean":
+                    params = {
+                        "layer": (unsigned(layer), unsigned(datatype)),
+                        "operation": OPERATIONS[focus.get_selected()][0],
+                        "keep_originals": keep.get_active(),
+                    }
+                elif moving:
                     dx, dy = (displacement(entry.get_text()) for entry in entries)
                     if not dx and not dy:
                         raise ValueError("Change at least one offset.")
                     params = {"dx": dx, "dy": dy}
+                elif op == "reshape":
+                    points = []
+                    for i, row in enumerate(
+                        buffer.get_text(*buffer.get_bounds(), True).splitlines(), 1
+                    ):
+                        try:
+                            x, y = row.split(",")
+                            points.append([displacement(x), displacement(y)])
+                        except ValueError as exc:
+                            raise ValueError(
+                                f"Line {i} needs two signed 64-bit integers separated by a comma."
+                            ) from exc
+                    if len(points) < (2 if geometry["kind"] == "path" else 3):
+                        raise ValueError(
+                            "Enter at least two points for a path or three for a polygon."
+                        )
+                    params = {"points": points}
+                    if geometry["kind"] == "path":
+                        params["width"] = unsigned(width, positive=True)
+                    if points == geometry["points"] and params.get("width") == geometry.get(
+                        "width"
+                    ):
+                        raise ValueError("Change the coordinates or path width before applying.")
                 else:
                     text = buffer.get_text(*buffer.get_bounds(), True)
                     if not text.isascii() or "\x00" in text:
@@ -710,7 +960,10 @@ class Viewer(Gtk.ApplicationWindow):
                 warning.set_visible(True)
                 return
             dialog.close()
-            self.edit(op, cell=cell, element=element, **params)
+            if op in ("translate", "boolean"):
+                self.edit(op, cell=cell, elements=elements, **params)
+            else:
+                self.edit(op, cell=cell, element=element, **params)
 
         apply.connect("clicked", submit)
         actions = box(cancel, apply, gap=8)
@@ -742,19 +995,29 @@ class Viewer(Gtk.ApplicationWindow):
         def edited(report, error):
             if not error:
                 self._history(report)
-                # Supported edits change extents, never the dependency graph
-                # or layer set. Retain expansion, search, visibility and camera.
+                # Geometry changes may add and remove layers. Retain expansion,
+                # search, unrelated visibility filters and camera.
                 for cell in report["cells"]:
                     self.nav.cells[cell["name"]] = cell
+                self.canvas.colors = self.nav.set_layers(
+                    report["layers"], reveal=fields.get("layer")
+                )
+                self.settings_changed()
                 self.canvas.bounds = self.nav.cells[self.cell]["bounds"]
                 self.canvas.clear_scene()
             self._busy(False)
+            self.canvas.grab_focus()
             if error:
                 self.error(error)
             else:
                 self._detail(
                     {
                         "move": "Instance moved",
+                        "translate": "Geometry translated",
+                        "reshape": "Vertices updated",
+                        "delete": "Geometry deleted",
+                        "boolean": "Boolean operation applied",
+                        "draw": "Shape added",
                         "set_text": "Label changed",
                         "undo": "Change undone",
                         "redo": "Change redone",
@@ -815,10 +1078,9 @@ class Viewer(Gtk.ApplicationWindow):
         self.details.set_tooltip_text(value or None)
 
     def measure(self, active):
-        self.canvas.measure = active
-        self.canvas.clear()
-        self.canvas.set_cursor_from_name("crosshair" if active else "default")
-        self.canvas.grab_focus()
+        self.lookup_action("tool").change_state(
+            GLib.Variant("s", "measure" if active else "inspect")
+        )
 
     def error(self, message):
         self.last_error = message
@@ -866,7 +1128,8 @@ class Viewer(Gtk.ApplicationWindow):
             for diff in report["layer_differences"]:
                 layer = diff["layer"]
                 lines.append(
-                    f"{layer['number']}/{layer['datatype']}   ·   {diff['differing_contours']} differing contours"
+                    f"{layer['number']}/{layer['datatype']}   ·   "
+                    f"{diff['differing_contours']} differing contours"
                 )
             for diff in report["cell_differences"]:
                 fields = ", ".join(

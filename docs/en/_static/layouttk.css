@@ -1,124 +1,251 @@
-/* Shared by both languages. Keep the layout viewer's circuit palette in navigation. */
+/* One palette for both manuals. The system setting is the default. */
 :root {
   color-scheme: light dark;
-  --page: #fff;
-  --panel: #f5f8fd;
-  --ink: #101d36;
-  --body: #283850;
-  --muted: #50617b;
-  --rule: #d6dfec;
-  --accent: #244ee5;
-  --selected: #e0e9ff;
-  --code: #164a81;
+  --page: light-dark(#fff, #17141f);
+  --panel: light-dark(#faf9fc, #1e1a28);
+  --ink: light-dark(#211d2b, #f6f4fc);
+  --body: light-dark(#3e384b, #ded9e9);
+  --muted: light-dark(#655f73, #b7afc8);
+  --rule: light-dark(#eceaf2, #302b3c);
+  --edge: light-dark(#dedbe9, #463f56);
+  --accent: light-dark(#6d3de1, #b498ff);
+  --selected: light-dark(#efe9ff, #342952);
+  --hover: light-dark(#f2f0f6, #292434);
+  --code: light-dark(#5d35b8, #c5b0ff);
+  --string: light-dark(#146450, #9edbc9);
+  --number: light-dark(#9a4f18, #edba96);
+  --sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #0e1728;
-    --panel: #141f34;
-    --ink: #f2f7ff;
-    --body: #d4dff0;
-    --muted: #a3b6d1;
-    --rule: #30425f;
-    --accent: #50ceef;
-    --selected: #1c3753;
-    --code: #a5dfff;
-  }
+body, input, button, select, .rst-content :is(h1,h2,h3,h4,h5,h6,p.caption) {
+  font-family: var(--sans);
 }
-
-body, h1, h2, h3, h4, h5, h6, input, button, select {
-  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-}
-
 .wy-body-for-nav, .wy-nav-content-wrap, .wy-nav-content {
   background: var(--page);
   color: var(--body);
 }
-
-.wy-nav-content { max-width: 62rem; margin: 0 auto; }
-.rst-content :is(h1,h2,h3,h4,h5,h6) { color: var(--ink); line-height: 1.28; }
-.rst-content h1 { font-size: clamp(1.75rem, 3.5vw, 2.4rem); letter-spacing: -.025em; }
-.rst-content h2 { margin-top: 1.65em; font-size: 1.45rem; }
-.rst-content p, .rst-content li { line-height: 1.7; }
-.rst-content p { margin-bottom: 1.1rem; }
-.rst-content a, .rst-content a:visited { color: var(--accent); }
+.wy-nav-content {
+  max-width: 61rem;
+  padding: 1.4rem clamp(2rem, 5vw, 4.5rem) 4rem;
+  margin: auto;
+}
+.rst-content :is(h1,h2,h3,h4,h5,h6,p.caption) {
+  color: var(--ink);
+  font-weight: 650;
+  line-height: 1.27;
+  text-wrap: balance;
+}
+.rst-content h1 {
+  font-size: clamp(1.8rem, 3.3vw, 2.5rem);
+  letter-spacing: -.035em;
+  margin-bottom: 1.5rem;
+}
+.rst-content h2, .rst-content p.caption {
+  margin: 2.65rem 0 1rem;
+  font-size: 1.45rem;
+  letter-spacing: -.02em;
+}
+.rst-content h3 { margin: 2rem 0 .8rem; font-size: 1.12rem; }
+.rst-content p, .rst-content li { line-height: 1.76; }
+.rst-content p { margin-bottom: 1.2rem; }
+.rst-content [itemprop=articleBody] > section > p:first-of-type {
+  font-size: 1.09rem;
+  line-height: 1.75;
+}
+.rst-content :is(a,a:visited) { color: var(--accent); }
 .rst-content p a:not(.btn,.headerlink), .rst-content a:hover {
   text-decoration: underline;
-  text-decoration-thickness: .06em;
-  text-underline-offset: .2em;
+  text-decoration-color: color-mix(in srgb, currentColor 36%, transparent);
+  text-underline-offset: .19em;
 }
-
-a:focus-visible, button:focus-visible, input:focus-visible {
+.rst-content p a:hover { text-decoration-color: currentColor; }
+:is(a,button,input,select):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
+/* Chapter navigation and native-language search */
 .wy-nav-side, .wy-side-nav-search, .wy-nav-top {
   background: var(--panel);
   color: var(--ink);
-  border-right: 1px solid var(--rule);
 }
-
+.wy-nav-side { border-right: 1px solid var(--rule); }
 .wy-side-nav-search {
   padding: 1.5rem 1.25rem 1rem;
+  margin: 0;
   border-bottom: 1px solid var(--rule);
-  margin-bottom: .35rem;
 }
-
-/* RTD scrolls the selected chapter into view on page load. Keep it below search. */
+.manual-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.3rem;
+}
+.manual-brand span { color: var(--muted); font: .78rem var(--mono); }
+.manual-brand .layouttk-home img.logo, .wy-nav-top .layouttk-home img.logo {
+  width: 152px;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  margin: 0;
+  background: transparent;
+  vertical-align: middle;
+}
+/* The theme scrolls the selected chapter into view on navigation. */
 @media screen and (min-width: 769px) and (min-height: 40rem) {
   .wy-side-nav-search { position: sticky; top: 0; }
   .wy-side-scroll { scroll-padding-top: 12rem; }
 }
-
-.wy-side-nav-search > .layouttk-home img.logo { width: 170px; padding: 0; }
+:is(.manual-meta,.manual-search,.manual-start,.wy-nav-top) svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 1.05rem;
+  height: 1.05rem;
+  display: block;
+}
+.manual-search { position: relative; color: var(--muted); }
+.manual-search :is(svg,kbd) {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.manual-search svg { left: .78rem; }
+.manual-search kbd {
+  right: .65rem;
+  border: 1px solid var(--rule);
+  border-radius: .3rem;
+  font: .78rem/1.1rem var(--mono);
+  width: 1.2rem;
+}
 .wy-side-nav-search input[type=text] {
   background: var(--page);
   color: var(--ink);
-  border: 1px solid var(--rule);
-  border-radius: .5rem;
+  border: 1px solid var(--edge);
+  border-radius: .6rem;
   box-shadow: none;
   font-size: .9rem;
-  padding: .55rem .8rem;
+  padding: .65rem 2.25rem;
 }
 .wy-side-nav-search input::placeholder { color: var(--muted); }
+.wy-side-nav-search input:focus { border-color: var(--accent); outline: 2px solid var(--selected); }
 .wy-side-nav-search .switch-menus select { color: var(--body) !important; }
 .wy-side-nav-search .switch-menus option { background: var(--page); color: var(--ink) !important; }
-.wy-menu-vertical p.caption { color: var(--muted); letter-spacing: .07em; font-size: .76rem; padding-left: 1.35rem; }
-
-/* The upstream theme defines separate styles at every nested TOC depth. */
+.wy-menu-vertical { padding: 0 .7rem 1rem; }
+.wy-menu-vertical p.caption {
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .085em;
+  padding: 0 .75rem;
+  margin: 1.15rem 0 .25rem;
+}
+/* Reset the theme's depth-specific gray navigation backgrounds. */
 .wy-nav-side .wy-menu-vertical li.current { background: transparent; }
 .wy-nav-side .wy-menu-vertical li a {
   color: var(--body) !important;
   background: transparent !important;
   border: 0 !important;
-  line-height: 1.42;
+  border-radius: .52rem;
+  font-size: .89rem;
+  line-height: 1.46;
+  padding-block: .52rem;
 }
-.wy-nav-side .wy-menu-vertical li a:hover,
+.wy-nav-side .wy-menu-vertical .toctree-l1 > a { padding-inline: .75rem; }
+.wy-nav-side .wy-menu-vertical li a:hover { background: var(--hover) !important; }
 .wy-nav-side .wy-menu-vertical li.current > a {
+  font-weight: 580;
   color: var(--accent) !important;
   background: var(--selected) !important;
 }
-.wy-nav-side .wy-menu-vertical li.current > a { box-shadow: inset 3px 0 var(--accent); }
-.wy-nav-side .wy-menu-vertical li a .toctree-expand { color: inherit !important; }
-
-.manual-meta {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 0 1rem;
-  color: var(--muted);
-  font-size: .875rem;
+.wy-nav-side .wy-menu-vertical li a .toctree-expand {
+  float: right;
+  margin: .08rem 0 0 .55rem;
+  color: inherit !important;
 }
-.wy-breadcrumbs, footer { color: var(--muted); font-size: .9rem; }
+.wy-nav-side .wy-menu-vertical li a .toctree-expand::before {
+  content: "" !important;
+  display: block;
+  width: .45rem;
+  height: .45rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  margin: .25rem;
+}
+.wy-nav-side .wy-menu-vertical li.current > a .toctree-expand::before {
+  transform: rotate(45deg);
+}
+
+/* Header and appearance controls */
+.wy-breadcrumbs, footer { color: var(--muted); font-size: .875rem; }
+.wy-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+}
+.wy-breadcrumbs .breadcrumb-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wy-breadcrumbs .wy-breadcrumbs-aside { margin-left: auto; white-space: nowrap; }
+.rst-content .wy-breadcrumbs a { color: var(--muted); }
+.rst-content .wy-breadcrumbs a:hover { color: var(--accent); }
+.wy-breadcrumbs li.manual-meta, .manual-meta a {
+  flex: none;
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+}
+.wy-breadcrumbs li.manual-meta { gap: 1rem; }
+.manual-meta .appearance:not([hidden]) {
+  display: flex;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  padding: 2px;
+  border-radius: .68rem;
+}
+.manual-meta .appearance label {
+  color: var(--muted);
+  cursor: pointer;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 1.85rem;
+  border-radius: .48rem;
+  margin: 0;
+}
+.appearance input { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.appearance label:hover { color: var(--accent); }
+.appearance label:has(:checked) {
+  color: var(--accent);
+  background: var(--page);
+  box-shadow: 0 1px 3px #211d2b1a, 0 0 0 1px var(--rule);
+}
+.appearance label:has(:focus-visible) { outline: 2px solid var(--accent); }
 .rst-content hr { border-color: var(--rule); }
-.rst-content :is(div[class^=highlight],.layout-gallery-card) { border: 1px solid var(--rule); border-radius: .6rem; }
+.wy-breadcrumbs + hr { margin: 1.2rem 0 2.45rem; }
+
+/* Code, tables and notes */
+.rst-content :is(div[class^=highlight],.layout-gallery-card) {
+  border: 1px solid var(--rule);
+  border-radius: .8rem;
+}
+.rst-content :is(code,tt,pre) { font-family: var(--mono); }
 .rst-content :is(code.literal,tt.literal) {
   color: var(--code);
   background: var(--panel);
   border-color: var(--rule);
-  border-radius: .28rem;
+  border-radius: .3rem;
+  padding: .09em .32em;
 }
-.rst-content div[class^=highlight] pre { line-height: 1.65; font-size: .86rem; padding: 1rem; }
+.rst-content div[class^=highlight] pre { line-height: 1.7; font-size: .86rem; padding: 1.1rem; }
 .rst-content table.docutils, .rst-content table.docutils :is(th,td) {
   background: var(--page);
   border-color: var(--rule);
@@ -128,59 +255,59 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   background: var(--panel);
 }
 .rst-content a.btn.btn-neutral {
-  border: 1px solid var(--rule);
+  border: 1px solid var(--edge);
   box-shadow: none;
-  border-radius: .4rem;
-  background: var(--panel) !important;
+  border-radius: .55rem;
+  background: var(--page) !important;
   color: var(--ink) !important;
 }
 .rst-content a.btn.btn-neutral:hover { background: var(--selected) !important; }
+.rst-content .admonition, .rst-content .admonition :is(code,tt),
+.rst-content dl:not(.docutils) dt, .rst-content .class, .rst-content .sig {
+  background: var(--panel);
+  color: var(--body);
+}
+.rst-content .admonition .admonition-title,
+.rst-content .admonition .admonition-title a { background: var(--selected); color: var(--ink); }
+.rst-content :is(.highlighted,.highlight .hll) { color: #211d2b; background: #ffe2a4; }
+.rst-content .highlight, .rst-content .highlight pre { background: var(--panel); color: var(--ink); }
+.rst-content .highlight span { color: inherit; }
+.rst-content .highlight :is(.c,.c1,.cm,.cp,.cs) { color: var(--muted); }
+.rst-content .highlight :is(.k,.kn,.kd,.kc,.ow,.o) { color: var(--accent); }
+.rst-content .highlight :is(.m,.mi,.mf,.nb,.nf,.nc,.nn) { color: var(--number); }
+.rst-content .highlight :is(.s,.s1,.s2,.sd,.se,.sa,.si,.sh,.sb) { color: var(--string); }
 
-@media (prefers-color-scheme: dark) {
-  .rst-content .admonition, .rst-content .admonition :is(code,tt),
-  .rst-content dl:not(.docutils) dt, .rst-content .class, .rst-content .sig {
-    background: var(--panel);
-    color: var(--body);
-  }
-  .rst-content .admonition .admonition-title,
-  .rst-content .admonition .admonition-title a { background: var(--selected); color: var(--ink); }
-  .rst-content :is(.highlighted,.highlight .hll) { color: #101d36; background: #ffe2a4; }
-  .rst-content .highlight, .rst-content .highlight pre { background: #101d36; color: #e3eaff; }
-  .rst-content .highlight span { color: inherit; }
-  .rst-content .highlight :is(.c,.c1,.cm,.cp,.cs) { color: #a3b6d1; }
-  .rst-content .highlight :is(.k,.kn,.kd,.kc,.ow,.o) { color: #cab4ff; }
-  .rst-content .highlight :is(.m,.mi,.mf,.nb,.nf,.nc,.nn) { color: #6cdcff; }
-  .rst-content .highlight :is(.s,.s1,.s2,.sd,.se,.sa,.si,.sh,.sb) { color: #83e9c7; }
+@media screen and (max-width: 960px) {
+  .wy-breadcrumbs .wy-breadcrumbs-aside { display: none; }
+  .wy-breadcrumbs li.manual-meta { margin-left: auto; }
 }
 
 @media screen and (max-width: 768px) {
   .wy-nav-top {
-    border: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     border-bottom: 1px solid var(--rule);
-    padding: .45rem .8rem;
-    line-height: 44px;
+    padding: .55rem .75rem;
+    line-height: 1;
   }
-  .wy-nav-top .layouttk-home { display: block; margin: 0 auto; width: 126px; }
-  .wy-nav-top img.logo {
-    width: 100%;
-    height: auto;
-    padding: 0;
-    background: transparent;
-    border-radius: 0;
-    margin: 0;
-    vertical-align: middle;
-  }
-  .wy-nav-top .fa-bars {
-    float: left;
+  .wy-nav-top .layouttk-home img.logo { width: 140px; }
+  .wy-nav-top button {
+    display: grid;
+    place-items: center;
     color: var(--ink);
-    font-size: 1.25rem;
     width: 44px;
     height: 44px;
     border: none;
     background: transparent;
   }
+  .wy-nav-top button svg { width: 1.3rem; height: 1.3rem; }
+  .wy-nav-top::before, .wy-nav-top::after, .manual-search kbd, .wy-breadcrumbs .breadcrumb-item { display: none; }
   .wy-nav-side.shift :is(.wy-side-scroll,.wy-side-nav-search,.wy-menu-vertical) { width: 100%; }
-  .wy-nav-content-wrap .wy-nav-content { padding: 1.25rem; }
+  .wy-nav-content-wrap .wy-nav-content { padding: 1rem 1.25rem 2rem; }
+  .wy-breadcrumbs + hr { margin: .9rem 0 1.7rem; }
+  .wy-breadcrumbs li.manual-meta { gap: .65rem; }
+  .manual-meta .appearance label { width: 2.3rem; height: 2.2rem; }
   .rst-content { overflow-wrap: anywhere; }
   .rst-content pre { overflow-wrap: normal; }
 }

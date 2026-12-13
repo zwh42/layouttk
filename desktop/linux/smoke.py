@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import cairo
 from canvas import DARK, LIGHT, Camera
-from gi.repository import GLib
+from gi.repository import Gdk, GLib, Gtk
 
 
 def exercise_appearance(window):
@@ -43,10 +43,35 @@ def exercise_appearance(window):
         assert pixel(palette.layer(0)) in bytes(swatch.get_data())
 
 
+def activate(window, name, target=None):
+    action = window.lookup_action(name)
+    assert action.get_enabled(), name
+    action.activate(GLib.Variant("s", target) if target else None)
+
+
+def form(window, name):
+    dialogs = []
+    window._show_editor = dialogs.append
+    try:
+        activate(window, name)
+        if name == "vertices":
+            yield
+    finally:
+        del window._show_editor
+    (dialog,) = dialogs
+    inputs = []
+    for row in dialog.get_child():
+        if isinstance(row, Gtk.Box) and isinstance(row.get_last_child(), (Gtk.Entry, Gtk.DropDown)):
+            inputs.append(row.get_last_child())
+        if isinstance(row, Gtk.ScrolledWindow):
+            inputs.append(row.get_child().get_buffer())
+        if isinstance(row, Gtk.CheckButton):
+            inputs.append(row)
+    return inputs, dialog.get_default_widget()
+
+
 def exercise_edits(window, path):
     """Operate the real GTK forms and worker without presenting modal dialogs."""
-    from gi.repository import Gtk
-
     from viewer import displacement
 
     assert displacement("+9007199254740993") == 9007199254740993
@@ -58,34 +83,11 @@ def exercise_edits(window, path):
             continue
         raise AssertionError(f"Unexpected accepted offset {invalid}")
 
-    def activate(name):
-        action = window.lookup_action(name)
-        assert action.get_enabled(), name
-        action.activate(None)
-
-    def form(name):
-        dialogs = []
-        window._show_editor = dialogs.append
-        try:
-            activate(name)
-        finally:
-            del window._show_editor
-        (dialog,) = dialogs
-        inputs = []
-        row = dialog.get_child().get_first_child()
-        while row:
-            if isinstance(row, Gtk.Box) and isinstance(row.get_last_child(), Gtk.Entry):
-                inputs.append(row.get_last_child())
-            if isinstance(row, Gtk.ScrolledWindow):
-                inputs.append(row.get_child().get_buffer())
-            row = row.get_next_sibling()
-        return inputs, dialog.get_default_widget()
-
     canvas = window.canvas
     assert not window.unsaved and not window.can_undo and not window.can_redo
     assert not window.lookup_action("move").get_enabled()
     assert not window.lookup_action("set-text").get_enabled()
-    activate("ruler")  # Back to selection.
+    activate(window, "ruler")  # Back to selection.
     labels = [i for i in canvas.items if i["kind"] == "text"]
     if not labels:
         return
@@ -104,7 +106,7 @@ def exercise_edits(window, path):
         changed = [i for i in canvas.items if (i["cell"], i["element"]) == source]
         return changed and all(i["text"] == text for i in changed)
 
-    (buffer,), apply = form("set-text")
+    (buffer,), apply = yield from form(window, "set-text")
     assert buffer.get_text(*buffer.get_bounds(), True) == selected["text"]
     long_label = "X" * 70_000 + "\nEND"
     buffer.set_text(long_label)
@@ -129,10 +131,10 @@ def exercise_edits(window, path):
     finally:
         del window._confirm_discard
 
-    activate("undo")
+    activate(window, "undo")
     yield
     assert matches(selected["text"]) and window.can_redo and not window.unsaved
-    activate("redo")
+    activate(window, "redo")
     yield
     assert matches("QA_LABEL") and window.unsaved
     if any(i["instance_element"] is not None for i in canvas.items):
@@ -141,7 +143,7 @@ def exercise_edits(window, path):
         start = canvas.selected
         assert start["instance_element"] is not None
         x, y = start["points"][0]
-        (dx, dy), apply = form("move")
+        (dx, dy), apply = yield from form(window, "move")
         dx.set_text("1.5")
         apply.emit("clicked")
         assert not window.busy
@@ -185,15 +187,176 @@ def exercise_edits(window, path):
         )
         yield
         assert results[0]["geometry_equal"] and results[0]["stored_equal"]
-        activate("undo")
+        activate(window, "undo")
         yield
         assert window.unsaved == window.dirty
-        activate("redo")
+        activate(window, "redo")
         yield
         assert not window.unsaved and window.dirty
         window.open(copy)
         yield
         assert not window.dirty and not window.can_undo and matches("QA_LABEL")
+
+
+def exercise_drawing(window):
+    """Build, edit and read back a drawing using real GTK actions and the shared worker."""
+    canvas, settings = window.canvas, window.drawing
+
+    def click(x, y, extend=False):
+        canvas.click(*canvas.view.screen(x, y), extend)
+
+    activate(window, "tool", "path")
+    activate(window, "new")
+    yield
+    assert window.cell == "TOP" and window.path is None and not canvas.items
+    assert canvas.nm == 1 and not window.dirty and canvas.tool == "inspect"
+    assert settings.target() == (1, 0) and canvas.step == 1
+    view = canvas.view
+    settings.step.set_text("100")
+    activate(window, "tool", "rectangle")
+    assert canvas.tool == "rectangle" and canvas.step == 100
+    drag = next(
+        g
+        for g in canvas.observe_controllers()
+        if isinstance(g, Gtk.GestureDrag) and g.get_button() == Gdk.BUTTON_PRIMARY
+    )
+    x0, y0 = view.screen(-2010, -990)
+    x1, y1 = view.screen(999, 1010)
+    drag.emit("drag-begin", x0, y0)
+    drag.emit("drag-end", x1 - x0, y1 - y0)
+    yield
+    assert window.unsaved and canvas.items[0]["local_bounds"] == [-2000, -1000, 1000, 1000]
+    guarded = []
+    window._confirm_discard = guarded.append
+    try:
+        activate(window, "new")
+        assert len(guarded) == 1 and not window.busy
+    finally:
+        del window._confirm_discard
+
+    settings.use_layer((5, 2))
+    activate(window, "tool", "polygon")
+    for point in [(0, -500), (2000, -500), (2000, 1500), (0, 1500)]:
+        click(*point)
+    canvas.finish()
+    yield
+    assert len(canvas.items) == 2 and window.nav.visible_layers == {(1, 0), (5, 2)}
+    activate(window, "tool", "inspect")
+    for operation in range(4):
+        click(500, 0)
+        click(500, 0, extend=True)
+        assert window._elements() == [0, 1] and not window.lookup_action("vertices").get_enabled()
+        (choice, layer, dtype, keep), apply = yield from form(window, "boolean")
+        assert choice.get_selected() == 0 and not keep.get_active()
+        assert layer.get_text() == "5" and dtype.get_text() == "2"
+        choice.set_selected(operation)
+        layer.set_text("8")
+        keep.set_active(operation == 1)
+        apply.emit("clicked")
+        yield
+        assert (8, 2) in window.nav.visible_layers and canvas.view == view
+        if operation == 1:
+            assert len(canvas.items) == 3
+            result = next(i for i in canvas.items if i["layer"] == [8, 2])
+            assert result["local_bounds"] == [0, -500, 1000, 1000]
+        else:
+            assert window.nav.visible_layers == {(8, 2)}
+            if operation == 2:
+                assert all(i["local_bounds"][2] <= 1000 for i in canvas.items)
+        activate(window, "undo")
+        yield
+        assert len(canvas.items) == 2 and window.nav.visible_layers == {(1, 0), (5, 2)}
+
+    click(-1000, 0)
+    click(1500, 0, extend=True)
+    (dx, dy), apply = yield from form(window, "translate")
+    dx.set_text("7")
+    dy.set_text("-3")
+    apply.emit("clicked")
+    yield
+    assert sorted(i["local_bounds"][:2] for i in canvas.items) == [[-1993, -1003], [7, -503]]
+    click(-1000, 0)
+    click(1500, 0, extend=True)
+    # Drag either selected shape to move both. A single click and Escape
+    # must never mutate stored geometry. The translation snaps to a multiple
+    # of the grid and preserves the off-grid origin set by the numeric form.
+    revision = window.revision
+    drag.emit("drag-begin", *view.screen(1500, 0))
+    drag.emit("drag-end", 0, 0)
+    assert window.revision == revision and not window.busy
+    click(-1000, 0)
+    click(1500, 0, extend=True)
+    dx, dy = 212 / view.scale, 326 / view.scale
+    drag.emit("drag-begin", *view.screen(1500, 0))
+    drag.emit("drag-update", dx, dy)
+    assert canvas.drag_delta == (200, -300) and canvas.view == view
+    ghost = cairo.ImageSurface(cairo.FORMAT_ARGB32, view.width, view.height)
+    canvas._draw(canvas, cairo.Context(ghost), view.width, view.height)
+    assert canvas._key(None, Gdk.KEY_Escape, 0, 0)
+    drag.emit("drag-end", dx, dy)
+    assert not window.busy and window.revision == revision and canvas.drag_delta is None
+    drag.emit("drag-begin", *view.screen(-1000, 0))
+    drag.emit("drag-end", dx, dy)
+    yield
+    assert sorted(i["local_bounds"][:2] for i in canvas.items) == [[-1793, -1303], [207, -803]]
+    activate(window, "undo")
+    yield
+    assert window.revision == revision and canvas.view == view
+    click(-1000, 0)
+    drag.emit("drag-begin", *view.screen(-2400, 2600))
+    drag.emit("drag-end", dx, dy)
+    yield
+    assert window.revision == revision and canvas.view != view
+    canvas.move(view)
+    yield
+    click(-1000, 0)
+    click(1500, 0, extend=True)
+    activate(window, "delete")
+    yield
+    assert not canvas.items and not window.nav.layer_keys
+    activate(window, "undo")
+    yield
+    assert len(canvas.items) == 2
+    activate(window, "redo")
+    yield
+    assert not canvas.items
+    activate(window, "undo")
+    yield
+
+    window.nav.toggle_all(False)
+    yield
+    settings.use_layer((5, 2))
+    settings.width.set_text("200")
+    activate(window, "tool", "path")
+    click(-1500, 2500)
+    click(1500, 2500)
+    canvas.finish()
+    yield
+    assert window.nav.visible_layers == {(5, 2)} and len(canvas.items) == 2
+    activate(window, "tool", "inspect")
+    click(0, 2500)
+    assert canvas.selected["kind"] == "path" and not window.lookup_action("boolean").get_enabled()
+    (width, vertices), apply = yield from form(window, "vertices")
+    assert width.get_text() == "200"
+    assert vertices.get_text(*vertices.get_bounds(), True) == "-1500, 2500\n1500, 2500"
+    vertices.set_text("1.5, 0\n0, 5")
+    apply.emit("clicked")
+    assert not window.busy
+    vertices.set_text("-1600, 2600\n1600, 2600")
+    width.set_text("300")
+    apply.emit("clicked")
+    yield
+    path = next(i for i in canvas.items if i["kind"] == "path")
+    assert path["local_bounds"] == [-1600, 2450, 1600, 2750] and canvas.view == view
+    with TemporaryDirectory() as directory:
+        for extension in ("gds", "oas"):
+            copy = Path(directory) / ("drawing." + extension)
+            window.save_copy(copy)
+            yield
+            assert copy.exists() and not window.unsaved and window.path is None
+        window.open(copy)
+        yield
+        assert window.cell == "TOP" and len(canvas.items) == 3 and not window.dirty
 
 
 def exercise(window, path):
@@ -265,7 +428,8 @@ def exercise(window, path):
         assert results[0]["can_write"]
         assert results[1]["geometry_equal"] and results[1]["stored_equal"]
         yield from exercise_edits(window, path)
-        print(f"GTK smoke passed · {window.cell} · {size} objects", flush=True)
+        yield from exercise_drawing(window)
+        print(f"GTK smoke passed · {root} · {size} objects", flush=True)
 
     run = steps()
 

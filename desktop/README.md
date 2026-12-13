@@ -1,6 +1,6 @@
 # Native desktop inspection and editing
 
-The 0.6.0 desktop downloads are read-only. For editing, build the native client and its private engine together from the `codex/desktop-editing` branch.
+The 0.6.0 desktop downloads are read-only. For drawing and editing, use a development archive or build the native client and its private engine together from `codex/desktop-editing`.
 
 [Build and usage](../docs/en/desktop.rst) · [中文指南](../docs/zh-CN/desktop.rst) · [Local protocol](engine/README.md) · [100 million placement benchmark](benchmark.md)
 
@@ -14,6 +14,19 @@ The 0.6.0 desktop downloads are read-only. For editing, build the native client 
 
 A client holds camera, layer visibility, selection and ruler state. On a pan it sends a DBU window and scale. The worker prunes unrelated cell bounds and regular array ranges before producing outlines. Keep one frame in flight and discard stale replies. A proxy, a simplified path or an omitted label must never become input for saving or comparison.
 
+## Drawing in a cell
+
+Start a blank `TOP` with Command+N on macOS or Ctrl+N on Windows and Linux. At 1 nm per DBU, a snap step of 1000 DBU gives a 1 µm grid. Choose a layer and datatype. Drag opposite rectangle corners, or click polygon vertices or path centerline points and press Return to finish. Escape cancels a draft. Editing a reused cell changes every placement of its definition.
+
+- Keep draft points and ordered selections in the client. Send `draw` with snapped integer DBU points and a positive width for a path. The engine validates the submitted geometry.
+- Use `editable` to enable `translate` and `delete` for nonrepeated rectangles, polygons and paths stored directly in the displayed cell. Pass stored element indices. Keep instance movement and text changes separate.
+- In Inspect or Select, click a shape and optionally Shift-click a second. Release Shift, then drag either selected shape to preview a move. Snap the displacement to the grid, preserving the spacing and any original offsets from grid lines. Send a single `translate` on release for a nonzero move. Escape cancels. Drag on empty canvas or use Pan to navigate.
+- For **Edit Vertices**, read `geometry` for one local record. Submit `reshape` with its exact polygon vertices or path centerline points and an optional positive path width. The original and replacement have a 4096-point limit each. Preserve layer, properties and path style. Zero-width paths cannot be reshaped.
+- Select A and Shift-click B. For `boolean`, both picks must be distinct and `boolean_eligible`. Use their selection order for `difference` (A minus B). Pass the result layer and `keep_originals` explicitly. Union, intersection, difference and XOR can produce multiple polygons or an empty result. Replacing inputs and adding the result is a single undo step.
+- Treat missing eligibility flags as false. Let the engine recheck the records. Never derive new geometry from rendered outlines or array proxies.
+
+The [desktop walkthrough](../docs/en/desktop.rst) draws two 4 × 3 µm rectangles with a 2 × 2 µm overlap. It checks an 8 µm² difference in both file formats against independently constructed boxes. Development archives for macOS, Windows and Linux include `examples/booleans/inputs.oas`, the GDSII equivalent, all four results in both formats and `manifest.json`. To regenerate the [example](examples/boolean_shapes.py) in a new directory, build the engine in release mode and run `python3 desktop/examples/boolean_shapes.py work/booleans` from the repository root.
+
 ## Editing a working copy
 
 - For **Move Instance**, pass the displayed cell and the selected item's `instance_element`. The engine moves one direct reference by signed integer DBU. It rejects arrays. A nested pick moves the first reference below the displayed cell.
@@ -25,6 +38,12 @@ From the repository root, run the [independent KLayout checks](engine/tests/inte
 ```sh
 cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
 uv run --no-project --python 3.11 --with klayout==0.30.14 python desktop/engine/tests/interop.py
+```
+
+To verify the packaged exercise, pass one or more extracted `examples/booleans` directories to [the independent checker](engine/tests/verify_boolean_examples.py). It checks the file hashes and compares every layer with geometry constructed in KLayout. On macOS, `bash desktop/macos/test-canvas.sh` exercises AppKit input and the packaged engine in a hidden window.
+
+```sh
+uv run --no-project --python 3.11 --with klayout==0.30.14 python desktop/engine/tests/verify_boolean_examples.py work/booleans
 ```
 
 ## Native clients

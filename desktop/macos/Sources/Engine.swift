@@ -34,6 +34,14 @@ struct DrawItem: Decodable, Sendable {
     let path: String
     let localBounds: [Int]?
     let instanceElement: Int?
+    let editable, booleanEligible: Bool?
+}
+
+struct ShapeGeometry: Decodable, Sendable, Equatable {
+    let kind: String
+    let points: [[Int]]
+    let layer: [Int]
+    let width: Int?
 }
 
 struct Frame: Decodable, Sendable {
@@ -144,6 +152,39 @@ actor Engine {
 
     func open(_ file: URL) throws -> Inventory {
         try request("open", ["path": file.path])
+    }
+
+    func newLayout() throws -> Inventory {
+        try request("new", ["cell": "TOP", "dbu_nm": 1.0])
+    }
+
+    func draw(cell: String, layer: [Int], kind: String, points: [[Int]], width: Int? = nil) throws -> Inventory {
+        var args: [String: Any] = ["cell": cell, "layer": layer, "kind": kind, "points": points]
+        if let width { args["width"] = width }
+        return try request("draw", args)
+    }
+
+    func geometry(cell: String, element: Int) throws -> ShapeGeometry {
+        try request("geometry", ["cell": cell, "element": element])
+    }
+
+    func reshape(cell: String, element: Int, points: [[Int]], width: Int? = nil) throws -> Inventory {
+        var args: [String: Any] = ["cell": cell, "element": element, "points": points]
+        if let width { args["width"] = width }
+        return try request("reshape", args)
+    }
+
+    func translate(cell: String, elements: [Int], dx: Int, dy: Int) throws -> Inventory {
+        try request("translate", ["cell": cell, "elements": elements, "dx": dx, "dy": dy])
+    }
+
+    func delete(cell: String, elements: [Int]) throws -> Inventory {
+        try request("delete", ["cell": cell, "elements": elements])
+    }
+
+    func boolean(cell: String, elements: [Int], operation: String, layer: [Int], keepOriginals: Bool) throws -> Inventory {
+        try request("boolean", ["cell": cell, "elements": elements, "operation": operation,
+                                "layer": layer, "keep_originals": keepOriginals])
     }
 
     func frame(cell: String, window: [Int], layers: [[Int]]? = nil, scale: Double) throws -> Frame {

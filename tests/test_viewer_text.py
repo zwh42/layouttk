@@ -3,7 +3,6 @@
 from xml.etree import ElementTree as ET
 
 import pytest
-
 from layouttk import Layout
 from layouttk.text import add_polygon_text, polygon_text
 from layouttk.viewer import to_svg, write_svg, write_viewer
@@ -155,6 +154,58 @@ def test_viewer_contains_safe_cell_and_layer_controls(tmp_path):
     assert '<option value="0" selected>' in html
     assert 'id="measure"' in html and 'id="ruler"' in html
     assert "script src=" not in html
+
+
+def test_viewer_themes_only_change_automatic_layer_colors(tmp_path):
+    from html.parser import HTMLParser
+
+    class Controls(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.colors = {}
+            self.buttons = {}
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "input" and attrs["type"] == "color":
+                self.colors[attrs["aria-label"]] = attrs
+            if tag == "button":
+                self.buttons[attrs["id"]] = attrs
+
+    layout = Layout()
+    layout.add_cell("TOP")
+    layout.add_circle("TOP", (1, 0), (0, 0), 10)
+    layout.add_text("TOP", (12, 2), (15, 0), "Marker")
+    path = tmp_path / "theme.html"
+    write_viewer(layout, path, colors={(12, 2): "#123456"})
+    document = path.read_text()
+    controls = Controls()
+    controls.feed(document)
+    automatic = controls.colors["Color 1/0"]
+    assert automatic["value"] == automatic["data-light"] == "#6D3DE1"
+    assert automatic["data-dark"] == "#B498FF"
+    pinned = controls.colors["Color 12/2"]
+    assert pinned["value"] == "#123456"
+    assert "data-light" not in pinned and "data-dark" not in pinned
+    assert 'aria-label="Appearance"' in document
+    assert "prefers-color-scheme: dark" in document
+    assert controls.buttons["toggle"]["aria-controls"] == "sidebar"
+    assert all(button["aria-label"] for button in controls.buttons.values())
+    assert controls.buttons["pan"]["aria-pressed"] == "true"
+    assert controls.buttons["grid"]["aria-pressed"] == "true"
+    assert controls.buttons["labels"]["aria-pressed"] == "true"
+    assert 'id="scale"' in document
+
+    write_viewer(layout, path, colors={"default": "#AABBCC", (12, 2): "#123456"})
+    controls = Controls()
+    controls.feed(path.read_text())
+    assert controls.colors["Color 1/0"]["value"] == "#AABBCC"
+    assert controls.colors["Color 12/2"]["value"] == "#123456"
+    assert all("data-dark" not in color for color in controls.colors.values())
+
+    # A standalone SVG has neither the interactive palette nor theme dependencies.
+    svg = to_svg(layout)
+    assert "#67d1de" in svg and "var(" not in svg
 
 
 def test_irregular_array_includes_origin_and_respects_budget():

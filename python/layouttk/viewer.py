@@ -570,37 +570,168 @@ def write_svg(layout, path, *, cell=None, **options):
     Path(path).write_text(to_svg(layout, cell, **options), encoding="utf-8")
 
 
+# The HTML viewer follows the system appearance. Standalone SVG exports
+# keep their own palette and never depend on these HTML controls.
+_VIEWER_PALETTE = (
+    ("#6D3DE1", "#B498FF"),
+    ("#10796F", "#60D5BF"),
+    ("#B35524", "#F4A366"),
+    ("#3871AF", "#84BCFF"),
+    ("#B23E72", "#F994BF"),
+    ("#607B2C", "#B5CF77"),
+    ("#8E558F", "#D4A6E3"),
+    ("#56667C", "#A7BBCF"),
+)
+
 _VIEWER_CSS = """
-:root {color-scheme:dark;font:15px/1.45 system-ui,sans-serif;color:#ecf2f6;background:#161c20}
+:root {
+  color-scheme:light; --canvas:#FFFFFF; --side:#FAF9FC; --ink:#211D2B; --muted:#655F73;
+  --line:#ECEAF2; --accent:#6D3DE1; --tint:#EEE8FF; --edge:#DAD6E4; --copper:#B35524;
+  --bar:56px; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  background:var(--canvas); color:var(--ink); accent-color:var(--accent);
+}
+:root[data-theme=dark] {
+  color-scheme:dark; --canvas:#17141F; --side:#1E1B27; --ink:#F6F4FC; --muted:#BDB6CD;
+  --line:#302B3C; --accent:#B498FF; --tint:#392D53; --edge:#494255; --copper:#F4A366;
+}
 * {box-sizing:border-box}
-body {margin:0;display:grid;grid-template-columns:minmax(14rem,19rem) 1fr;height:100dvh}
-aside {overflow:auto;padding:1rem;border-right:1px solid #41494d}
-h1 {font-size:1.2rem;margin:0 0 1rem} h2 {font-size:1rem;margin:1.5rem 0 .5rem}
-button,select,input {font:inherit;accent-color:#67d1de}
-button,select {padding:.3rem .5rem;background:#283237;color:inherit;border:1px solid #657176;border-radius:4px}
-button {cursor:pointer} button[aria-pressed=true] {background:#29606a}
-.controls {display:flex;gap:.4rem;flex-wrap:wrap;margin:.6rem 0}
-.field {display:grid;grid-template-columns:4rem 1fr;gap:.5rem;margin:.4rem 0;align-items:center}
-select {min-width:0} .layer {display:grid;grid-template-columns:1fr 2.2rem 5.6rem;gap:.3rem;margin:.3rem 0;align-items:center}
-input[type=color] {width:2rem;height:2rem;padding:0} small {color:#b6c6cb}
-main {min-width:0;min-height:0;display:flex;flex-direction:column}
-#drawing {width:100%;height:100%;flex:1;min-height:0;touch-action:none;background:#10171b;cursor:grab}
+body {margin:0; display:flex; height:100vh; height:100dvh}
+button,select,input {color:inherit; font:inherit; margin:0; cursor:pointer}
+button,select {border:1px solid transparent; border-radius:8px; height:32px}
+button {display:inline-flex; gap:6px; align-items:center; justify-content:center; background:none}
+select {min-width:0; background:var(--canvas); border-color:var(--edge); padding:0 6px}
+button:hover {background:var(--line)}
+button[aria-pressed=true] {background:var(--tint); color:var(--accent)}
+:focus-visible {outline:2px solid var(--accent); outline-offset:2px}
+aside {flex:0 0 272px; background:var(--side); border-right:1px solid var(--line); overflow:auto}
+h1,header {display:flex; align-items:center; height:var(--bar); border-bottom:1px solid var(--line)}
+h1 {gap:9px; margin:0; padding:0 18px; letter-spacing:-.8px; font-size:21px; font-weight:650}
+h1 svg {color:var(--accent); width:28px; height:28px}
+section {padding:16px; border-bottom:1px solid var(--line)}
+.field,.layer {display:grid; align-items:center; gap:8px}
+.field {grid-template-columns:48px minmax(0,1fr); color:var(--muted); font-size:13px}
+.field + .field {margin-top:10px}
+.field select {color:var(--ink)}
+h2 {margin:0; font-weight:600; font-size:14px}
+.heading {display:flex; align-items:center; gap:6px; margin-bottom:5px}
+.heading span {margin-right:auto; color:var(--muted); font-size:13px}
+.heading button {color:var(--accent); font-size:13px; font-weight:500; padding:0 5px}
+.layer {grid-template-columns:minmax(0,1fr) 28px 102px; min-height:40px; font-variant-numeric:tabular-nums}
+.layer label {cursor:pointer; display:flex; align-items:center; gap:8px; min-height:36px; overflow-wrap:anywhere}
+.layer select {font-size:13px; text-transform:capitalize; background-color:transparent}
+.layer label:has(:not(:checked)) {color:var(--muted)}
+input[type=checkbox] {width:16px; height:16px; flex-shrink:0}
+input[type=color] {appearance:none; background:none; border:0; padding:4px; width:28px; height:28px}
+input[type=color]::-webkit-color-swatch-wrapper {padding:0}
+input[type=color]::-webkit-color-swatch {border-radius:5px; border:1px solid #0002}
+input[type=color]::-moz-color-swatch {border-radius:5px; border:1px solid #0002}
+aside p {margin:16px; color:var(--muted); font-size:13px; line-height:1.6}
+main {display:flex; flex:1; min-width:0; flex-direction:column}
+header {flex:none; gap:12px; padding:0 14px; font-size:13px; font-weight:500}
+header button {height:34px; min-width:34px; padding:0 7px}
+header svg {width:18px; height:18px; stroke:currentColor; stroke-width:1.7; stroke-linecap:round;
+  stroke-linejoin:round; fill:none}
+.tools {display:flex; align-items:center; gap:3px}
+.tools + .tools {border-left:1px solid var(--line); padding-left:12px}
+.appearance {margin-left:auto}
+.appearance label svg {display:none}
+button[hidden] {display:none}
+#drawing {width:100%; height:100%; flex:1; min-height:0; touch-action:none; cursor:grab; outline-offset:-3px}
+#drawing:active {cursor:grabbing}
 #drawing.crosshair {cursor:crosshair}
-output {padding:.5rem 1rem;background:#20282d;font-variant-numeric:tabular-nums}
-@media(max-width:650px) {body{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{max-height:35dvh;border-bottom:1px solid #41494d}.layer{max-width:24rem}}
+#drawing.grid {
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),
+    linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:var(--step) var(--step);
+}
+#drawing [id^=box-] rect {stroke:var(--muted)}
+footer {display:flex; gap:20px; align-items:center; padding:8px 16px; min-height:42px;
+  border-top:1px solid var(--line); color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums}
+#scale {flex:none; white-space:nowrap; font-size:12px; text-align:center; color:var(--ink); line-height:1.2}
+#scale::after {content:""; display:block; height:4px; margin-top:2px; border:solid; border-width:0 1px 1px}
+#cursor {margin-left:auto; white-space:pre}
+output {overflow-wrap:anywhere; max-height:25vh; overflow:auto}
+@media(max-width:980px) {
+  header {gap:6px; padding:0 8px}
+  header span {display:none}
+  .tools + .tools {padding-left:6px}
+}
+@media(max-width:740px) {
+  aside {position:absolute; width:min(300px,100%); top:var(--bar); bottom:0; z-index:1;
+    box-shadow:8px 10px 24px #1B123415}
+  aside h1 {border:none}
+  section {padding-top:8px}
+  .layer {min-height:44px}
+  header button,.field select {height:38px}
+  footer {gap:12px; padding:8px}
+  #cursor {display:none}
+}
+@media(max-width:500px) {
+  header {gap:2px; padding:0 4px}
+  .tools {gap:0}
+  .tools + .tools {padding-left:2px}
+  .appearance label {position:relative; overflow:hidden; width:34px; height:38px; display:grid; place-items:center}
+  .appearance label svg {display:block}
+  .appearance label:focus-within {outline:2px solid var(--accent); border-radius:8px}
+  #theme {position:absolute; inset:0; width:100%; height:100%; opacity:0}
+}
+@media(max-width:360px) {
+  header button,.appearance label {min-width:30px; width:30px; padding:0}
+}
 """
 
 _VIEWER_SCRIPT = """
 const byId = id => document.getElementById(id);
-const svg = byId('drawing'), ns = svg.namespaceURI;
+const svg = byId('drawing');
 const cell = byId('cell'), depth = byId('depth'), root = byId('root-cell');
-const line = byId('ruler'), status = byId('status');
+const line = byId('ruler'), status = byId('status'), cursor = byId('cursor');
 const dbu = Number(svg.dataset.dbuMeters), cache = byId('depth-cache');
 const point = (x, y) => new DOMPoint(x, y);
 const scenePoint = e => point(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
 const viewBox = () => ['x','y','width','height'].map(k => svg.viewBox.baseVal[k]);
-const setView = v => svg.setAttribute('viewBox', v.join(' '));
 const fmt = n => Number(n.toPrecision(7)).toString();
+const sidebar = byId('sidebar'), toggle = byId('toggle'), grid = byId('grid');
+const compact = matchMedia('(max-width:740px)');
+function showSidebar(show) {
+  sidebar.hidden = !show;
+  toggle.setAttribute('aria-expanded',String(show));
+}
+function adaptLayout() { showSidebar(!compact.matches); }
+adaptLayout();
+compact.addEventListener('change',adaptLayout);
+toggle.onclick = () => {
+  showSidebar(sidebar.hidden);
+  if (!sidebar.hidden) cell.focus();
+};
+grid.onclick = () => grid.setAttribute('aria-pressed',String(svg.classList.toggle('grid')));
+const labels = byId('labels');
+labels.hidden = !svg.querySelector('text');
+labels.onclick = () => {
+  const show = labels.getAttribute('aria-pressed') !== 'true';
+  labels.setAttribute('aria-pressed',String(show));
+  svg.style.setProperty('--labels',show ? 'visible' : 'hidden');
+};
+// Anchor the grid at the layout origin, accounting for SVG letterboxing.
+// Below one DBU only the scale bar subdivides further.
+function updateScale() {
+  const matrix = svg.getScreenCTM(), bounds = svg.getBoundingClientRect();
+  if (!matrix || !(matrix.a > 0)) return;
+  const target = 100 / matrix.a, power = 10 ** Math.floor(Math.log10(target));
+  const step = (target >= 5 * power ? 5 : target >= 2 * power ? 2 : 1) * power;
+  const interval = Math.max(1, Math.round(step)) * matrix.a;
+  const x = (matrix.e - bounds.left) % interval, y = (matrix.f - bounds.top) % interval;
+  svg.style.setProperty('--step',interval+'px');
+  svg.style.backgroundPosition = x+'px '+y+'px';
+  const scale = byId('scale'), metres = step * dbu;
+  scale.style.width = step * matrix.a+'px';
+  scale.textContent = metres < 1e-6 ? fmt(metres * 1e9)+' nm' :
+    metres < 1e-3 ? fmt(metres * 1e6)+' µm' : fmt(metres * 1e3)+' mm';
+}
+new ResizeObserver(updateScale).observe(svg);
+function setView(v) {
+  svg.setAttribute('viewBox', v.join(' '));
+  updateScale();
+}
 function fit() { setView(cell.selectedOptions[0].dataset.view.split(' ').map(Number)); }
 function limited(id, n) {
   const key = id + '-depth-' + n;
@@ -616,12 +747,21 @@ function limited(id, n) {
 }
 let start = null, drag = null, mode = 'pan';
 const selection = byId('zoom-selection');
-function resetRuler() { start = null; line.setAttribute('visibility','hidden'); status.textContent = 'Ready'; }
+function resetRuler() {
+  start = null;
+  line.setAttribute('visibility','hidden');
+  status.textContent = mode === 'measure' ? 'Select the first point' :
+    mode === 'box' ? 'Drag a rectangle to zoom' : cell.title + ' · ' + fmt(dbu * 1e9) + ' nm / DBU';
+}
 function selectCell() {
   cache.replaceChildren();
   const id = cell.value, n = depth.value;
   root.setAttribute('href','#' + (n === '' ? id : limited(id, Number(n))));
-  svg.setAttribute('aria-label',cell.selectedOptions[0].textContent);
+  const name = cell.selectedOptions[0].textContent;
+  cell.title = name;
+  svg.setAttribute('aria-label',name);
+  svg.querySelector('title').textContent = name;
+  document.title = name + ' · layouttk';
   resetRuler();
 }
 cell.onchange = () => { selectCell(); fit(); };
@@ -638,13 +778,14 @@ svg.addEventListener('wheel', e => {
   e.preventDefault(); zoom(Math.exp(Math.sign(e.deltaY) * 0.15),scenePoint(e));
 }, {passive:false});
 function setMode(next) {
+  endDrag();
   mode = next; resetRuler();
+  byId('pan').setAttribute('aria-pressed',String(mode === 'pan'));
   byId('measure').setAttribute('aria-pressed',String(mode === 'measure'));
   byId('box-zoom').setAttribute('aria-pressed',String(mode === 'box'));
   svg.classList.toggle('crosshair',mode !== 'pan');
-  if (mode === 'measure') status.textContent = 'Select the first point';
-  if (mode === 'box') status.textContent = 'Drag a rectangle to zoom';
 }
+byId('pan').onclick = () => setMode('pan');
 byId('measure').onclick = () => setMode(mode === 'measure' ? 'pan' : 'measure');
 byId('box-zoom').onclick = () => setMode(mode === 'box' ? 'pan' : 'box');
 function ruler(p) {
@@ -656,7 +797,12 @@ function ruler(p) {
     ' µm · Δx ' + fmt(dx) + ' · Δy ' + fmt(dy);
 }
 svg.addEventListener('pointerdown',e => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || !e.isPrimary) return;
+  if (compact.matches && !sidebar.hidden) {
+    showSidebar(false);
+    return;
+  }
+  svg.focus({preventScroll:true});
   if (mode === 'measure') {
     const p = scenePoint(e);
     if (start) { ruler(p); start=null; } else { start=p; ruler(p); }
@@ -677,8 +823,12 @@ svg.addEventListener('pointermove',e => {
     } else {
       const [x,y,w,h] = drag.box; setView([x+a.x-b.x,y+a.y-b.y,w,h]);
     }
-  } else if (mode === 'measure' && start) ruler(scenePoint(e));
+  }
+  const p = scenePoint(e);
+  if (mode === 'measure' && start) ruler(p);
+  cursor.textContent = 'X ' + Math.round(p.x) + '   Y ' + Math.round(-p.y) + ' DBU';
 });
+svg.onpointerleave = () => { cursor.textContent = ''; };
 function endDrag() { drag=null; selection.setAttribute('visibility','hidden'); }
 svg.addEventListener('pointerup',e => {
   if (drag?.select && Math.abs(e.clientX-drag.x) >= 4 && Math.abs(e.clientY-drag.y) >= 4) {
@@ -710,6 +860,7 @@ function inspect(node, p, cellName) {
   if (!tag || svg.style.getPropertyValue('--'+node.getAttribute('class')+'-display') === 'none') return;
   let hit;
   if (node.tagName === 'text') {
+    if (labels.getAttribute('aria-pressed') === 'false') return;
     const b = node.getBBox();
     hit = p.x >= b.x && p.y >= b.y && p.x <= b.x+b.width && p.y <= b.y+b.height;
   } else if (node.tagName === 'polyline') hit = node.isPointInStroke(p);
@@ -724,11 +875,22 @@ svg.addEventListener('dblclick', e => {
   const p = scenePoint(e);
   status.textContent = inspect(root,point(p.x,-p.y),'') || 'No shape at this point';
 });
-svg.addEventListener('keydown',e => {
-  if (e.key === 'Escape') { endDrag(); setMode('pan'); return; }
-  if (e.key === '+' || e.key === '=') zoom(0.8);
+document.addEventListener('keydown',e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') {
+    if (compact.matches && !sidebar.hidden) { showSidebar(false); toggle.focus(); }
+    else setMode('pan');
+    return;
+  }
+  if (e.target.matches('input,select')) return;
+  if (e.key === 'p') setMode('pan');
+  else if (e.key === 'b') setMode('box');
+  else if (e.key === 'm') setMode('measure');
+  else if (e.key === 'g') grid.click();
+  else if (e.key === 'l' && !labels.hidden) labels.click();
+  else if (e.key === '+' || e.key === '=') zoom(0.8);
   else if (e.key === '-') zoom(1.25);
-  else if (e.key === 'Home') fit();
+  else if (e.key === 'Home' || e.key === 'f') fit();
   else {
     const shifts = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
     if (!(e.key in shifts)) return;
@@ -737,7 +899,31 @@ svg.addEventListener('keydown',e => {
   }
   e.preventDefault();
 });
-for (const row of document.querySelectorAll('.layer')) {
+const theme = byId('theme'), systemDark = matchMedia('(prefers-color-scheme: dark)');
+const layers = document.querySelectorAll('.layer');
+function changeTheme() {
+  const system = systemDark.matches ? 'dark' : 'light';
+  const scheme = theme.value === 'system' ? system : theme.value;
+  document.documentElement.dataset.theme = scheme;
+  for (const row of layers) {
+    const color = row.querySelector('input[type=color]');
+    if (color.dataset[scheme]) {
+      color.value = color.dataset[scheme];
+      row.dispatchEvent(new Event('input'));
+    }
+  }
+}
+theme.onchange = changeTheme;
+systemDark.addEventListener('change',changeTheme);
+function showLayers(visible) {
+  for (const row of layers) {
+    row.querySelector('input[type=checkbox]').checked = visible;
+    row.dispatchEvent(new Event('input'));
+  }
+}
+byId('all').onclick = () => showLayers(true);
+byId('none').onclick = () => showLayers(false);
+for (const row of layers) {
   const layer = row.dataset.layer, [show,color,pattern] = row.querySelectorAll('input, select');
   function update() {
     svg.style.setProperty('--'+layer+'-display',show.checked ? 'inline' : 'none');
@@ -750,8 +936,14 @@ for (const row of document.querySelectorAll('.layer')) {
     if (outline) svg.style.removeProperty('--'+layer+'-wire-filter');
     else svg.style.setProperty('--'+layer+'-wire-filter','none');
   }
+  // A manual swatch change, like a Python override, applies in both appearances.
+  color.oninput = color.onchange = () => {
+    delete color.dataset.light;
+    delete color.dataset.dark;
+  };
   row.addEventListener('input',update); row.addEventListener('change',update); update();
 }
+changeTheme();
 selectCell();
 """
 
@@ -809,6 +1001,8 @@ def _pattern_tiles(defs, lid, pitch, color):
 
 def _viewer_outlines(drawing, pitch):
     for shape in drawing.defs.iter():
+        if shape.tag == "text":
+            shape.set("visibility", "var(--labels, visible)")
         if shape.tag in ("polygon", "circle") and "data-layer" in shape.attrib:
             shape.set("stroke", f"var(--{shape.get('class')}-edge, none)")
             shape.set("vector-effect", "non-scaling-stroke")
@@ -866,7 +1060,8 @@ def write_viewer(
     depth=0 draws the selected cell and outlines its direct references. None
     draws the full hierarchy. colors maps layer/type pairs to #rrggbb colors;
     patterns accepts names or gdspy indices 0 through 9. The 'default' key
-    supplies a fallback color or pattern. max_instances bounds each cell's
+    supplies a fallback color or pattern. Only unspecified colors follow
+    system, light or dark appearance. max_instances bounds each cell's
     rendered instance count. The viewer names distances in DBU and micrometres.
     """
     drawing = _Drawing(
@@ -882,13 +1077,15 @@ def write_viewer(
     if depth is not None and (not isinstance(depth, int) or depth < 0):
         raise ValueError("depth must be a nonnegative integer or None")
     drawing.svg.set("tabindex", "0")
+    drawing.svg.set("aria-describedby", "help")
+    drawing.svg.set("class", "grid")
     SubElement(drawing.defs, "g", {"id": "depth-cache"})
     SubElement(
         drawing.svg,
         "line",
         {
             "id": "ruler",
-            "stroke": "#ffffff",
+            "stroke": "var(--copper)",
             "stroke-width": "2",
             "pointer-events": "none",
             "vector-effect": "non-scaling-stroke",
@@ -900,9 +1097,9 @@ def write_viewer(
         "rect",
         {
             "id": "zoom-selection",
-            "fill": "#67d1de",
+            "fill": "var(--accent)",
             "fill-opacity": "0.15",
-            "stroke": "#67d1de",
+            "stroke": "var(--accent)",
             "stroke-dasharray": "4 2",
             "pointer-events": "none",
             "vector-effect": "non-scaling-stroke",
@@ -932,7 +1129,13 @@ def write_viewer(
     _viewer_outlines(drawing, pitch)
     colors, patterns = colors or {}, patterns or {}
     for i, (tag, lid) in enumerate(drawing.layers.items()):
-        color = colors.get(tag, colors.get("default", _COLORS[i % len(_COLORS)]))
+        light, dark = _VIEWER_PALETTE[i % len(_VIEWER_PALETTE)]
+        color = colors.get(tag, colors.get("default", light))
+        themed = (
+            ""
+            if tag in colors or "default" in colors
+            else f' data-light="{light}" data-dark="{dark}"'
+        )
         if (
             len(color) != 7
             or color[0] != "#"
@@ -959,20 +1162,81 @@ def write_viewer(
         checked = "" if tag in hidden_layers else " checked"
         layers.append(
             f'<div class="layer" data-layer="{lid}"><label><input type="checkbox"{checked}> {label}</label>'
-            f'<input type="color" aria-label="Color {label}" value="{color}">'
+            f'<input type="color" aria-label="Color {label}" value="{color}"{themed}>'
             f'<select aria-label="Pattern {label}">{pattern_options}</select></div>'
         )
     svg = tostring(drawing.svg, encoding="unicode")
     document = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(_xml_text(drawing.cell))} · Layout viewer</title><style>{_VIEWER_CSS}</style></head><body>
-<aside><h1>Layout viewer</h1>
-<label class="field">Cell <select id="cell" aria-label="Cell">{cells}</select></label>
-<label class="field">Depth <select id="depth" aria-label="Depth">{"".join(depth_options)}</select></label>
-<div class="controls"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button>
-<button id="fit">Fit</button><button id="box-zoom" aria-pressed="false">Box zoom</button><button id="measure" aria-pressed="false">Measure</button></div>
-<small>Drag to pan. Scroll to zoom or Shift-drag a rectangle. Double-click a shape to inspect it. Measure between two points.</small>
-<h2>Layers</h2>{"".join(layers)}</aside>
-<main>{svg}<output id="status" aria-live="polite">Ready</output></main>
+<title>{escape(_xml_text(drawing.cell))} · layouttk</title><style>{_VIEWER_CSS}</style></head><body>
+<aside id="sidebar" aria-label="Layout settings">
+<h1><svg aria-hidden="true" viewBox="0 0 100 100" fill="currentColor">
+  <path d="M6 6H22V48A30 30 0 0 0 52 78H94V94H52A46 46 0 0 1 6 48Z"/>
+  <path d="M33 6H49V48A3 3 0 0 0 52 51H94V67H52A19 19 0 0 1 33 48Z"/>
+  <circle cx="78" cy="22" r="15"/>
+</svg>layouttk</h1>
+<section aria-label="Hierarchy">
+  <label class="field">Cell <select id="cell" aria-label="Cell">{cells}</select></label>
+  <label class="field">Depth <select id="depth" aria-label="Depth">{"".join(depth_options)}</select></label>
+</section>
+<section aria-labelledby="layers">
+  <div class="heading"><h2 id="layers">Layers</h2><span>{len(layers)}</span>
+    <button id="all" aria-label="Show all layers">All</button>
+    <button id="none" aria-label="Hide all layers">None</button>
+  </div>
+  {"".join(layers) or "No layers"}
+</section>
+<p id="help">Drag to pan. Scroll to zoom or Shift-drag a rectangle. Double-click a shape to inspect it.</p>
+<p>Use the arrow keys to pan, + and − to zoom, and Home to fit. Press Escape to return to pan.</p>
+</aside>
+<main>
+<header aria-label="Viewer controls">
+  <button id="toggle" title="Toggle sidebar" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+  </button>
+  <div class="tools" role="group" aria-label="Navigation">
+    <button id="pan" title="Pan (P)" aria-label="Pan" aria-pressed="true">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1c-3 0-5-2-6-4l-3-5a1.6 1.6 0 0 1 2.5-2z"/></svg>
+      <span>Pan</span>
+    </button>
+    <button id="box-zoom" title="Box zoom (B)" aria-label="Box zoom" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M9 12h6m-3-3v6"/></svg>
+      <span>Box zoom</span>
+    </button>
+    <button id="measure" title="Measure (M)" aria-label="Measure" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3"/></svg>
+      <span>Measure</span>
+    </button>
+  </div>
+  <div class="tools" role="group" aria-label="Zoom">
+    <button id="out" aria-label="Zoom out" title="Zoom out (−)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/></svg>
+    </button>
+    <button id="in" aria-label="Zoom in" title="Zoom in (+)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg>
+    </button>
+    <button id="fit" aria-label="Fit" title="Fit (F or Home)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><rect x="8" y="9" width="8" height="6" rx="1"/></svg>
+      <span>Fit</span>
+    </button>
+  </div>
+  <div class="tools appearance" role="group" aria-label="Display">
+    <button id="grid" aria-label="Show grid" title="Toggle grid (G)" aria-pressed="true">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></svg>
+    </button>
+    <button id="labels" aria-label="Show labels" title="Toggle labels (L)" aria-pressed="true">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8V5h14v3M12 5v14m-4 0h8"/></svg>
+    </button>
+    <label title="Appearance">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+      <select id="theme" aria-label="Appearance">
+        <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+      </select>
+    </label>
+  </div>
+</header>
+{svg}
+<footer><div id="scale"></div><output id="status" aria-live="polite"></output><span id="cursor"></span></footer>
+</main>
 <script>{_VIEWER_SCRIPT}</script></body></html>"""
     Path(path).write_text(document, encoding="utf-8")

@@ -231,7 +231,7 @@ layouttk inventory roi-hier.oas --top WIN_1 --format json
 | 导出或恢复完整的存储记录 | `model export` 和 `model import` 用带版本号的 JSON 交换数据，包括属性类型和紧凑重复。 |
 | 改变坐标网格 | `resample` 保持实际尺寸，`reinterpret-dbu` 保持坐标数字并改变实际尺寸。两者都用 `--dbu-nm`。 |
 | 把黑白图变成版图，或把版图窗口变成图片 | `raster add-mask`、`raster to-mask` 或 `raster png`。图片第 0 行在最上面。 |
-| 生成可在浏览器打开的预览 | `view svg`、`view html` 或 `view fragment`。HTML 可开关图层。 |
+| 分享版图预览 | `view html` 生成离线交互预览，`view svg` 生成静态图，`view fragment` 生成可嵌入其他 SVG 的图形组。 |
 | 读取 GDSII 单位或核对文件内容 | `gds units`、`gds index`、`gds hash` 和 `gds timestamp`。用 `gds --help` 查看原始单元和记录操作。 |
 
 ### 从一层中挖去另一层
@@ -245,6 +245,18 @@ layouttk view html result.gds result.html --cell TOP
 ```
 
 用 KLayout 打开 `result.gds`，或在浏览器里打开 `result.html`。如果两层相减后没有图形，`TOP` 仍然存在，多边形数量为零。
+
+### 分享单个单元的离线预览
+
+```sh
+layouttk view html chip.oas chip.html --cell TOP --layer 7/0 --layer 8/0
+```
+
+只需发送 `chip.html`。文件包含 `TOP` 中指定两层放置后的轮廓和标签，也包含来自子单元的图形。省略 `--layer` 会导出所有层。侧栏可切换已导出图层的可见性。要在浏览器中切换单元或调整层级深度，可改用 Python 的 `write_viewer` 导出。
+
+用启用了 JavaScript 的浏览器在本地打开文件。源码版可选择跟随系统（**System**）、浅色（**Light**）或深色（**Dark**）。拖动平移，滚轮缩放，按 **F** 显示整个单元。按 **G** 开关网格，按 **L** 开关文字标签。按 **M** 后依次点击两点，可估算实际距离。光标坐标以 DBU 显示。按 **P** 回到平移模式。
+
+三种 `view` 命令都需要指定 `--cell`。默认的 `--limit 1000000` 限制展开后的放置和记录总数，超限时命令失败。若只关心大版图的一小块区域，可先用 `clip` 生成裁片。曲线轮廓的默认容差为 `--tolerance-dbu 0.25`。关键尺寸应在原始版图中核对。
 
 ### 自动化参考
 
@@ -261,7 +273,7 @@ layouttk view html result.gds result.html --cell TOP
 
 多数坐标用 `[x,y]` 表示。`model` 和 `query elements` 返回完整记录，坐标用含 `x`、`y` 的对象表示，属性包含值类型。`query polygons --placed` 把放置后合并的材料拆成独立填充的多边形。`edit` 的 `add_packed_polygons` 可用 `vertices` 和 `indptr` 写回。`indptr` 记录每个轮廓的起始位置，第一项为 0，最后一项为顶点总数。NumPy、PyTorch、DLPack 的内存共享及用户函数回调属于 Python 或 Rust 进程内接口。采样后的坐标和宽度可传给命令行几何方法。
 
-预览和图像命令的 `--limit` 控制展开规模。栅格化按像素中心采样，窗口宽高须能被 `--pixel-size` 整除。对于大文件，若只想查看一个小区域，可先用 `clip` 生成裁片。
+图像命令的 `--limit` 控制展开规模。栅格化按像素中心采样，窗口宽高须能被 `--pixel-size` 整除。对于大文件，若只想查看一个小区域，可先用 `clip` 生成裁片。
 
 ### 按顺序运行多条命令
 

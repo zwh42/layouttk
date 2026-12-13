@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum EditTarget: Hashable, Identifiable {
+    case geometry(cell: String, elements: [Int])
     case instance(parent: String, element: Int)
     case label(definition: String, element: Int, original: String)
 
@@ -50,7 +51,7 @@ struct EditSheet: View {
 
     private var canApply: Bool {
         switch target {
-        case .instance:
+        case .instance, .geometry:
             guard let dx = EditTarget.displacement(x), let dy = EditTarget.displacement(y) else { return false }
             return dx != 0 || dy != 0
         case .label(_, _, let original):
@@ -62,6 +63,9 @@ struct EditSheet: View {
         guard canApply else { return }
         model.editTarget = nil
         switch target {
+        case .geometry(let cell, let elements):
+            guard let dx = EditTarget.displacement(x), let dy = EditTarget.displacement(y) else { return }
+            model.translate(cell: cell, elements: elements, dx: dx, dy: dy)
         case .instance(let parent, let element):
             guard let dx = EditTarget.displacement(x), let dy = EditTarget.displacement(y) else { return }
             model.move(parent: parent, element: element, dx: dx, dy: dy)
@@ -79,12 +83,15 @@ struct EditSheet: View {
                 Text("Reference \(element) in \(parent)").font(.body.monospaced()).textSelection(.enabled)
                 Text("Moves the whole direct instance, including its descendants. All uses of the parent cell reflect this change.")
                     .fixedSize(horizontal: false, vertical: true)
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-                    deltaRow("ΔX", value: $x, field: .x)
-                    deltaRow("ΔY", value: $y, field: .y)
-                }
-                Text("Enter signed whole DBU. Positive X goes right and positive Y goes up.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                displacement
+            case .geometry(let cell, let elements):
+                Label("Move Selection", systemImage: "arrow.up.and.down.and.arrow.left.and.right")
+                    .font(.title3.bold())
+                Text("\(cell) · \(elements.map(String.init).joined(separator: ", "))")
+                    .font(.body.monospaced()).textSelection(.enabled)
+                Text("Moves the selected geometry in every placement of this cell.")
+                    .fixedSize(horizontal: false, vertical: true)
+                displacement
             case .label(let cell, let element, _):
                 Label("Edit Label", systemImage: "character.cursor.ibeam").font(.title3.bold())
                 Text("Text record \(element) in \(cell)").font(.body.monospaced()).textSelection(.enabled)
@@ -106,8 +113,17 @@ struct EditSheet: View {
         .padding(24)
         .frame(width: 430)
         .onAppear {
-            if case .instance = target { focus = .x } else { focus = .text }
+            if case .label = target { focus = .text } else { focus = .x }
         }
+    }
+
+    @ViewBuilder private var displacement: some View {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+            deltaRow("ΔX", value: $x, field: .x)
+            deltaRow("ΔY", value: $y, field: .y)
+        }
+        Text("Enter signed whole DBU. Positive X goes right and positive Y goes up.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func deltaRow(_ axis: String, value: Binding<String>, field: Field) -> some View {

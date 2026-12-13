@@ -12,9 +12,11 @@ internal sealed record Layer(uint Number, uint Datatype, string? Name)
 {
     public override string ToString() => $"{Number}/{Datatype}";
 }
+internal sealed record StoredGeometry(string Kind, long[][] Points, uint[] Layer, long? Width);
 internal sealed record Frame(Item[] Items, bool Truncated);
 internal sealed record Item(string Kind, uint[] Layer, long[][] Points, string? Text,
-    string Cell, int Element, string Path, long[]? LocalBounds, int? InstanceElement);
+    string Cell, int Element, string Path, long[]? LocalBounds, int? InstanceElement,
+    bool Editable = false, bool BooleanEligible = false);
 internal sealed record Check(bool CanWrite, Diagnostic[] Diagnostics);
 internal sealed record Diagnostic(string? Cell, string Field, string Reason);
 internal sealed record Comparison(bool GeometryEqual, bool StoredEqual, bool LibraryPropertiesDiffer,
@@ -84,6 +86,31 @@ internal sealed class Engine : IDisposable
 
     public Task<Document> Open(string path) =>
         Send<Document>(id => new { id, op = "open", path = Path.GetFullPath(path) });
+
+    public Task<Document> New() =>
+        Send<Document>(id => new { id, op = "new", cell = "TOP", dbu_nm = 1.0 });
+
+    public Task<Document> Draw(string cell, uint[] layer, string kind, long[][] points, long width) =>
+        Send<Document>(id => kind == "path"
+            ? new { id, op = "draw", cell, layer, kind, points, width }
+            : new { id, op = "draw", cell, layer, kind, points });
+
+    public Task<StoredGeometry> Geometry(string cell, int element) =>
+        Send<StoredGeometry>(id => new { id, op = "geometry", cell, element });
+
+    public Task<Document> Reshape(string cell, int element, long[][] points, long? width) =>
+        Send<Document>(id => width.HasValue
+            ? new { id, op = "reshape", cell, element, points, width }
+            : new { id, op = "reshape", cell, element, points });
+
+    public Task<Document> Translate(string cell, int[] elements, long dx, long dy) =>
+        Send<Document>(id => new { id, op = "translate", cell, elements, dx, dy });
+
+    public Task<Document> Delete(string cell, int[] elements) =>
+        Send<Document>(id => new { id, op = "delete", cell, elements });
+
+    public Task<Document> Boolean(string cell, int[] elements, string operation, uint[] layer, bool keepOriginals) =>
+        Send<Document>(id => new { id, op = "boolean", cell, elements, operation, layer, keepOriginals });
 
     public Task<Document> Move(string cell, int element, long dx, long dy) =>
         Send<Document>(id => new { id, op = "move", cell, element, dx, dy });

@@ -107,7 +107,25 @@ other_layers = LayerSet(chip.cell("TOP").layers()) - metal
 - `Property.gds(attribute, payload_bytes)` 构造数值型 GDSII 元素属性，`Property.named(name, *values)` 构造 OASIS 属性。`PropertyValue` 和 `ValueType` 可保留带符号类型、精确有理数和字符串种类。`TableRef` 指向特定 OASIS 名称或字符串表项。
 - `analysis.query_window(layout, name, ((xmin, ymin), (xmax, ymax)))` 返回与窗口有正面积相交的完整轮廓，使用根单元坐标。`analysis.clip_windows(layout, name, windows)` 按窗口返回各层裁剪后的 `Region`。
 - `analysis.compare_layouts(left, right)` 分别报告库、单元定义和逐层几何异或。`geometry_equal` 只比较填充材料，`equal` 比较全部结果。物理网格不兼容时，查看 `geometry_error` 并显式换到共同网格。
-- `write_viewer(layout, path, cell=...)` 输出离线 HTML。`write_svg` 输出静态图，`svg_fragment` 可嵌入单元或元素。`GdsWriter` 分段写入完整 GDSII 单元，`get_binary_cells` 读取原始单元结构，`gdsii_hash` 计算忽略时间戳的内容摘要。
+- `GdsWriter` 分段写入完整 GDSII 单元，`get_binary_cells` 读取原始单元结构，`gdsii_hash` 计算忽略时间戳的内容摘要。
+
+## 离线查看层级版图
+
+`write_viewer` 生成一份独立的 HTML 文件，接收方可在启用 JavaScript 的浏览器中离线打开。需要静态图时用 `write_svg`，要把单元或元素嵌入其他 SVG 时用 `svg_fragment`。
+
+```python
+from layouttk import Layout, write_viewer
+
+layout = Layout.read("chip.oas", top="TOP", layers=[(7, 0), (8, 0)])
+write_viewer(
+    layout, "review.html", cell="TOP", depth=0,
+    hidden_layers=[(8, 0)], patterns={(7, 0): "hatch"},
+)
+```
+
+HTML 包含**已载入版图中的所有单元**。要限制分享范围，读取时指定 `top` 和 `layers`。查看器的 `cell`、`depth` 和 `hidden_layers` 只控制初始显示。深度为 0 时，画面显示本单元的图形和直接引用的外框。在 **Depth** 中选择 **All** 可展开完整层级。默认的 `max_instances=100_000` 限制每个单元展开后的图形和引用总数，初始隐藏的内容也计入。超限会抛出 `ValueError`。
+
+源码版可选择跟随系统（**System**）、浅色（**Light**）或深色（**Dark**），也可逐层调整可见性、颜色和填充图案。传入 `colors={(7, 0): "#6d3de1"}` 可为这一层指定固定颜色。拖动平移，滚轮缩放，按住 **Shift** 拖动可框选放大，按 **Home** 显示整个单元。在平移模式下双击图形可查看所属单元和图层。按 **M** 后依次点击两点，可估算距离，读数以 DBU 和 µm 显示。按 **Esc** 回到平移模式。
 
 ## NumPy、PyTorch 与内存
 

@@ -1,6 +1,6 @@
 .layout-gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: 1rem;
   margin: 1.5rem 0 2rem;
 }
@@ -8,7 +8,7 @@
 .rst-content .layout-gallery-card {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #d5dee7;
+  border: 1px solid var(--rule);
   border-radius: 0.65rem;
 }
 
@@ -17,7 +17,7 @@
   width: 100%;
   aspect-ratio: 38 / 21;
   object-fit: contain;
-  background: #0a1627;
+  background: var(--panel);
 }
 
 .rst-content .layout-gallery-card p {

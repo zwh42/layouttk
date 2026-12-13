@@ -10,16 +10,30 @@ struct LayoutCanvas: NSViewRepresentable {
         view.refresh(palette: palette, version: workspace.frameVersion, viewport: workspace.viewport,
                      visible: workspace.visible, labels: workspace.labels, grid: workspace.grid,
                      tool: workspace.tool, measurement: workspace.measurement,
-                     selection: workspace.selection, highlight: workspace.highlight, cell: workspace.cell)
+                     selection: workspace.selection, secondary: workspace.secondary,
+                     draft: workspace.draft, cursor: workspace.draftCursor,
+                     width: workspace.pathWidth, step: workspace.snapStep,
+                     highlight: workspace.highlight, cell: workspace.cell)
     }
 }
 
 @MainActor
 final class DrawingView: NSView {
     private let model: Workspace
-    private var palette = CanvasPalette.dark
+    private var palette = CanvasPalette.light
     private var tracking: NSTrackingArea?
     private var down: CGPoint?
+
+    // Hold a gesture against the original definition and camera. No edit is
+    // dispatched until mouse-up, and a changed selection invalidates it.
+    private struct MoveGesture {
+        let cell: String
+        let elements: [Int]
+        let view: Viewport
+        let start: [Int]
+        var delta: [Int]?
+    }
+    private var moveGesture: MoveGesture?
     private var previous = CGPoint.zero
     private var moved = false
     private var continuingMeasure = false
@@ -44,6 +58,7 @@ final class DrawingView: NSView {
 
     func refresh(palette: CanvasPalette, version: Int, viewport: Viewport, visible: Set<[Int]>, labels: Bool,
                  grid: Bool, tool: Tool, measurement: Measurement?, selection: DrawItem?,
+                 secondary: DrawItem?, draft: [[Int]], cursor: [Int]?, width: Int, step: Int,
                  highlight: [Int]?, cell: String) {
         self.palette = palette
         if version != lastVersion || anchor != viewport.anchor {
@@ -85,7 +100,12 @@ final class DrawingView: NSView {
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: model.tool == .measure ? .crosshair : .arrow)
+        let cursor: NSCursor = switch model.tool {
+        case .inspect: .arrow
+        case .pan: .openHand
+        default: .crosshair
+        }
+        addCursorRect(bounds, cursor: cursor)
     }
 
     private func point(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
@@ -93,25 +113,74 @@ final class DrawingView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let coordinate = model.viewport.world(point(event))
-        model.cursor = coordinate
+        model.cursor = model.tool.draws ? model.snapped(coordinate) : coordinate
+        if !model.draft.isEmpty { model.draftCursor = model.cursor }
         if model.marking { model.mark(coordinate, lockAxis: event.modifierFlags.contains(.shift)) }
     }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
+        guard model.ready else { return }
         let p = point(event)
         previous = p
         down = p
         moved = false
+        moveGesture = nil
+        if model.tool == .inspect, !event.modifierFlags.contains(.shift), !model.editableElements.isEmpty,
+           let hit = hitTestItem(p, pairing: false), hit.editable == true,
+           hit.cell == model.cell, model.editableElements.contains(hit.element) {
+            moveGesture = MoveGesture(cell: model.cell, elements: model.editableElements,
+                                      view: model.viewport, start: model.viewport.world(p))
+        }
         continuingMeasure = model.marking
         if model.tool == .measure && !continuingMeasure { model.mark(model.viewport.world(p)) }
+        if model.tool.draws {
+            let vertex = model.snapped(model.viewport.world(p))
+            model.cursor = vertex
+            model.draftCursor = vertex
+            if model.tool == .rectangle {
+                model.draft = [vertex]
+            } else if event.clickCount > 1 {
+                // The first click has already added the final vertex. Ignore
+                // small pointer drift during the second click.
+                model.finishDrawing()
+            } else if model.draft.last != vertex {
+                model.draft.append(vertex)
+            }
+        }
+    }
+
+    private func updateMove(_ event: NSEvent) {
+        guard let move = moveGesture else { return }
+        needsDisplay = true
+        guard move.cell == model.cell, move.elements == model.editableElements,
+              move.view == model.viewport, !event.modifierFlags.contains(.shift) else {
+            cancelMove()
+            return
+        }
+        previous = point(event)
+        let end = move.view.world(previous)
+        let (dx, overflowX) = end[0].subtractingReportingOverflow(move.start[0])
+        let (dy, overflowY) = end[1].subtractingReportingOverflow(move.start[1])
+        moveGesture?.delta = overflowX || overflowY ? nil : model.snapped([dx, dy])
+        model.cursor = end
+    }
+
+    private func cancelMove() {
+        moveGesture = nil
+        down = nil
+        needsDisplay = true
+        NSCursor.arrow.set()
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard let down else { return }
         let p = point(event)
         moved = moved || hypot(p.x - down.x, p.y - down.y) > 2
-        if model.tool == .measure {
+        if moved, moveGesture != nil {
+            NSCursor.closedHand.set()
+            updateMove(event)
+        } else if model.tool == .measure || model.tool.draws {
             mouseMoved(with: event)
         } else if moved {
             NSCursor.closedHand.set()
@@ -121,16 +190,27 @@ final class DrawingView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { down = nil }
+        guard down != nil else { return }
+        defer { down = nil; moveGesture = nil }
         let p = point(event)
-        if model.tool == .measure {
+        if moved, moveGesture != nil {
+            updateMove(event)
+            NSCursor.arrow.set()
+            guard let move = moveGesture, let d = move.delta, d != [0, 0] else { return }
+            model.translate(cell: move.cell, elements: move.elements, dx: d[0], dy: d[1])
+        } else if model.tool == .measure {
             if moved || continuingMeasure {
                 model.mark(model.viewport.world(p), lockAxis: event.modifierFlags.contains(.shift), finish: true)
             }
-        } else if !moved {
-            if event.clickCount == 2 { model.zoom(2, at: p) }
-            else { pick(p) }
-        } else { NSCursor.arrow.set() }
+        } else if model.tool.draws {
+            if model.tool == .rectangle, !model.draft.isEmpty {
+                mouseMoved(with: event)
+                model.finishDrawing()
+            }
+        } else if !moved && model.tool == .inspect {
+            if event.clickCount == 2 && !event.modifierFlags.contains(.shift) { model.zoom(2, at: p) }
+            else { pick(p, extending: event.modifierFlags.contains(.shift)) }
+        } else { (model.tool == .pan ? NSCursor.openHand : .arrow).set() }
     }
 
     override func magnify(with event: NSEvent) { model.zoom(1 + event.magnification, at: point(event)) }
@@ -147,9 +227,18 @@ final class DrawingView: NSView {
         switch event.keyCode {
         case 36, 76:
             let center = CGPoint(x: bounds.midX, y: bounds.midY)
-            if model.tool == .inspect { pick(center) }
-            else { model.mark(model.viewport.world(center), lockAxis: event.modifierFlags.contains(.shift), finish: true) }
-        case 53: model.clearSelection()
+            switch model.tool {
+            case .inspect: pick(center, extending: event.modifierFlags.contains(.shift))
+            case .measure: model.mark(model.viewport.world(center), lockAxis: event.modifierFlags.contains(.shift), finish: true)
+            case .polygon, .path: model.finishDrawing()
+            default: break
+            }
+        case 51, 117:
+            if !model.draft.isEmpty { model.draft.removeLast() }
+            else { model.deleteSelection() }
+        case 53:
+            if moveGesture != nil { cancelMove() }
+            else { model.clearSelection() }
         case 123: model.pan(48, 0)
         case 124: model.pan(-48, 0)
         case 125: model.pan(0, 48)
@@ -172,17 +261,25 @@ final class DrawingView: NSView {
             .translatedBy(x: -v.center.x, y: -v.center.y)
     }
 
-    private func pick(_ p: CGPoint) {
-        model.highlight = nil
+    private func pick(_ p: CGPoint, extending: Bool) {
+        let pairing = extending && model.selection?.editable == true
+        model.select(hitTestItem(p, pairing: pairing), extending: extending)
+    }
+
+    private func hitTestItem(_ p: CGPoint, pairing: Bool) -> DrawItem? {
+        guard lastVersion == model.frameVersion else { return nil }
         let target = p.applying(worldToScreen.inverted())
         let radius = model.viewport.dbuPerPoint * 3
-        model.selection = labels.last(where: { $0.0.contains(p) })?.1 ?? outlines.reversed().first { path, item in
+        let label = pairing || !model.labels ? nil : labels.last {
+            $0.0.contains(p) && model.visible.contains($0.1.layer)
+        }?.1
+        return label ?? outlines.reversed().first { path, item in
+            if pairing && (item.editable != true || item.element == model.selection?.element) { return false }
             guard model.visible.contains(item.layer),
                   path.boundingBox.insetBy(dx: -radius, dy: -radius).contains(target) else { return false }
             return path.contains(target, using: .evenOdd)
                 || path.copy(strokingWithWidth: radius * 2, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(target)
         }?.1
-        if model.selection != nil { model.inspector = true }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -191,7 +288,7 @@ final class DrawingView: NSView {
         context.fill(bounds)
         if model.grid { drawGrid(context) }
         let v = model.viewport, visible = model.visible, order = model.layerOrder
-        let selection = model.selection
+        let selection = model.selection, secondary = model.secondary
         // Keep large die/floorplan fills stable when opening an inspector or zooming.
         let die = model.cells[model.cell]?.bounds
         let largeWidth = die.map { Viewport.offset($0[2], $0[0]) * 0.65 } ?? .infinity
@@ -199,23 +296,58 @@ final class DrawingView: NSView {
         context.saveGState()
         context.concatenate(worldToScreen)
         context.setLineJoin(.round)
+        var selectedOutlines: [(CGPath, String)] = []
         for (outline, item) in outlines where visible.contains(item.layer) {
-            let selected = selection?.element == item.element && selection?.path == item.path && selection?.cell == item.cell
-            let color = selected ? palette.foreground : palette.layer(order[item.layer] ?? 0)
+            let primary = selection?.element == item.element && selection?.path == item.path && selection?.cell == item.cell
+            let partner = secondary?.element == item.element && secondary?.path == item.path && secondary?.cell == item.cell
+            if primary || partner { selectedOutlines.append((outline, primary ? "A" : "B")) }
+            let color = palette.layer(order[item.layer] ?? 0)
             let box = outline.boundingBox
             let spansCell = box.width > largeWidth && box.height > largeHeight
             let proxy = item.kind == "proxy"
-            context.setLineWidth(v.dbuPerPoint * (selected ? 2.1 : 0.85))
-            context.setStrokeColor(color.withAlphaComponent(selected ? 1 : 0.87).cgColor)
-            let alpha: CGFloat = selected ? 0.42 : proxy || spansCell ? 0.06 : palette.fillOpacity
+            context.setLineWidth(v.dbuPerPoint * 0.95)
+            context.setStrokeColor(color.withAlphaComponent(0.94).cgColor)
+            let alpha: CGFloat = proxy || (spansCell && outlines.count > 20) ? 0.06 : palette.fillOpacity
             context.setFillColor(color.withAlphaComponent(alpha).cgColor)
             if proxy { context.setLineDash(phase: 0, lengths: [5 * v.dbuPerPoint, 4 * v.dbuPerPoint]) }
             context.addPath(outline)
             context.drawPath(using: .eoFillStroke)
             if proxy { context.setLineDash(phase: 0, lengths: []) }
         }
+        // Draw selections after every fill so overlapping masks cannot hide them.
+        for (path, _) in selectedOutlines {
+            context.setStrokeColor(palette.background.cgColor)
+            context.setLineWidth(4.5 * v.dbuPerPoint)
+            context.addPath(path)
+            context.strokePath()
+            context.setStrokeColor(palette.accent.cgColor)
+            context.setLineWidth(2.2 * v.dbuPerPoint)
+            context.addPath(path)
+            context.strokePath()
+        }
+        let delta = moveGesture?.delta
+        if let d = delta, d != [0, 0] {
+            context.translateBy(x: CGFloat(d[0]), y: CGFloat(d[1]))
+            context.setFillColor(palette.accent.withAlphaComponent(0.24).cgColor)
+            context.setStrokeColor(palette.accent.cgColor)
+            context.setLineWidth(1.8 * v.dbuPerPoint)
+            context.setLineDash(phase: 0, lengths: [6 * v.dbuPerPoint, 3 * v.dbuPerPoint])
+            for (path, _) in selectedOutlines {
+                context.addPath(path)
+                context.drawPath(using: .eoFillStroke)
+            }
+        }
         context.restoreGState()
         drawLabels()
+        if let delta, !selectedOutlines.isEmpty { drawDelta(context, delta) }
+        if secondary != nil {
+            for (path, tag) in selectedOutlines {
+                let box = path.boundingBox.applying(worldToScreen)
+                let point = CGPoint(x: tag == "A" ? box.minX : box.maxX, y: box.maxY)
+                drawBadge(context, tag, at: point)
+            }
+        }
+        if !model.draft.isEmpty { drawDraft(context) }
         if let box = model.highlight {
             let a = v.screen([box[0], box[1]]), b = v.screen([box[2], box[3]])
             let rect = CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)
@@ -234,11 +366,79 @@ final class DrawingView: NSView {
         drawScale(context)
     }
 
+    private func drawDelta(_ ctx: CGContext, _ delta: [Int]) {
+        let text = "ΔX \(delta[0])   ΔY \(delta[1]) DBU"
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: palette.background
+        ]
+        let size = text.size(withAttributes: attributes)
+        let point = CGPoint(x: max(12, min(previous.x + 16, bounds.width - size.width - 12)),
+                            y: max(10, min(previous.y + 18, bounds.height - size.height - 10)))
+        let box = CGRect(origin: point, size: size).insetBy(dx: -8, dy: -5)
+        ctx.setFillColor(palette.accent.cgColor)
+        ctx.addPath(CGPath(roundedRect: box, cornerWidth: 6, cornerHeight: 6, transform: nil))
+        ctx.fillPath()
+        text.draw(at: point, withAttributes: attributes)
+    }
+
+    private func drawBadge(_ ctx: CGContext, _ tag: String, at p: CGPoint) {
+        let rect = CGRect(x: p.x - 10, y: p.y - 10, width: 20, height: 20)
+        ctx.setFillColor(palette.accent.cgColor)
+        ctx.fillEllipse(in: rect)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: palette.background
+        ]
+        let size = tag.size(withAttributes: attributes)
+        tag.draw(at: CGPoint(x: p.x - size.width / 2, y: p.y - size.height / 2), withAttributes: attributes)
+    }
+
+    private func drawDraft(_ ctx: CGContext) {
+        guard let cursor = model.draftCursor else { return }
+        let v = model.viewport
+        var points = model.draft.map(v.screen)
+        let end = v.screen(cursor)
+        if model.tool == .rectangle {
+            let start = points[0]
+            points = [start, CGPoint(x: end.x, y: start.y), end, CGPoint(x: start.x, y: end.y)]
+        } else if points.last != end { points.append(end) }
+
+        ctx.saveGState()
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        if model.tool == .path {
+            ctx.setLineWidth(max(1, Double(model.pathWidth) / v.dbuPerPoint))
+            ctx.setStrokeColor(palette.accent.withAlphaComponent(0.25).cgColor)
+            ctx.addPath(path)
+            ctx.strokePath()
+        } else {
+            path.closeSubpath()
+            ctx.setFillColor(palette.accent.withAlphaComponent(0.14).cgColor)
+            ctx.addPath(path)
+            ctx.fillPath(using: .evenOdd)
+        }
+        ctx.setStrokeColor(palette.accent.cgColor)
+        ctx.setLineWidth(1.6)
+        ctx.addPath(path)
+        ctx.strokePath()
+        ctx.setFillColor(palette.background.cgColor)
+        for point in points {
+            let rect = CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)
+            ctx.fillEllipse(in: rect)
+            ctx.strokeEllipse(in: rect)
+        }
+        ctx.restoreGState()
+    }
+
     private func drawGrid(_ ctx: CGContext) {
         let v = model.viewport
-        let step = Viewport.step(for: v.dbuPerPoint * 100) / v.dbuPerPoint
-        let origin = v.screen([0, 0])
-        ctx.setLineWidth(0.6)
+        let snap = Double(model.snapStep)
+        let strideDBU = Viewport.step(for: v.dbuPerPoint * 92 / snap) * snap
+        let step = strideDBU / v.dbuPerPoint
+        let origin = v.screen(Int(exactly: strideDBU).map { step in
+            v.anchor.map { DrawingGrid.snap($0, to: step) }
+        } ?? [0, 0])
+        ctx.setLineWidth(0.85)
         ctx.setStrokeColor(palette.grid.cgColor)
         for x in stride(from: origin.x.truncatingRemainder(dividingBy: step), through: bounds.width, by: step) {
             ctx.move(to: CGPoint(x: x, y: 0)); ctx.addLine(to: CGPoint(x: x, y: bounds.height))

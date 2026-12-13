@@ -13,6 +13,12 @@ from subprocess import PIPE, Popen
 from tempfile import TemporaryDirectory
 
 import klayout.db as kdb
+from drawing_interop import (
+    check_attributes,
+    check_booleans,
+    check_drawing,
+    check_reshape,
+)
 
 ENGINE = Path(__file__).resolve().parents[1] / "target/release/layouttk-engine"
 if os.name == "nt":
@@ -96,6 +102,11 @@ def exercise(folder, worker):
         frame = request(
             "frame", cell="TOP", window=[-150, -100, 150, 100], dbu_per_pixel=1
         )
+        # The children can be moved as instances. Their contours and labels
+        # cannot be selected as definition-local drawing geometry in TOP.
+        assert not any(
+            item["editable"] or item["boolean_eligible"] for item in frame["items"]
+        )
         # OASIS writers may reorder references. Pick the rotated instance by anchor.
         (pin,) = (
             t
@@ -134,6 +145,13 @@ def exercise(folder, worker):
                 assert target.read_bytes() == before
             assert source.read_bytes() == original
 
+    check_drawing(request)
+    check_booleans(request)
+    check_attributes(folder, request)
+    check_reshape(folder / "extended.gds", request)
+    check_reshape(folder / "round.gds", request, rounded=True)
+    check_reshape(folder / "extended.oas", request)
+
 
 if __name__ == "__main__":
     with (
@@ -143,5 +161,6 @@ if __name__ == "__main__":
         exercise(Path(directory).resolve(), process)
     assert process.returncode == 0
     print(
-        "KLayout verified placements, shared labels, properties, undo/redo and safe copies."
+        "KLayout verified placements, shared labels, drawing, Booleans, vertex edits, properties, "
+        "undo/redo and safe copies."
     )

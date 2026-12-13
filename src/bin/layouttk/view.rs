@@ -52,6 +52,9 @@ pub(super) enum Command {
     },
 }
 
+// Match the paired light and dark layer swatches in view/preview.css.
+const HTML_COLORS: usize = 8;
+
 enum Format {
     Svg,
     Html,
@@ -144,21 +147,26 @@ fn render(
         if matches!(format, Format::Html) {
             writeln!(
                 out,
-                "<!doctype html><html lang=en><meta charset=utf-8><title>{cell} · layouttk</title>"
+                include_str!("view/header.html"),
+                cell = cell,
+                x = lo.x,
+                y = hi.y,
+                dbu = layout.dbu_meters * 1e9,
+                count = by_layer.values().map(Vec::len).sum::<usize>(),
+                css = include_str!("view/preview.css")
             )?;
-            writeln!(
-                out,
-                "<style>body{{font:16px system-ui;background:#101923;color:#e7eef3;margin:1rem}}svg{{display:block;width:100%;height:80vh;background:#18242f;border:1px solid #435260}}label{{margin-right:1em}}</style><h1>{cell}</h1><p>Grid step: {} nm</p><fieldset><legend>Visible layers</legend>",
-                layout.dbu_meters * 1e9
-            )?;
-            for tag in by_layer.keys() {
+            for (i, tag) in by_layer.keys().enumerate() {
                 writeln!(
                     out,
-                    "<label><input type=checkbox checked value=\"{}-{}\"> {}/{}</label>",
-                    tag.number, tag.datatype, tag.number, tag.datatype
+                    r#"<label class="layer tone-{}"><span></span>{}/{}<input type="checkbox" checked value="{}-{}"></label>"#,
+                    i % HTML_COLORS,
+                    tag.number,
+                    tag.datatype,
+                    tag.number,
+                    tag.datatype
                 )?;
             }
-            writeln!(out, "</fieldset>")?;
+            write!(out, "{}", include_str!("view/tools.html"))?;
         }
         if matches!(format, Format::Fragment) {
             writeln!(
@@ -189,12 +197,13 @@ fn render(
             "#58abe8", "#f49a51", "#91c567", "#e890c6", "#e5d36b", "#62d3c8",
         ];
         for (i, (tag, shapes)) in by_layer.into_iter().enumerate() {
-            let color = palette[i % palette.len()];
-            writeln!(
-                out,
-                "<g data-layer=\"{}-{}\" fill=\"{color}\"><title>{}/{}</title>",
-                tag.number, tag.datatype, tag.number, tag.datatype
-            )?;
+            write!(out, r#"<g data-layer="{}-{}" "#, tag.number, tag.datatype)?;
+            if matches!(format, Format::Html) {
+                write!(out, r#"class="tone-{}""#, i % HTML_COLORS)?;
+            } else {
+                write!(out, r#"fill="{}""#, palette[i % palette.len()])?;
+            }
+            writeln!(out, "><title>{}/{}</title>", tag.number, tag.datatype)?;
             for shape in shapes {
                 match shape {
                     Draw::Polygon(points) => {
@@ -228,7 +237,8 @@ fn render(
         if matches!(format, Format::Html) {
             writeln!(
                 out,
-                "<script>for(const input of document.querySelectorAll('input[type=checkbox]'))input.addEventListener('change',()=>{{for(const layer of document.querySelectorAll('g[data-layer]'))if(layer.dataset.layer===input.value)layer.style.display=input.checked?'':'none';}});</script></html>"
+                include_str!("view/footer.html"),
+                script = include_str!("view/preview.js")
             )?;
         }
         out.flush()?;

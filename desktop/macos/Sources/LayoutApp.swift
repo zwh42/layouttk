@@ -13,7 +13,7 @@ final class LayoutDelegate: NSObject, NSApplicationDelegate {
 struct LayoutApp: App {
     @NSApplicationDelegateAdaptor(LayoutDelegate.self) private var delegate
     @State private var model = Workspace()
-    @AppStorage("canvasAppearance") private var appearance: CanvasAppearance = .system
+    @AppStorage("canvasAppearance") private var appearance: CanvasAppearance = .light
     var body: some Scene {
         Window("layouttk", id: "main") {
             WorkspaceView(model: model, appearance: $appearance)
@@ -24,11 +24,12 @@ struct LayoutApp: App {
                     Button("Discard Changes", role: .destructive) { model.discardDocument() }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("The original file is unchanged. Use Save As to keep a copy of your edits.")
+                    if model.file == nil { Text("Use Save As to keep this layout.") }
+                    else { Text("The original file is unchanged. Use Save As to keep a copy of your edits.") }
                 }
                 .onOpenURL { model.open($0) }
                 .task {
-                    guard model.file == nil, model.loading == nil else { return }
+                    guard model.metadata == nil, model.loading == nil else { return }
                     if let arg = CommandLine.arguments.dropFirst().first, !arg.hasPrefix("-") {
                         model.open(URL(fileURLWithPath: arg))
                     } else if let sample = model.example {
@@ -37,15 +38,16 @@ struct LayoutApp: App {
                 }
         }.defaultSize(width: 1280, height: 820).commands {
             CommandGroup(replacing: .newItem) {
+                Button("New Layout") { model.open() }.keyboardShortcut("n").disabled(model.writing)
                 Button("Open…") { model.chooseFile() }.keyboardShortcut("o")
                 Button("Open Photonics Example") { if let url = model.example { model.open(url) } }
                 Divider()
                 Button("Compare with…") { model.chooseFile(compare: true) }
-                    .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(model.file == nil)
+                    .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(!model.ready)
                 Menu("Conversion Preflight") {
                     Button("GDSII") { model.check("gds") }
                     Button("OASIS") { model.check("oas") }
-                }.disabled(model.file == nil)
+                }.disabled(!model.ready)
             }
             CommandGroup(replacing: .saveItem) {
                 Button("Save As…") { model.chooseDestination() }
@@ -68,10 +70,15 @@ struct LayoutApp: App {
                 Toggle("Show Inspector", isOn: $model.inspector).keyboardShortcut("i", modifiers: [.command, .option])
             }
             CommandMenu("Tools") {
-                Button("Inspect") { model.tool = .inspect }.keyboardShortcut("1")
-                Button("Measure") { model.tool = .measure }.keyboardShortcut("2")
+                ForEach(Tool.allCases, id: \.self) { tool in
+                    Button(tool.title) { model.tool = tool }.keyboardShortcut(KeyEquivalent(Character(tool.shortcut)))
+                }
+                Divider()
+                Button("Move Selection…") { model.editTarget = model.translateTarget }
+                    .disabled(model.translateTarget == nil)
+                Button("Delete Selection") { model.deleteSelection() }.disabled(model.editableElements.isEmpty)
                 Button("Clear Selection") { model.clearSelection() }.keyboardShortcut(.escape, modifiers: [])
-                    .disabled(model.editTarget != nil)
+                    .disabled(model.editingShape)
                 Divider()
                 Button("Move Instance…") { model.editTarget = model.moveTarget }
                     .keyboardShortcut("m", modifiers: [.command, .shift]).disabled(model.moveTarget == nil)
@@ -93,19 +100,25 @@ struct WorkspaceView: View {
             Sidebar(model: model, palette: palette).navigationSplitViewColumnWidth(min: 196, ideal: 248, max: 440)
         } detail: {
             VStack(spacing: 0) {
+                ToolStrip(model: model, palette: palette)
+                Divider()
                 LayoutCanvas(workspace: model, palette: palette)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .top) { messages }
-                    .overlay { if model.file == nil && model.loading == nil { emptyView } }
+                    .overlay { if model.metadata == nil && model.loading == nil { emptyView } }
                     .environment(\.colorScheme, palette.scheme)
                 Divider()
                 StatusBar(model: model)
             }
-            .navigationTitle(model.file?.lastPathComponent ?? "layouttk")
+            .navigationTitle(model.title)
             .toolbar { tools }
             .inspector(isPresented: $model.inspector) {
                 Inspector(model: model).inspectorColumnWidth(min: 230, ideal: 270, max: 460)
             }
+        }
+        .tint(Color(nsColor: CanvasAppearance.system.palette(for: systemScheme).accent))
+        .sheet(item: $model.vertexTarget) { target in
+            VertexEditor(model: model, target: target)
         }
         .sheet(item: $model.editTarget) { target in
             EditSheet(model: model, target: target)
@@ -122,6 +135,7 @@ struct WorkspaceView: View {
         } description: {
             Text("Drop a GDSII or OASIS file here.")
         } actions: {
+            Button("New Layout") { model.open() }
             Button("Open…") { model.chooseFile() }.buttonStyle(.borderedProminent)
         }
     }
@@ -134,7 +148,7 @@ struct WorkspaceView: View {
                 Label(error, systemImage: "exclamationmark.triangle")
             } else if model.scene.truncated {
                 Label("Partial view · Zoom in or hide layers", systemImage: "exclamationmark.triangle")
-            } else if model.metadata != nil && model.visible.isEmpty {
+            } else if !model.layerOrder.isEmpty && model.visible.isEmpty {
                 Button("Show All Layers") { model.setLayers(Set(model.layerOrder.keys)) }
             } else if model.scene.items.contains(where: { $0.kind == "proxy" }) {
                 Label("Array overview · Zoom in for detail", systemImage: "square.grid.3x3")
@@ -149,11 +163,13 @@ struct WorkspaceView: View {
 
     private var showMessage: Bool {
         model.loading != nil || model.frameError != nil || model.scene.truncated ||
-        model.visible.isEmpty || model.scene.items.contains(where: { $0.kind == "proxy" })
+        (!model.layerOrder.isEmpty && model.visible.isEmpty) || model.scene.items.contains(where: { $0.kind == "proxy" })
     }
 
     @ToolbarContentBuilder private var tools: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
+        ToolbarItemGroup(placement: .navigation) {
+            Button("New Layout", systemImage: "doc.badge.plus") { model.open() }.help("New Layout (⌘N)")
+                .disabled(model.writing)
             Button("Open…", systemImage: "folder") { model.chooseFile() }.help("Open Layout (⌘O)")
                 .disabled(model.writing)
         }
@@ -161,12 +177,11 @@ struct WorkspaceView: View {
             Button("Save As…", systemImage: "square.and.arrow.down") { model.chooseDestination() }
                 .keyboardShortcut("s").help("Save a new copy (⌘S)").disabled(!model.ready)
         }
-        ToolbarItem(placement: .principal) {
-            Picker("Tool", selection: $model.tool) {
-                ForEach(Tool.allCases, id: \.self) { tool in
-                    Label(tool.title, systemImage: tool.icon).tag(tool).help(tool.title)
-                }
-            }.pickerStyle(.segmented).labelsHidden().help("Inspect (⌘1) or measure (⌘2)")
+        ToolbarItemGroup {
+            Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }
+                .disabled(!model.canUndo).help("Undo (⌘Z)")
+            Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }
+                .disabled(!model.canRedo).help("Redo (⇧⌘Z)")
         }
         ToolbarItemGroup {
             Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom(1 / 1.5) }.help("Zoom Out (⌘−)")
@@ -176,7 +191,7 @@ struct WorkspaceView: View {
         ToolbarItemGroup {
             Button("Compare…", systemImage: "rectangle.on.rectangle") {
                 model.chooseFile(compare: true)
-            }.help("Compare with Layout (⇧⌘D)").disabled(model.file == nil || model.loading != nil)
+            }.help("Compare with Layout (⇧⌘D)").disabled(!model.ready)
             Menu("Options", systemImage: "ellipsis.circle") {
                 Button("Preflight GDSII") { model.check("gds") }
                 Button("Preflight OASIS") { model.check("oas") }
@@ -202,6 +217,12 @@ struct StatusBar: View {
                     Text(distanceString(line.length * model.dbuNm)).fontWeight(.semibold)
                     Text("ΔX \(distanceString(line.dx * model.dbuNm))   ΔY \(distanceString(line.dy * model.dbuNm))")
                 } else { Text("Select two points · Hold Shift to constrain") }
+            } else if model.tool == .rectangle {
+                Text("Drag to draw a rectangle")
+            } else if model.tool.draws {
+                Text("Click vertices · Double-click or Return to finish · Esc to cancel")
+            } else if model.tool == .pan {
+                Text("Drag to pan")
             } else {
                 Text(model.cell).lineLimit(1).truncationMode(.middle)
             }
@@ -217,7 +238,7 @@ struct StatusBar: View {
             }
             Divider().frame(height: 13)
             Text("\(distanceString(model.dbuNm))/DBU")
-        }.foregroundStyle(.secondary).font(.callout).monospacedDigit()
+        }.lineLimit(1).foregroundStyle(.secondary).font(.callout).monospacedDigit()
             .padding(.horizontal, 16).frame(height: 32)
     }
 }

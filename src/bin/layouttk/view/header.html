@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{cell} · layouttk</title>
+<style>{css}</style>
+</head>
+<body data-x="{x}" data-y="{y}" data-dbu="{dbu}">
+<aside id="sidebar">
+  <header>
+    <svg aria-hidden="true" viewBox="0 0 100 100" width="28" height="28" fill="currentColor">
+      <path d="M6 6H22V48A30 30 0 0 0 52 78H94V94H52A46 46 0 0 1 6 48Z"/>
+      <path d="M33 6H49V48A3 3 0 0 0 52 51H94V67H52A19 19 0 0 1 33 48Z"/>
+      <circle cx="78" cy="22" r="15"/>
+    </svg>
+    layouttk
+    <button id="close" aria-label="Close sidebar" title="Close sidebar">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg>
+    </button>
+  </header>
+  <section>
+    <h2>Cell</h2>
+    <h1>{cell}</h1>
+    <p><span id="objects">{count}</span> · <span id="dbu">{dbu} nm / DBU</span></p>
+    <button id="show-labels" hidden>Show labels</button>
+  </section>
+  <div class="heading">
+    <h2>Layers <span id="count"></span></h2>
+    <button id="all" aria-label="Show all layers">All</button>
+    <button id="none" aria-label="Hide all layers">None</button>
+  </div>
+  <div id="layers" role="group" aria-label="Visible layers">

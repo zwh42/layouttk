@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private Document? document;
     private Item? selected;
     private string sourcePath = "";
+    private string DisplayName => sourcePath.Length == 0 ? "Untitled" : Path.GetFileName(sourcePath);
     private ulong? copiedRevision;
     private string? copiedPath;
     private bool Pending => document is { Dirty: true } && document.Revision != copiedRevision;
@@ -43,6 +44,13 @@ public partial class MainWindow : Window
         Canvas.ViewChanged += QueueFrame;
         Canvas.StatusChanged += s => Pointer.Text = s;
         Canvas.SelectionChanged += Inspect;
+        Canvas.CanStartDrawing = () => DrawingParameters() != null;
+        Canvas.TranslateRequested += async offset => await TranslateSelection(offset);
+        Canvas.DrawRequested += async (kind, points) => await Draw(kind, points);
+        Canvas.DraftError += text => Status.Text = text;
+        foreach (var input in new[] { GridStep, PathWidth, LayerNumber, Datatype })
+            input.TextChanged += (_, _) => RefreshSettings();
+        RefreshSettings();
         Example.Visibility = Engine.Example == null ? Visibility.Collapsed : Visibility.Visible;
         refresh.Tick += Render;
         Appearance.SelectionChanged += (_, _) => RefreshAppearance();
@@ -68,7 +76,9 @@ public partial class MainWindow : Window
     private void RefreshAppearance()
     {
         if (closing) return;
-        bool dark = Appearance.SelectedIndex switch { 1 => false, 2 => true, _ => SystemDark() };
+        bool systemDark = SystemDark();
+        UpdateChrome(systemDark);
+        bool dark = Appearance.SelectedIndex switch { 1 => false, 2 => true, _ => systemDark };
         if (dark == Canvas.IsDark) return;
         Canvas.SetDark(dark);
         for (int i = 0; i < layers.Length; i++) layers[i].Color = Canvas.Swatch(i);
@@ -101,7 +111,7 @@ public partial class MainWindow : Window
     }
 
     private MessageBoxResult ConfirmReplace() => MessageBox.Show(this,
-        $"Save changes to {Path.GetFileName(sourcePath)} as a new file?\n\nChoose No to discard these edits.",
+        $"Save changes to {DisplayName} as a new file?\n\nChoose No to discard these edits.",
         "Unsaved changes", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
 
     protected override void OnClosing(CancelEventArgs e)
@@ -160,7 +170,7 @@ public partial class MainWindow : Window
     {
         if (busy || closing) return false;
         busy = true;
-        OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = false;
+        DrawingTools.IsEnabled = NewButton.IsEnabled = OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = false;
         Workspace.IsEnabled = Analysis.IsEnabled = Tools.IsEnabled = false;
         History.IsEnabled = SaveButton.IsEnabled = false;
         refresh.Stop();
@@ -177,22 +187,32 @@ public partial class MainWindow : Window
         finally
         {
             busy = false;
-            OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = Workspace.IsEnabled = true;
+            NewButton.IsEnabled = OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = true;
+            Workspace.IsEnabled = true;
+            DrawingTools.IsEnabled = active != null;
             Analysis.IsEnabled = Tools.IsEnabled = SaveButton.IsEnabled = active != null;
             History.IsEnabled = true;
             if (!closing) QueueFrame();
         }
     }
 
+    private async Task<bool> CanReplace()
+    {
+        if (busy || closing) return false;
+        if (!Pending) return true;
+        var answer = ConfirmReplace();
+        return answer == MessageBoxResult.No || answer == MessageBoxResult.Yes && await SaveCopy();
+    }
+
+    private async void NewClicked(object sender, RoutedEventArgs e)
+    {
+        if (await CanReplace())
+            await Run("Creating layout…", async () => LoadDocument("", await engine.New()));
+    }
+
     private async Task Open(string file)
     {
-        if (busy || closing) return;
-        if (Pending)
-        {
-            var answer = ConfirmReplace();
-            if (answer == MessageBoxResult.Cancel || (answer == MessageBoxResult.Yes && !await SaveCopy()))
-                return;
-        }
+        if (!await CanReplace()) return;
         await Run($"Opening {Path.GetFileName(file)}…", async () =>
         {
             var next = await engine.Open(file);
@@ -205,7 +225,7 @@ public partial class MainWindow : Window
         document = doc;
         UndoButton.IsEnabled = doc.CanUndo;
         RedoButton.IsEnabled = doc.CanRedo;
-        Title = $"{(Pending ? "* " : "")}{Path.GetFileName(sourcePath)} — layouttk";
+        Title = $"{(Pending ? "* " : "")}{DisplayName} — layouttk";
         EditStatus.Visibility = Pending || copiedRevision == doc.Revision ? Visibility.Visible : Visibility.Collapsed;
         EditStatus.Text = Pending ? "Unsaved changes" : $"Saved copy · {Path.GetFileName(copiedPath)}";
         EditStatus.ToolTip = Pending ? "Use Save As to write a new file." : copiedPath;
@@ -218,7 +238,7 @@ public partial class MainWindow : Window
         bool gds = extension is ".gds" or ".gds2" or ".gdsii";
         var picker = new SaveFileDialog {
             Title = "Save a new layout copy",
-            FileName = Path.GetFileNameWithoutExtension(sourcePath) + "-edited",
+            FileName = sourcePath.Length == 0 ? DisplayName : Path.GetFileNameWithoutExtension(sourcePath) + "-edited",
             Filter = "GDSII (*.gds)|*.gds|OASIS (*.oas)|*.oas",
             FilterIndex = gds ? 1 : 2,
             AddExtension = true, OverwritePrompt = false
@@ -244,12 +264,13 @@ public partial class MainWindow : Window
 
     private async void SaveClicked(object sender, RoutedEventArgs e) => await SaveCopy();
 
-    private Task<bool> Edit(string action, Func<Task<Document>> operation) => Run(action, async () =>
+    private Task<bool> Edit(string action, Func<Task<Document>> operation, uint[]? reveal = null) => Run(action, async () =>
     {
         if (active == null) throw new InvalidOperationException("Open a cell to edit.");
         var updated = await operation();
         SetRevision(updated);
-        // Edits preserve layer IDs, names and dependencies. Keep the tree, layer mask and camera.
+        // Keep the camera and visibility of surviving layers, even when indices shift.
+        RefreshLayers(updated, reveal);
         cells = updated.Cells.ToDictionary(c => c.Name);
         active = cells[active.Name];
         Canvas.Reset(active.Bounds, fit: false);
@@ -290,19 +311,16 @@ public partial class MainWindow : Window
         copiedRevision = null;
         copiedPath = null;
         SetRevision(doc);
-        FileInfo.Text = $"{Path.GetFileName(file)}\n{doc.DbuNm:G8} nm/DBU\n" +
-            $"{doc.Cells.Length:N0} cells    {doc.Layers.Length:N0} layers";
-        FileInfo.ToolTip = file;
+        FileInfo.ToolTip = file.Length == 0 ? "New layout" : file;
         Welcome.Visibility = Visibility.Collapsed;
-        Workspace.Visibility = Visibility.Visible;
+        Workspace.Visibility = DrawingTools.Visibility = Visibility.Visible;
         Workspace.UpdateLayout();
-        Canvas.SetDocument(doc);
-        MeasureButton.IsChecked = false;
-        Canvas.MeasureTool(false);
+        SetTool(Mode.Select);
         Canvas.ClearFrame();
         Pointer.Text = Scale.Text = "";
-        layers = doc.Layers.Select((l, i) => new LayerRow(l, Canvas.Swatch(i))).ToArray();
-        Layers.ItemsSource = layers;
+        layers = [];
+        RefreshLayers(doc);
+        SetLayer(layers.FirstOrDefault()?.Pair ?? [1, 0]);
         cells = doc.Cells.ToDictionary(c => c.Name);
         Cells.Items.Clear();
         parent.Clear();
@@ -393,19 +411,26 @@ public partial class MainWindow : Window
     private void Inspect(Item? item)
     {
         selected = item;
+        InspectGeometry(item);
         MoveButton.Visibility = item is { InstanceElement: not null, Kind: not "proxy" }
             ? Visibility.Visible : Visibility.Collapsed;
         LabelButton.Visibility = item is { Kind: "text", Text: not null }
             ? Visibility.Visible : Visibility.Collapsed;
         if (item == null)
         {
-            Selection.Text = "Click a shape to see its source cell and instance path.";
+            Selection.Text = "Click a shape to see its cell and instance path.";
+            return;
+        }
+        if (Canvas.Secondary is Item other)
+        {
+            static string Summary(Item i) => $"{i.Kind}   {i.Layer[0]}/{i.Layer[1]} · #{i.Element}";
+            Selection.Text = $"A   {Summary(item)}\nB   {Summary(other)}\n{item.Cell} · all instances";
             return;
         }
         string text = item.Text != null ? $"\n{item.Text}" : "";
         string local = item.LocalBounds is [var x0, var y0, var x1, var y1]
             ? $"\n\nLocal bounds · DBU\n({x0}, {y0}) → ({x1}, {y1})" : "";
-        Selection.Text = $"{item.Kind}   {item.Layer[0]}/{item.Layer[1]}{text}\n" +
+        Selection.Text = $"{(item.Editable ? "A   " : "")}{item.Kind}   {item.Layer[0]}/{item.Layer[1]}{text}\n" +
             $"{item.Cell} · element {item.Element}\n{item.Path}{local}\n\n" +
             $"Placed bounds · DBU\n({item.Points.Min(p => p[0])}, {item.Points.Min(p => p[1])}) → " +
             $"({item.Points.Max(p => p[0])}, {item.Points.Max(p => p[1])})";
@@ -481,20 +506,23 @@ public partial class MainWindow : Window
     private void ZoomOut(object sender, RoutedEventArgs e) => Canvas.Zoom(1 / 1.5);
     private void ZoomIn(object sender, RoutedEventArgs e) => Canvas.Zoom(1.5);
     private void FitClicked(object sender, RoutedEventArgs e) => Canvas.Fit();
-    private void ToggleMeasure(object sender, RoutedEventArgs e)
-    {
-        Canvas.MeasureTool(MeasureButton.IsChecked == true);
-        Canvas.Focus();
-    }
-
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (busy) return;
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O)
             OpenClicked(sender, e);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.N)
+            NewClicked(sender, e);
         else if (active == null) return;
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
             SaveClicked(sender, e);
+        else if (Keyboard.FocusedElement is TextBox)
+        {
+            if (e.Key is not (Key.Enter or Key.Escape)) return;
+            if (e.Key == Key.Escape) SetTool(Mode.Select);
+            else Canvas.Focus();
+        }
+        else if (Keyboard.FocusedElement is ComboBox { IsDropDownOpen: true }) return;
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z)
             UndoClicked(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Y)
@@ -505,9 +533,15 @@ public partial class MainWindow : Window
             case Key.OemPlus: case Key.Add: ZoomIn(sender, e); break;
             case Key.OemMinus: case Key.Subtract: ZoomOut(sender, e); break;
             case Key.F: Canvas.Fit(); break;
-            case Key.M: case Key.Escape:
-                MeasureButton.IsChecked = e.Key != Key.Escape && MeasureButton.IsChecked != true;
-                ToggleMeasure(sender, e);
+            case Key.M: SetTool(Canvas.Tool == Mode.Measure ? Mode.Select : Mode.Measure); break;
+            case Key.V: case Key.Escape: SetTool(Mode.Select); break;
+            case Key.H: SetTool(Mode.Pan); break;
+            case Key.R: SetTool(Mode.Rectangle); break;
+            case Key.P: SetTool(Mode.Polygon); break;
+            case Key.L: SetTool(Mode.Path); break;
+            case Key.Delete:
+                if (Canvas.Tool != Mode.Select || e.IsRepeat) return;
+                DeleteClicked(sender, e);
                 break;
             default: return;
         }
@@ -594,6 +628,7 @@ public partial class MainWindow : Window
         await engine.Preflight("gds");
         if (frame.Items.FirstOrDefault(i => i.Kind == "text") is Item label)
             await SmokeEdit(file, active.Name, label);
+        await SmokeDrawing();
     }
 
     private void SmokeAppearance(Frame frame, View view)
@@ -602,7 +637,7 @@ public partial class MainWindow : Window
         var point = view.Screen(new World(first.Points[0][0], first.Points[0][1]));
         Canvas.Pick(first.Kind == "text" ? point + new Vector(3, -4) : point);
         var picked = selected ?? throw new InvalidDataException("Shape selection failed.");
-        Canvas.MeasureTool(true);
+        Canvas.Choose(Mode.Measure);
         Canvas.Pick(new Point(25, 25));
         Canvas.Pick(new Point(100, 100));
         Appearance.SelectedIndex = 1;
@@ -614,7 +649,7 @@ public partial class MainWindow : Window
             || picked != selected || !Canvas.HasRuler || Canvas.Snapshot != view)
             throw new InvalidDataException("Dark appearance lost palette, selection, ruler or view.");
         Appearance.SelectedIndex = 0;
-        Canvas.MeasureTool(false);
+        Canvas.Choose(Mode.Select);
     }
 
     private async Task SmokeEdit(string file, string root, Item label)

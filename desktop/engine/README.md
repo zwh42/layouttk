@@ -15,7 +15,7 @@ The executable is `target/release/layouttk-engine` (`.exe` on Windows). It uses 
 
 ## Protocol v1
 
-Write one UTF-8 JSON object followed by LF per request. Read exactly one compact JSON object followed by LF per request in order. There is no startup greeting. Requests carry a signed 64-bit integer `id` and an `op`. Use monotonically increasing IDs to discard stale frames. Keep one frame in flight and coalesce camera updates while it renders. A completed `open` replaces the worker's document even if the shell discards the reply, so serialize document changes separately from viewport updates. Invalidate selections, stale frames and comparison bookmarks on document changes. Request a fresh frame after a successful edit, undo or redo.
+Write one UTF-8 JSON object followed by LF per request. Read exactly one compact JSON object followed by LF per request in order. There is no startup greeting. Requests carry a signed 64-bit integer `id` and an `op`. Use monotonically increasing IDs to discard stale frames. Keep one frame in flight and coalesce camera updates while it renders. A successful `open` or `new` replaces the worker's document even if the shell discards the reply, so serialize document changes separately from viewport updates. Invalidate selections, stale frames and comparison bookmarks on document changes. Request a fresh frame after a successful edit, undo or redo.
 
 ```json
 {"id":1,"op":"open","path":"/absolute/path/to/chip.oas"}
@@ -28,9 +28,11 @@ Successful processing returns `{"id":3,"ok":true,"report":{"can_write":true,"dia
 
 Coordinates are signed integer database units (DBU), positive Y upward. Bounds and windows use `[x0,y0,x1,y1]`. The GUI converts DBU to physical lengths using `dbu_nm` and maps Y into the platform's display coordinates.
 
-### open
+### open and new
 
-Supply an absolute path to a regular GDSII or OASIS file. Format detection uses file contents. The engine replaces its snapshot only after decoding, indexing and serializing the complete metadata report. If any step fails the previous document stays open. Subsequent changes on disk do not affect the loaded snapshot.
+For `open`, supply an absolute path to a regular GDSII or OASIS file. Format detection uses file contents. The engine replaces its snapshot only after decoding, indexing and serializing the complete metadata report. If any step fails the previous document stays open. Subsequent changes on disk do not affect the loaded snapshot.
+
+For a blank document, send `{"id":1,"op":"new","cell":"TOP","dbu_nm":1.0}`. The cell name must contain one or more printable ASCII characters without spaces. Choose a positive finite grid size in nanometers. The document starts with one empty cell, null bounds, no layers, no history and no source path. Both operations return an inventory. For example, a file containing a single rectangle could return the following report.
 
 ```json
 {"revision":0,"dirty":false,"can_undo":false,"can_redo":false,"dbu_nm":1.0,"top_cells":["TOP"],"cells":[{"name":"TOP","bounds":[0,0,50,20],"dependencies":[]}],"layers":[{"number":1,"datatype":0,"name":null}]}
@@ -43,7 +45,7 @@ Supply an absolute path to a regular GDSII or OASIS file. Format detection uses 
 Supply the cell to view, a nonempty window in its coordinates, and a positive finite scale in DBU per display pixel. `layers` is an allowlist of layer and datatype pairs. Omit it to show all layers. An empty list shows none.
 
 ```json
-{"items":[{"kind":"polygon","layer":[1,0],"cell":"TOP","element":0,"instance_element":null,"path":"TOP","points":[[0,0],[50,0],[50,20],[0,20]],"text":null,"local_bounds":[0,0,50,20]}],"truncated":false}
+{"items":[{"kind":"polygon","layer":[1,0],"cell":"TOP","element":0,"instance_element":null,"editable":true,"boolean_eligible":true,"path":"TOP","points":[[0,0],[50,0],[50,20],[0,20]],"text":null,"local_bounds":[0,0,50,20]}],"truncated":false}
 ```
 
 - `polygon`, `path` and `circle` items carry complete, implicitly closed outlines in the selected cell's coordinates. Clip to the viewport while drawing. Curve sampling varies with scale.
@@ -51,7 +53,32 @@ Supply the cell to view, a nonempty window in its coordinates, and a positive fi
 - `proxy` represents a subpixel array block by a bounding box. Zoom in for individual objects. Treat proxy bounds and display approximations as preview data only.
 - `cell` and zero-based `element` identify the source definition and stored record. `path` identifies the placement, including reference and repetition indices. `local_bounds` refers to the original definition before parent transformations and repetition, or is null for a proxy.
 - `instance_element` is the zero-based index of the first reference in the selected root, even if the selected object is nested deeper in the hierarchy. Direct shapes, direct text and array proxies have a null value. Never parse `path` to infer an edit target.
+- `editable` marks direct nonrepeated polygons and paths available for translation or deletion. `boolean_eligible` marks direct polygons with no attached properties. Treat missing flags as false. The engine checks the records, coordinates and limits separately for each operation.
 - `truncated` indicates incomplete coverage at a resource limit. Show the warning and ask the user to zoom in or filter layers.
+
+### Drawing and editing local shapes
+
+All shape edits target the named **cell definition**. They change every placement of that definition. To edit a child shape, navigate into its cell first. Send coordinates in the definition's DBU grid. Use the current frame's local `element` indices. Deleting or replacing records can shift other indices, so refresh the frame before selecting again. Each changing request creates one undo step and returns an updated inventory. No-op requests preserve the revision and redo branch.
+
+```json
+{"id":10,"op":"new","cell":"TOP","dbu_nm":1.0}
+{"id":11,"op":"draw","cell":"TOP","layer":[1,0],"kind":"rectangle","points":[[0,0],[100,100]]}
+{"id":12,"op":"draw","cell":"TOP","layer":[1,0],"kind":"polygon","points":[[20,20],[80,20],[50,80]]}
+{"id":13,"op":"draw","cell":"TOP","layer":[3,1],"kind":"path","points":[[0,120],[100,120]],"width":10}
+{"id":14,"op":"geometry","cell":"TOP","element":2}
+{"id":15,"op":"reshape","cell":"TOP","element":2,"points":[[0,120],[60,120],[60,170]],"width":8}
+{"id":16,"op":"translate","cell":"TOP","elements":[0,1],"dx":-10,"dy":5}
+{"id":17,"op":"delete","cell":"TOP","elements":[2]}
+{"id":18,"op":"boolean","cell":"TOP","elements":[0,1],"operation":"difference","layer":[2,0],"keep_originals":false}
+```
+
+- `draw` appends a stored shape on `[layer,datatype]`. A rectangle takes two opposite corners with nonzero extent on both axes. A polygon takes at least three vertices with implicit closure. A path takes at least two centerline points and a positive integer `width` in DBU. Only paths accept a width. The OASIS encoder requires even DBU widths. Use `check` before export.
+- `geometry` reads the stored vertices or path centerline, independent of display scale. Request 14 above returns `{"kind":"path","points":[[0,120],[100,120]],"layer":[3,1],"width":10}` as its report. Rectangles and polygons return `"kind":"polygon"` with a null width. This query leaves history unchanged.
+- `reshape` replaces the complete vertex list in place. Omit `width` to keep a path's width. The element index, layer, properties, cap and extension styles, and absolute-width flag are preserved. Both `geometry` and `reshape` require a local nonrepeated polygon or positive-width path.
+- `translate` and `delete` take a nonempty list of distinct local record indices. Translation changes only coordinates, preserving any attached properties. Delete removes the selected records and their properties. An invalid member or coordinate overflow rejects the entire request.
+- `boolean` takes exactly two different, local, nonrepeated polygons without properties. Rectangles qualify. Choose `union`, `intersection`, `difference` (first minus second) or `xor`. The kernel snaps intersections to the integer DBU grid, so sub-grid slivers can collapse. Results are appended to the specified output layer as independent filled polygons. Regions with holes are fractured into pieces. With `keep_originals:false` both inputs are removed, even for an empty result. With `keep_originals:true` an empty result leaves the document untouched.
+
+New and reshaped polygons and Boolean inputs must be simple, without self-crossing, self-contact, or a repeated closing point. Paths may cross. Both paths and polygons reject zero-length segments and adjacent edges that double back.
 
 ### move, set_text, undo and redo
 
@@ -68,7 +95,7 @@ The following example assumes the selected root `TOP` contains a reference at in
 - To move the first placement under the displayed cell, pass the **displayed cell** as `cell` and the item's `instance_element` as `element`. The displacement is in that cell's signed integer DBU. It changes one direct reference record and leaves the target definition and sibling placements alone. If the displayed cell itself is reused elsewhere, each occurrence of that definition reflects the change. Array moves, wrong record types, unknown records and coordinate overflow are rejected.
 - To rename a label, use the **source definition** from the text item's `cell` and `element`. The replacement must be ASCII without NUL. This changes the entire stored text record, including every occurrence of a repeated label and every placement of that cell. It preserves position, style, repetition and record properties. The new string is detached from the original OASIS TEXTSTRING alias. The old table entry and its properties stay intact, and undo restores the binding. A new value that would implicitly capture unrelated table annotations is rejected.
 - Each successful command in this example returns the same inventory schema as `open`, including refreshed bounds and history flags. `revision` is zero when newly opened. Each actual edit gets a new revision within that session. Undo and redo restore previous revision numbers. An edit after undo discards the redo branch. Zero displacement or a replacement equal to the old text leaves the timeline unchanged.
-- `dirty` means the current revision differs from the opening revision. A save writes a copy and leaves `dirty`, `revision`, `can_undo`, `can_redo`, the source identity and the working document unchanged. To suppress a close prompt after a successful save, compare the current revision against the most recent saved revision for that document. Reset that saved marker on a successful open.
+- `dirty` means the current revision differs from the opening revision. A save writes a copy and leaves `dirty`, `revision`, `can_undo`, `can_redo`, the source identity and the working document unchanged. To suppress a close prompt after a successful save, compare the current revision against the most recent saved revision for that document. Reset that saved marker on a successful `open` or `new`.
 - The engine validates and indexes the candidate before publishing the new state. An invalid edit, failed save or empty undo/redo leaves the previous working copy and history usable. `frame`, `check` and `compare` always use the current working copy.
 
 ### save_as
@@ -91,7 +118,9 @@ The report shares the CLI's `verify` fields, including separate `stored_equal` a
 
 A request including LF is limited to 1 MiB. Oversized lines are drained before the next request. Report JSON is capped at 32 MiB before the terminating LF. Error messages are capped at 8192 UTF-8 bytes before JSON escaping. Each input and saved copy is limited to 512 MiB. The decoder separately enforces the library's default 512 MiB retained OASIS data budget. Larger layouts can be filtered or clipped with the CLI before inspection. These file and decoder limits do not cap process memory.
 
-Undo and redo share a history of at most 100 edits and 8 MiB of combined old and new label bytes. Older changes are evicted first. If the opening revision is no longer reachable, undoing all retained edits still leaves `dirty` true. History entries retain only changed fields, while applying an edit, undo or redo temporarily requires both the existing model and the candidate with their spatial indices.
+A single `translate` or `delete` accepts up to 4,096 records. Drawing, vertex queries, reshaping and Boolean operations allow up to 4,096 vertices per input record, including the original and replacement for a reshape. New shapes, replacement vertices and the combined Boolean inputs must span at most 2⁴¹ DBU along each axis. For a Boolean operation, the product of the two edge counts must be at most 1,048,576. The result is limited to 100,000 vertices before and after fracture.
+
+Undo and redo share a history of at most 100 edits and an estimated 8 MiB of retained edit data. This includes label bytes, changed vertex lists, selection indices and inserted or removed records with their properties. A single edit that exceeds the budget fails with `history_limit`. Older changes are evicted first. If the opening revision is no longer reachable, undoing all retained edits still leaves `dirty` true. History entries retain only changed fields, while applying an edit, undo or redo temporarily requires both the existing model and the candidate with their spatial indices.
 
 Frames allow 25,000 items, 500,000 output vertices, two million candidate contour points, 2 MiB of strings and one million traversal steps. The scene index allows four million layer memberships across all definitions. An instance path exceeding 8192 bytes fails its frame.
 

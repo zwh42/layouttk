@@ -7,13 +7,69 @@
         AllowDrop="True" Drop="OnDrop" Loaded="OnLoaded"
         PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
+        <SolidColorBrush x:Key="PanelTone" Color="#FAF9FC"/>
+        <SolidColorBrush x:Key="Hairline" Color="#ECEAF2"/>
+        <SolidColorBrush x:Key="ToolInk" Color="#211D2B"/>
+        <SolidColorBrush x:Key="SubtleInk" Color="#655F73"/>
+        <SolidColorBrush x:Key="AccentTone" Color="#6D3DE1"/>
+        <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF"/>
+        <Style x:Key="Mode" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource ToolInk}"/>
+            <Setter Property="Margin" Value="1,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Plate" Background="Transparent" CornerRadius="6"
+                                BorderThickness="1" BorderBrush="Transparent" Padding="9,7">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                      Width="18" Height="18" Margin="0,0,6,0"
+                                      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Hairline}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Plate" Property="Background" Value="{DynamicResource AccentTone}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Plate" Property="BorderBrush" Value="{DynamicResource ToolInk}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Field" TargetType="TextBox">
+            <Setter Property="Width" Value="72"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="Margin" Value="6,2,0,2"/>
+        </Style>
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SubtleInk}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="14,0,0,0"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
         <Style x:Key="Heading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource ToolInk}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="Detail" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource ToolInk}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Margin" Value="0,8,0,0"/>
         </Style>
@@ -21,11 +77,14 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <WrapPanel Margin="14,8">
             <StackPanel Orientation="Horizontal" Margin="0,2,16,2">
+                <Button x:Name="NewButton" Content="_New" Click="NewClicked" Margin="0,0,6,0"
+                        ToolTip="Create a blank TOP cell at 1 nm per DBU (Ctrl+N)"/>
                 <Button x:Name="OpenButton" Content="_Open…" Click="OpenClicked" ToolTip="Open a layout (Ctrl+O)"/>
                 <Button x:Name="Example" Margin="6,0,0,0" Content="Example" Click="ExampleClicked"
                         ToolTip="Open the SiEPIC interferometer"/>
@@ -51,11 +110,50 @@
                 <Button Content="−" MinWidth="36" Click="ZoomOut" ToolTip="Zoom out (−)" AutomationProperties.Name="Zoom out"/>
                 <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn" ToolTip="Zoom in (+)" AutomationProperties.Name="Zoom in"/>
                 <Button Content="Fit" Click="FitClicked" ToolTip="Fit selected cell (F)"/>
-                <ToggleButton Margin="12,0,0,0" Content="Measure" x:Name="MeasureButton" Click="ToggleMeasure"
-                              ToolTip="Mark two points to measure distance (M). Press Escape to clear."/>
             </StackPanel>
         </WrapPanel>
-        <Grid Grid.Row="1" x:Name="Workspace" Visibility="Collapsed">
+        <Border Grid.Row="1" BorderThickness="0,1" BorderBrush="{DynamicResource Hairline}"
+                x:Name="DrawingTools" Visibility="Collapsed">
+            <WrapPanel Margin="12,5">
+                <StackPanel Orientation="Horizontal" x:Name="Modes">
+                    <RadioButton Style="{StaticResource Mode}" IsChecked="True" Content="Select" Click="ChooseTool"
+                                 Tag="M3,2 L15,9 10,10 13,15 10,16 7,11 3,15 Z"
+                                 ToolTip="Select A, Shift+click B. Drag a selected shape to move it (V)."/>
+                    <RadioButton Style="{StaticResource Mode}" Content="Pan" Click="ChooseTool"
+                                 Tag="M9,1 V17 M1,9 H17 M6,4 L9,1 12,4 M6,14 L9,17 12,14 M4,6 L1,9 4,12 M14,6 L17,9 14,12"
+                                 ToolTip="Drag to pan (H)"/>
+                    <RadioButton Style="{StaticResource Mode}" Content="Rectangle" Click="ChooseTool"
+                                 Tag="M2,3 H16 V15 H2 Z" ToolTip="Drag between opposite corners (R)"/>
+                    <RadioButton Style="{StaticResource Mode}" Content="Polygon" Click="ChooseTool"
+                                 Tag="M2,7 L9,1 16,7 14,16 4,16 Z"
+                                 ToolTip="Click vertices and double-click or press Enter to finish (P)"/>
+                    <RadioButton Style="{StaticResource Mode}" Content="Path" Click="ChooseTool"
+                                 Tag="M2,15 V5 H10 V13 H16 M2,13 V3 H12 V11 H16"
+                                 ToolTip="Click a centerline and double-click or press Enter to finish (L)"/>
+                    <RadioButton Style="{StaticResource Mode}" Content="Measure" Click="ChooseTool"
+                                 Tag="M1,12 L12,1 17,6 6,17 Z M5,9 L7,11 M8,6 L10,8 M11,3 L13,5"
+                                 ToolTip="Mark two points to measure distance (M). Escape clears the ruler."/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Caption}" Text="Layer"/>
+                    <TextBox x:Name="LayerNumber" Style="{StaticResource Field}" Text="1"
+                             AutomationProperties.Name="Output layer" ToolTip="Layer number for drawing and Boolean results"/>
+                    <TextBlock Style="{StaticResource Caption}" Text="Datatype"/>
+                    <TextBox x:Name="Datatype" Style="{StaticResource Field}" Text="0"
+                             AutomationProperties.Name="Output datatype" ToolTip="Datatype for drawing and Boolean results"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Caption}" Text="Grid"/>
+                    <TextBox x:Name="GridStep" Style="{StaticResource Field}" Text="1"
+                             AutomationProperties.Name="Snap grid in DBU" ToolTip="Snap drawing vertices to this step in DBU"/>
+                    <TextBlock Style="{StaticResource Caption}" Text="Width"/>
+                    <TextBox x:Name="PathWidth" Style="{StaticResource Field}" Text="100"
+                             AutomationProperties.Name="Path width in DBU" ToolTip="Width of a new path in DBU"/>
+                    <TextBlock Style="{StaticResource Caption}" Text="DBU" Margin="6,0,0,0"/>
+                </StackPanel>
+            </WrapPanel>
+        </Border>
+        <Grid Grid.Row="2" x:Name="Workspace" Visibility="Collapsed" Background="{DynamicResource PanelTone}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="232" MinWidth="160" MaxWidth="410"/>
                 <ColumnDefinition Width="4"/>
@@ -71,7 +169,7 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <TextBlock Text="Cells" Style="{StaticResource Heading}" Margin="4,8,0,10"/>
-                <TreeView Grid.Row="1" x:Name="Cells" BorderThickness="0"
+                <TreeView Grid.Row="1" x:Name="Cells" BorderThickness="0" Background="Transparent"
                           AutomationProperties.Name="Cell hierarchy"
                           SelectedItemChanged="TreeSelection" VirtualizingPanel.IsVirtualizing="True"/>
                 <DockPanel Grid.Row="2" Margin="4,15,0,10" LastChildFill="False">
@@ -81,26 +179,35 @@
                     <Button DockPanel.Dock="Right" Content="All" Click="ShowAll" Padding="8,3" Margin="0,0,6,0"
                             AutomationProperties.Name="Show all layers"/>
                 </DockPanel>
-                <ListBox Grid.Row="3" x:Name="Layers" BorderThickness="0" AutomationProperties.Name="Visible layers"
+                <ListBox Grid.Row="3" x:Name="Layers" BorderThickness="0" Background="Transparent"
+                         AutomationProperties.Name="Visible layers"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged"
-                                      AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Border Width="13" Height="13" Background="{Binding Color}" Margin="0,0,9,0"
-                                            CornerRadius="3" BorderThickness="1" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CheckBox}}"/>
-                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </CheckBox>
+                            <DockPanel>
+                                <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged"
+                                          AutomationProperties.Name="{Binding Label, StringFormat='Show layer {0}'}"
+                                          ToolTip="Show or hide this layer"/>
+                                <Button Background="Transparent" BorderThickness="0" Padding="4,2"
+                                        Click="ChooseLayer" HorizontalContentAlignment="Left"
+                                        AutomationProperties.Name="{Binding Label, StringFormat='Use layer {0}'}"
+                                        ToolTip="{Binding Label, StringFormat='Draw and write Boolean results to {0}'}">
+                                    <DockPanel>
+                                        <Border Width="13" Height="13" Background="{Binding Color}"
+                                                Margin="0,0,9,0" CornerRadius="3"/>
+                                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Button>
+                            </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
             </Grid>
-            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource Hairline}"/>
             <local:LayoutCanvas Grid.Column="2" x:Name="Canvas" AutomationProperties.Name="Layout viewport"
-                                AutomationProperties.HelpText="Arrows pan. Plus and minus zoom. Enter selects the center. F fits. M measures."/>
-            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
+                                AutomationProperties.HelpText="Arrows pan. Plus and minus zoom. V selects. Shift+click adds B. R draws rectangles, P polygons and L paths. Enter finishes, Escape cancels."/>
+            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="{DynamicResource Hairline}"/>
             <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="12,8,16,14">
                     <DockPanel Margin="0,0,0,12">
@@ -120,6 +227,14 @@
                     <Separator Margin="0,15"/>
                     <TextBlock Text="Selection" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="Selection" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
+                    <WrapPanel x:Name="ShapeActions" Margin="0,10,0,0" Visibility="Collapsed">
+                        <Button Content="Translate…" Click="TranslateClicked" Margin="0,0,6,0"
+                                ToolTip="Move selected geometry by a signed DBU offset"/>
+                        <Button Content="Delete" Click="DeleteClicked" ToolTip="Delete selected geometry (Delete)"/>
+                    </WrapPanel>
+                    <Button x:Name="VertexButton" Visibility="Collapsed" Content="Edit Vertices…"
+                            HorizontalAlignment="Stretch" Margin="0,6,0,0" Click="VerticesClicked"
+                            ToolTip="Edit original polygon vertices or path centerline and width in DBU"/>
                     <Button x:Name="MoveButton" Visibility="Collapsed" Content="Move instance…"
                             HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="MoveClicked"
                             ToolTip="Move the direct reference in the viewed cell by an exact DBU offset"/>
@@ -127,19 +242,37 @@
                             HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="LabelClicked"
                             ToolTip="Change this label in every instance of its defining cell"/>
                     <Separator Margin="0,15"/>
+                    <TextBlock Text="Boolean" Style="{StaticResource Heading}"/>
+                    <TextBlock x:Name="BooleanHint" Style="{StaticResource Detail}" Foreground="{DynamicResource SubtleInk}"/>
+                    <StackPanel x:Name="BooleanActions" IsEnabled="False">
+                        <ComboBox SelectedIndex="0" x:Name="Operation" Margin="0,9,0,4" AutomationProperties.Name="Boolean operation">
+                            <ComboBoxItem Content="Union" Tag="union"/>
+                            <ComboBoxItem Content="Intersection" Tag="intersection"/>
+                            <ComboBoxItem Content="Difference (A − B)" Tag="difference"/>
+                            <ComboBoxItem Content="XOR" Tag="xor"/>
+                        </ComboBox>
+                        <CheckBox x:Name="KeepOriginals" Content="Keep originals" ToolTip="Leave A and B unchanged"/>
+                        <Button x:Name="ApplyBoolean" Margin="0,5,0,0" Click="BooleanClicked"
+                                ToolTip="Write the result to the layer and datatype in the toolbar"/>
+                    </StackPanel>
+                    <Separator Margin="0,15"/>
                     <TextBlock x:Name="ReportTitle" Text="Checks" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="Report" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
                     <StackPanel x:Name="Locations"/>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-        <StackPanel Grid.Row="1" x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <StackPanel Grid.Row="2" x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center">
             <Image Source="{StaticResource Resonator}" Width="80" Height="80" Margin="0,0,0,10"/>
-            <TextBlock Text="layouttk" FontSize="36" FontWeight="SemiBold" TextAlignment="Center"/>
-            <TextBlock Margin="0,10,0,22" Text="Open a GDSII or OASIS layout, or drop a file here."/>
-            <Button HorizontalAlignment="Center" Content="Choose a layout…" Click="OpenClicked" Padding="20,7"/>
+            <TextBlock Text="layouttk" Foreground="{DynamicResource ToolInk}" FontSize="36" FontWeight="SemiBold" TextAlignment="Center"/>
+            <TextBlock Margin="0,10,0,22" Text="Start a layout or drop a GDSII or OASIS file here." Foreground="{DynamicResource SubtleInk}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button Content="New layout" Click="NewClicked" Padding="20,8" Margin="0,0,8,0"
+                        Background="{DynamicResource AccentTone}" Foreground="{DynamicResource AccentInk}"/>
+                <Button Content="Open…" Click="OpenClicked" Padding="20,8"/>
+            </StackPanel>
         </StackPanel>
-        <DockPanel Grid.Row="2" Margin="16,8">
+        <DockPanel Grid.Row="3" Margin="16,8">
             <TextBlock x:Name="Pointer" DockPanel.Dock="Right" FontSize="12" FontFamily="Consolas" Margin="18,0,0,0"/>
             <TextBlock x:Name="Scale" DockPanel.Dock="Right" FontSize="12"/>
             <TextBlock x:Name="Status" FontSize="12" TextTrimming="CharacterEllipsis"

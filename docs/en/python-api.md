@@ -107,7 +107,25 @@ When migrating dimensions, convert the source user units by dividing their physi
 - Use `Property.gds(attribute, payload_bytes)` for numeric GDSII element properties. Use `Property.named(name, *values)` for OASIS. `PropertyValue` and `ValueType` preserve explicit signedness, exact ratios and string kinds. A `TableRef` selects a numbered OASIS name or string entry with its own annotations.
 - `analysis.query_window(layout, name, ((xmin, ymin), (xmax, ymax)))` returns complete contours with positive-area intersection in root coordinates. `analysis.clip_windows(layout, name, windows)` returns one mapping of layer to clipped `Region` per input window.
 - `analysis.compare_layouts(left, right)` returns separate library, cell and per-layer XOR differences. Read `geometry_equal` for filled area and `equal` for the complete comparison. Incompatible grids can give `geometry_equal is None`. Inspect `geometry_error` and select a common physical grid.
-- `write_viewer(layout, path, cell=...)` writes standalone HTML. `write_svg` writes a static drawing and `svg_fragment` produces an embeddable drawing for a cell or element. Use `GdsWriter` for streaming complete GDS definitions, `get_binary_cells` for raw structures, and `gdsii_hash` for a content hash that ignores GDS timestamps.
+- Use `GdsWriter` for streaming complete GDS definitions, `get_binary_cells` for raw structures, and `gdsii_hash` for a content hash that ignores GDS timestamps.
+
+## Review a hierarchy offline
+
+`write_viewer` writes one self-contained HTML file. The recipient can open it locally in a browser with JavaScript enabled. For a static drawing use `write_svg`, or embed a cell or element with `svg_fragment`.
+
+```python
+from layouttk import Layout, write_viewer
+
+layout = Layout.read("chip.oas", top="TOP", layers=[(7, 0), (8, 0)])
+write_viewer(
+    layout, "review.html", cell="TOP", depth=0,
+    hidden_layers=[(8, 0)], patterns={(7, 0): "hatch"},
+)
+```
+
+The HTML includes **every cell in the loaded layout**. Use `top` and `layers` at read time to restrict what you share. The viewer's `cell`, `depth` and `hidden_layers` only set the initial view. At depth zero the viewer draws local shapes and boxes around direct references. Choose **All** under **Depth** to see the full hierarchy. The default `max_instances=100_000` limits each cell's expanded shapes and references, even when the initial view hides them. Exceeding it raises `ValueError`.
+
+In the source build, choose **System**, **Light** or **Dark** and adjust visibility, color and fill pattern per layer. Explicit `colors={(7, 0): "#6d3de1"}` overrides the theme for that layer. Drag to pan, scroll to zoom, Shift-drag to fit a box or press **Home** to fit the cell. In Pan mode, double-click a shape to inspect its cell and layer. Press **M** and click two points to estimate the distance in DBU and µm. **Esc** returns to Pan.
 
 ## NumPy, PyTorch and memory ownership
 

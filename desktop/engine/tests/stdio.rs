@@ -740,3 +740,540 @@ fn rename_detaches_one_oasis_text_alias_and_undo_restores_its_binding() {
     engine.report(json!({"id":5,"op":"save_as","path":restored}));
     assert_eq!(layouttk::read(&restored, None).unwrap(), before);
 }
+
+fn blank(engine: &mut Engine) -> Value {
+    let state = engine.report(json!({"id":1,"op":"new","cell":"TOP","dbu_nm":0.5}));
+    history(&state, false, false, false);
+    assert_eq!(state["dbu_nm"], 0.5);
+    assert_eq!(state["top_cells"], json!(["TOP"]));
+    assert_eq!(state["cells"][0].get("bounds"), Some(&Value::Null));
+    assert_eq!(state["layers"], json!([]));
+    state
+}
+
+fn rectangle(id: i64, corners: [[i64; 2]; 2]) -> Value {
+    json!({"id":id,"op":"draw","cell":"TOP","layer":[1,0],"kind":"rectangle","points":corners})
+}
+
+fn shapes(engine: &mut Engine, id: i64, cell: &str) -> Vec<Value> {
+    let frame = engine.report(json!({
+        "id":id, "op":"frame", "cell":cell, "window":[-1000,-1000,12000,1000],
+        "dbu_per_pixel":0.25
+    }));
+    assert_eq!(frame["truncated"], false);
+    let mut items = frame["items"].as_array().unwrap().clone();
+    items.sort_by_key(|v| v["element"].as_u64().unwrap());
+    items
+}
+
+#[test]
+fn new_shapes_translate_and_delete_as_one_edit_with_exact_record_order() {
+    let mut engine = Engine::start();
+    let initial = blank(&mut engine);
+    engine.report(rectangle(2, [[100, 60], [0, 0]]));
+    history(
+        &engine.report(json!({"id":3,"op":"undo"})),
+        false,
+        false,
+        true,
+    );
+    let one = engine.report(json!({"id":4,"op":"redo"}));
+    history(&one, true, true, false);
+    engine.report(json!({
+        "id":5,"op":"draw","cell":"TOP","kind":"polygon","layer":[3,7],
+        "points":[[140,0],[190,0],[170,20]]
+    }));
+    let drawn = engine.report(json!({
+        "id":6,"op":"draw","cell":"TOP","kind":"path","layer":[2,1],
+        "points":[[200,10],[300,10],[300,50]],"width":10
+    }));
+    let items = shapes(&mut engine, 7, "TOP");
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0]["local_bounds"], json!([0, 0, 100, 60]));
+    assert_eq!(items[1]["layer"], json!([3, 7]));
+    assert_eq!(items[2]["kind"], "path");
+    for (index, item) in items.iter().enumerate() {
+        assert_eq!(item["element"], index);
+        assert_eq!(item["editable"], true);
+        assert_eq!(item["boolean_eligible"], index < 2);
+    }
+
+    let moved = engine.report(json!({
+        "id":8,"op":"translate","cell":"TOP","elements":[2,0],"dx":-15,"dy":70
+    }));
+    let shifted = shapes(&mut engine, 9, "TOP");
+    assert_eq!(shifted[1], items[1]);
+    for i in [0, 2] {
+        let before = items[i]["points"].as_array().unwrap();
+        let after = shifted[i]["points"].as_array().unwrap();
+        assert_eq!(before.len(), after.len());
+        for (a, b) in before.iter().zip(after) {
+            assert_eq!(
+                *b,
+                json!([a[0].as_i64().unwrap() - 15, a[1].as_i64().unwrap() + 70])
+            );
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let copy = dir.path().canonicalize().unwrap().join("drawn.oas");
+    engine.report(json!({"id":10,"op":"save_as","path":copy}));
+    let exported = layouttk::read(&copy, None).unwrap();
+    // The actual path centerline and width must survive the rendered outline.
+    let path = &exported.cells[0].elements[2];
+    let (Element::Path { points, width, .. } | Element::ExtendedPath { points, width, .. }) = path
+    else {
+        panic!("expected native path, got {path:?}");
+    };
+    assert_eq!(*width, 10);
+    assert_eq!(
+        points,
+        &[
+            Point { x: 185, y: 80 },
+            Point { x: 285, y: 80 },
+            Point { x: 285, y: 120 }
+        ]
+    );
+
+    let removed = engine.report(json!({"id":11,"op":"delete","cell":"TOP","elements":[2,0]}));
+    assert_eq!(removed["layers"].as_array().unwrap().len(), 1);
+    let remaining = shapes(&mut engine, 12, "TOP");
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0]["layer"], json!([3, 7]));
+    assert_eq!(remaining[0]["element"], 0);
+    let undo = |id| json!({"id":id,"op":"undo"});
+    let redo = |id| json!({"id":id,"op":"redo"});
+    let restored = engine.report(undo(13));
+    assert_eq!(restored["revision"], moved["revision"]);
+    assert_eq!(shapes(&mut engine, 14, "TOP"), shifted);
+    let restored = engine.report(undo(15));
+    assert_eq!(restored["revision"], drawn["revision"]);
+    assert_eq!(shapes(&mut engine, 16, "TOP"), items);
+    engine.report(redo(17));
+    assert_eq!(engine.report(redo(18)), removed);
+    assert_eq!(shapes(&mut engine, 19, "TOP"), remaining);
+    assert_eq!(
+        engine.report(json!({"id":20,"op":"new","cell":"TOP","dbu_nm":0.5})),
+        initial
+    );
+    engine.failure(undo(21), "history_empty");
+}
+
+fn boolean(id: i64, operation: &str, elements: [usize; 2], keep: bool) -> Value {
+    json!({
+        "id":id,"op":"boolean","cell":"TOP","operation":operation,
+        "elements":elements,"layer":[20,8],"keep_originals":keep
+    })
+}
+
+#[test]
+fn boolean_results_are_independent_filled_polygons_with_a_hole_or_disjoint_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, other, area, keep) in [
+        ("difference", [[25, 25], [75, 75]], 7500., false),
+        ("union", [[50, 0], [150, 100]], 15000., false),
+        ("intersection", [[50, 0], [150, 100]], 5000., true),
+        ("xor", [[50, 0], [150, 100]], 10000., false),
+    ] {
+        let mut engine = Engine::start();
+        blank(&mut engine);
+        // Draw B first. Difference must follow the user's selection order A, B.
+        engine.report(rectangle(2, other));
+        let before = engine.report(rectangle(3, [[0, 0], [100, 100]]));
+        let input = shapes(&mut engine, 4, "TOP");
+        let result = engine.report(boolean(5, name, [1, 0], keep));
+        history(&result, true, true, false);
+        let output = shapes(&mut engine, 6, "TOP");
+        let copy = dir
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join(format!("{name}.gds"));
+        engine.report(json!({"id":7,"op":"save_as","path":copy}));
+        let saved = layouttk::read(&copy, None).unwrap();
+        let areas = saved.area_by_layer("TOP", None, 100, 0.25).unwrap();
+        let layer = Layer {
+            number: 20,
+            datatype: 8,
+        };
+        assert_eq!(areas[&layer], area, "{name}");
+        assert_eq!(areas.len(), if keep { 2 } else { 1 });
+        if keep {
+            assert_eq!(
+                areas[&Layer {
+                    number: 1,
+                    datatype: 0
+                }],
+                20000.
+            );
+        }
+        if name == "difference" {
+            let rings = saved.cells[0]
+                .elements
+                .iter()
+                .map(|e| match e {
+                    Element::Polygon { points, .. } => points.clone(),
+                    _ => panic!("unexpected {e:?}"),
+                })
+                .collect::<Vec<_>>();
+            let occupied = layouttk::geometry::inside(
+                &[Point { x: 10, y: 10 }, Point { x: 50, y: 50 }],
+                &rings,
+                true,
+            )
+            .unwrap();
+            assert_eq!(occupied, [true, false]);
+        }
+        let restored = engine.report(json!({"id":8,"op":"undo"}));
+        assert_eq!(restored["revision"], before["revision"]);
+        assert_eq!(shapes(&mut engine, 9, "TOP"), input);
+        assert_eq!(engine.report(json!({"id":10,"op":"redo"})), result);
+        assert_eq!(shapes(&mut engine, 11, "TOP"), output);
+    }
+}
+
+#[test]
+fn empty_intersection_respects_preservation_and_previous_redo() {
+    let mut engine = Engine::start();
+    blank(&mut engine);
+    engine.report(rectangle(2, [[0, 0], [100, 100]]));
+    engine.report(rectangle(3, [[200, 0], [300, 100]]));
+    let input = shapes(&mut engine, 4, "TOP");
+    let cleared = engine.report(boolean(5, "intersection", [0, 1], false));
+    assert!(cleared["cells"][0]["bounds"].is_null());
+    assert_eq!(cleared["layers"], json!([]));
+    history(&cleared, true, true, false);
+    let restored = engine.report(json!({"id":6,"op":"undo"}));
+    history(&restored, true, true, true);
+    let kept = engine.report(boolean(7, "intersection", [0, 1], true));
+    assert_eq!(kept, restored);
+    assert_eq!(shapes(&mut engine, 8, "TOP"), input);
+    assert_eq!(engine.report(json!({"id":9,"op":"redo"})), cleared);
+    assert!(shapes(&mut engine, 10, "TOP").is_empty());
+}
+
+#[test]
+fn invalid_drafts_and_partial_selections_leave_document_and_history_unchanged() {
+    let mut engine = Engine::start();
+    blank(&mut engine);
+    engine.report(rectangle(2, [[0, 0], [50, 50]]));
+    let second = engine.report(rectangle(3, [[25, 25], [75, 75]]));
+    engine.report(json!({"id":4,"op":"undo"}));
+    let before = shapes(&mut engine, 5, "TOP");
+    for bad in [
+        json!({"id":6,"op":"new","cell":"TOP","dbu_nm":0}),
+        rectangle(7, [[1, 0], [1, 8]]),
+        json!({"id":8,"op":"draw","cell":"TOP","layer":[1,0],"kind":"polygon","points":[[1,2],[3,4]]}),
+        json!({"id":9,"op":"draw","cell":"TOP","layer":[1,0],"kind":"polygon","points":[[1,2],[3,4],[5,6]]}),
+        json!({"id":10,"op":"draw","cell":"TOP","layer":[1,0],"kind":"path","points":[[1,2],[3,4]]}),
+        json!({"id":11,"op":"draw","cell":"TOP","layer":[1,0],"kind":"path","points":[[1,2],[3,4]],"width":0}),
+        json!({"id":12,"op":"draw","cell":"TOP","layer":[1,0],"kind":"path","points":[[1,2]],"width":4}),
+        json!({"id":13,"op":"translate","cell":"TOP","elements":[0,1],"dx":1,"dy":0}),
+        json!({"id":14,"op":"translate","cell":"TOP","elements":[0],"dx":i64::MAX,"dy":0}),
+        json!({"id":15,"op":"delete","cell":"TOP","elements":[0,0]}),
+        json!({"id":16,"op":"delete","cell":"TOP","elements":[]}),
+        json!({"id":17,"op":"delete","cell":"TOP","elements":[0,8]}),
+        boolean(18, "union", [0, 0], false),
+        boolean(19, "xor", [0, 1], true),
+        json!({"id":20, "op":"draw", "cell":"TOP", "layer":[1,0], "kind":"polygon",
+               "points":[[0,0],[5,6],[0,5],[7,0]]}),
+        json!({"id":21, "op":"draw", "cell":"TOP", "layer":[1,0], "kind":"path",
+               "points":(0..4097).map(|x| [x, 0]).collect::<Vec<_>>(), "width":10}),
+        rectangle(22, [[i64::MIN, 0], [i64::MAX, 1]]),
+    ] {
+        engine.rejected(bad);
+    }
+    assert_eq!(shapes(&mut engine, 23, "TOP"), before);
+    assert_eq!(engine.report(json!({"id":24,"op":"redo"})), second);
+}
+
+#[test]
+fn protected_records_and_placed_children_are_not_boolean_inputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap();
+    let source = folder.join("properties.oas");
+    let mut layout = mask("A", 0);
+    let pad = &mut layout.cells[1].elements;
+    let mut repeat = pad[0].clone();
+    repeat.set_repetition(Some(array(2))).unwrap();
+    pad.push(pad[0].clone());
+    pad.push(repeat);
+    pad[0].set_properties(vec![Property::gds(9, b"OWNED")]);
+    layouttk::write(&layout, &source).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    let nested = shapes(&mut engine, 2, "TOP");
+    assert_eq!(nested.len(), 5);
+    for item in nested {
+        assert_eq!(item["editable"], false);
+        assert_eq!(item["boolean_eligible"], false);
+    }
+    let local = shapes(&mut engine, 3, "PAD");
+    assert_eq!(local.len(), 5);
+    for item in &local {
+        let id = item["element"].as_u64().unwrap();
+        assert_eq!(item["editable"], matches!(id, 0 | 2));
+        assert_eq!(item["boolean_eligible"], id == 2);
+    }
+    for i in [0, 1, 3] {
+        let mut bad = boolean(4 + i as i64, "union", [2, i], false);
+        bad["cell"] = json!("PAD");
+        engine.rejected(bad);
+    }
+    for bad in [
+        json!({"id":8,"op":"delete","cell":"PAD","elements":[0,1]}),
+        json!({"id":9,"op":"translate","cell":"PAD","elements":[2,3],"dx":2,"dy":1}),
+        json!({"id":10,"op":"delete","cell":"TOP","elements":[0]}),
+    ] {
+        engine.rejected(bad);
+    }
+    assert_eq!(shapes(&mut engine, 11, "PAD"), local);
+    let moved = engine.report(json!({
+        "id":12, "op":"translate", "cell":"PAD", "elements":[0], "dx":5, "dy":0
+    }));
+    let copy = folder.join("moved.oas");
+    engine.report(json!({"id":13,"op":"save_as","path":copy}));
+    let saved = layouttk::read(&copy, None).unwrap();
+    let changed = &saved
+        .cells
+        .iter()
+        .find(|c| c.name == "PAD")
+        .unwrap()
+        .elements;
+    assert_eq!(changed[0].properties(), &[Property::gds(9, b"OWNED")]);
+    // A label's index changes when the preceding record is deleted.
+    engine.report(json!({"id":14,"op":"delete","cell":"PAD","elements":[0]}));
+    engine.report(json!({"id":15,"op":"set_text","cell":"PAD","element":0,"text":"B"}));
+    engine.report(json!({"id":16,"op":"undo"}));
+    let restored = engine.report(json!({"id":17,"op":"undo"}));
+    assert_eq!(restored["revision"], moved["revision"]);
+    history(
+        &engine.report(json!({"id":18,"op":"undo"})),
+        false,
+        false,
+        true,
+    );
+    let compare = engine.report(json!({"id":19,"op":"compare","cell":"TOP","path":source}));
+    assert_eq!(compare["stored_equal"], true);
+    assert_eq!(compare["geometry_equal"], true);
+}
+
+fn geometry(engine: &mut Engine, id: i64, cell: &str, element: usize) -> Value {
+    engine.report(json!({"id":id,"op":"geometry","cell":cell,"element":element}))
+}
+
+#[test]
+fn reshape_uses_local_polygon_vertices_and_preserves_properties_and_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap();
+    let source = folder.join("labelled.gds");
+    let mut chip = mask("A", 0);
+    chip.cells[1].elements[0].set_properties(vec![Property::gds(9, b"OWNED")]);
+    layouttk::write(&chip, &source).unwrap();
+    let mut engine = Engine::start();
+    let clean = engine.report(json!({"id":1,"op":"open","path":source}));
+    let before = geometry(&mut engine, 2, "PAD", 0);
+    assert_eq!(before["kind"], "polygon");
+    assert_eq!(before["layer"], json!([1, 0]));
+    assert_eq!(before.get("width"), Some(&Value::Null));
+    assert_eq!(
+        before["points"],
+        json!([[0, 0], [100, 0], [100, 40], [0, 40]])
+    );
+    let reshape = |id: i64, points: &Value| {
+        json!({
+            "id":id,"op":"reshape","cell":"PAD","element":0,"points":points
+        })
+    };
+    assert_eq!(engine.report(reshape(3, &before["points"])), clean);
+    let triangle = json!([[0, 0], [120, 0], [0, 60]]);
+    let edited = engine.report(reshape(4, &triangle));
+    history(&edited, true, true, false);
+    assert_eq!(geometry(&mut engine, 5, "PAD", 0)["points"], triangle);
+    let placed = shapes(&mut engine, 6, "TOP");
+    assert_eq!(placed[0]["local_bounds"], json!([0, 0, 120, 60]));
+    assert_eq!(
+        placed[0]["points"],
+        json!([[300, -100], [420, -100], [300, -40]])
+    );
+
+    let undone = engine.report(json!({"id":7,"op":"undo"}));
+    history(&undone, false, false, true);
+    assert_eq!(geometry(&mut engine, 8, "PAD", 0), before);
+    let mut bad_width = reshape(9, &triangle);
+    bad_width["width"] = json!(7);
+    for invalid in [
+        bad_width,
+        reshape(10, &json!([[0, 0], [1, 1]])),
+        reshape(11, &json!([[0, 0], [10, 10], [10, 0], [0, 10]])),
+        reshape(12, &json!([[0, 0], [1, 1], [2, 2]])),
+        reshape(13, &json!([[0, 0], [3, 0], [0, 3], [0, 0]])),
+    ] {
+        engine.failure(invalid, "invalid_edit");
+    }
+    assert_eq!(engine.report(reshape(14, &before["points"])), undone);
+    assert_eq!(engine.report(json!({"id":15,"op":"redo"})), edited);
+    let copy = folder.join("triangle.gds");
+    engine.report(json!({"id":16,"op":"save_as","path":copy}));
+    let saved = layouttk::read(&copy, None).unwrap();
+    let Element::Polygon { points, .. } = chip.cells[1].elements[0].unadorned_mut() else {
+        unreachable!();
+    };
+    *points = vec![
+        Point { x: 0, y: 0 },
+        Point { x: 120, y: 0 },
+        Point { x: 0, y: 60 },
+    ];
+    assert_eq!(saved.cells, chip.cells);
+}
+
+#[test]
+fn reshape_edits_path_centerline_and_width_without_replacing_the_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap();
+    let source = folder.join("extended.gds");
+    let mut chip = Layout::new("TEST", 1e-9).unwrap();
+    let path = Element::ExtendedPath {
+        layer: Layer {
+            number: 2,
+            datatype: 7,
+        },
+        points: vec![Point { x: 0, y: 0 }, Point { x: 100, y: 0 }],
+        width: 12,
+        absolute_width: true,
+        ends: PathEnds::Explicit { begin: 5, end: 10 },
+    }
+    .with_properties(vec![Property::gds(12, b"ROUTE")]);
+    chip.add_cell("TOP").unwrap().elements.push(path);
+    layouttk::write(&chip, &source).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    let original = geometry(&mut engine, 2, "TOP", 0);
+    assert_eq!(original["kind"], "path");
+    assert_eq!(original["layer"], json!([2, 7]));
+    assert_eq!(original["width"], 12);
+    assert_eq!(original["points"], json!([[0, 0], [100, 0]]));
+    assert_ne!(
+        original["points"],
+        shapes(&mut engine, 3, "TOP")[0]["points"]
+    );
+
+    let route = [[1, 2], [80, 2], [80, 55]];
+    let bent = engine.report(json!({
+        "id":4,"op":"reshape","cell":"TOP","element":0,"points":route
+    }));
+    let modified = geometry(&mut engine, 5, "TOP", 0);
+    assert_eq!(modified["points"], json!(route));
+    assert_eq!(modified["width"], 12);
+    let wider = engine.report(json!({
+        "id":6,"op":"reshape","cell":"TOP","element":0,"points":route,"width":18
+    }));
+    assert_ne!(wider["revision"], bent["revision"]);
+    assert_eq!(geometry(&mut engine, 7, "TOP", 0)["width"], 18);
+    let undo = engine.report(json!({"id":8,"op":"undo"}));
+    assert_eq!(undo["revision"], bent["revision"]);
+    assert_eq!(geometry(&mut engine, 9, "TOP", 0), modified);
+    history(
+        &engine.report(json!({"id":10,"op":"undo"})),
+        false,
+        false,
+        true,
+    );
+    assert_eq!(geometry(&mut engine, 11, "TOP", 0), original);
+    engine.report(json!({"id":12,"op":"redo"}));
+    assert_eq!(engine.report(json!({"id":13,"op":"redo"})), wider);
+    let copy = folder.join("route.gds");
+    engine.report(json!({"id":14,"op":"save_as","path":copy}));
+    let saved = layouttk::read(&copy, None).unwrap();
+    let Element::ExtendedPath { points, width, .. } = chip.cells[0].elements[0].unadorned_mut()
+    else {
+        unreachable!();
+    };
+    *points = route.map(|[x, y]| Point { x, y }).to_vec();
+    *width = 18;
+    assert_eq!(saved.cells, chip.cells);
+}
+
+#[test]
+fn geometry_and_reshape_reject_references_repetitions_and_non_shapes() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().canonicalize().unwrap().join("array.oas");
+    let mut chip = mask("A", 0);
+    chip.cells[1].elements[0]
+        .set_repetition(Some(array(2)))
+        .unwrap();
+    layouttk::write(&chip, &source).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    for (id, cell, element) in [(2, "TOP", 0), (4, "PAD", 0), (6, "PAD", 1), (8, "PAD", 2)] {
+        engine.failure(
+            json!({"id":id,"op":"geometry","cell":cell,"element":element}),
+            "invalid_edit",
+        );
+        engine.failure(
+            json!({
+                "id":id+1,"op":"reshape","cell":cell,"element":element,
+                "points":[[0,0],[10,0],[0,10]]
+            }),
+            "invalid_edit",
+        );
+    }
+    engine.failure(json!({"id":10,"op":"undo"}), "history_empty");
+}
+
+#[test]
+fn reshape_limits_both_source_and_replacement_vertices_and_rejects_legacy_hairlines() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().canonicalize().unwrap().join("paths.gds");
+    let mut chip = Layout::new("TEST", 1e-9).unwrap();
+    let cell = chip.add_cell("TOP").unwrap();
+    let line: Vec<_> = (0..4097).map(|x| [x * 10, 0]).collect();
+    for (width, n) in [(0, 2), (4, 4097), (4, 2)] {
+        cell.elements.push(Element::Path {
+            layer: Layer {
+                number: 1,
+                datatype: 0,
+            },
+            width,
+            points: line[..n].iter().map(|&[x, y]| Point { x, y }).collect(),
+        });
+    }
+    layouttk::write(&chip, &source).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    for (id, element) in [(2, 0), (4, 1)] {
+        engine.failure(
+            json!({"id":id,"op":"geometry","cell":"TOP","element":element}),
+            "invalid_edit",
+        );
+        engine.failure(
+            json!({
+                "id":id+1,"op":"reshape","cell":"TOP","element":element,"width":2,
+                "points":[[0,0],[10,10]]
+            }),
+            "invalid_edit",
+        );
+    }
+    for (id, points, width) in [
+        (6, &line[..], 4),
+        (7, &line[..1], 4),
+        (8, &line[..2], 0),
+        (9, &line[..2], -2),
+        (10, &[[0, 0], [0, 0]], 4),
+        (11, &[[0, 0], [10, 0], [3, 0]], 4),
+    ] {
+        engine.failure(
+            json!({
+                "id":id,"op":"reshape","cell":"TOP","element":2,"points":points,"width":width
+            }),
+            "invalid_edit",
+        );
+    }
+    engine.failure(json!({"id":12,"op":"undo"}), "history_empty");
+    engine.report(json!({
+        "id":13,"op":"reshape","cell":"TOP","element":2,"points":line[..4096]
+    }));
+    assert_eq!(
+        geometry(&mut engine, 14, "TOP", 2)["points"],
+        json!(line[..4096])
+    );
+}

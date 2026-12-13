@@ -2,13 +2,6 @@ import AppKit
 import Observation
 import UniformTypeIdentifiers
 
-enum Tool: String, CaseIterable {
-    case inspect = "Inspect"
-    case measure = "Measure"
-    var icon: String { self == .inspect ? "cursorarrow" : "ruler" }
-    var title: String { self == .inspect ? String(localized: "Inspect") : String(localized: "Measure") }
-}
-
 enum Report {
     case check(String, Preflight)
     case comparison(String, Comparison)
@@ -27,6 +20,12 @@ final class Workspace {
     var frameVersion = 0
     var cursor: [Int]?
     var selection: DrawItem?
+    var secondary: DrawItem?
+    var activeLayer = [1, 0]
+    var snapStep = 1
+    var pathWidth = 100
+    var draft = [[Int]]()
+    var draftCursor: [Int]?
     var highlight: [Int]?
     var measurement: Measurement?
     var marking = false
@@ -41,6 +40,9 @@ final class Workspace {
     var frameError: String?
     var report: Report?
     var editTarget: EditTarget?
+    var vertexTarget: VertexTarget?
+    var vertexError: String?
+    var editingShape: Bool { editTarget != nil || vertexTarget != nil }
     var searchFocused = false
     private(set) var writing = false
     private var savedCopy: (revision: UInt64, url: URL)?
@@ -49,7 +51,9 @@ final class Workspace {
         return savedCopy.url
     }
     var hasUnsavedChanges: Bool { metadata?.dirty == true && copyURL == nil }
-    var ready: Bool { file != nil && loading == nil && editTarget == nil }
+    var title: String { file?.lastPathComponent ?? (metadata == nil ? "layouttk" : String(localized: "Untitled")) }
+    private var idle: Bool { metadata != nil && loading == nil && editTarget == nil }
+    var ready: Bool { idle && vertexTarget == nil }
     var canUndo: Bool { ready && metadata?.canUndo == true }
     var canRedo: Bool { ready && metadata?.canRedo == true }
     var moveTarget: EditTarget? {
@@ -62,9 +66,12 @@ final class Workspace {
     }
     var dbuNm: Double { metadata?.dbuNm ?? 1 }
     var example: URL? { Bundle.main.url(forResource: "openebl-mzi", withExtension: "oas") }
-    var binary: URL {
-        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/layouttk-engine")
+    let binary: URL
+
+    init(binary: URL? = nil) {
+        self.binary = binary ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/layouttk-engine")
     }
+
     var layerOrder: [[Int]: Int] = [:]
     private var engine: Engine?
     private var epoch = 0
@@ -73,7 +80,7 @@ final class Workspace {
     private var autoFit = true
 
     func chooseFile(compare: Bool = false) {
-        guard !writing, editTarget == nil else { return }
+        guard !writing, !editingShape else { return }
         let panel = NSOpenPanel()
         panel.title = compare ? String(localized: "Compare with Layout") : String(localized: "Open Layout")
         panel.allowedContentTypes = ["gds", "gdsii", "gds2", "oas", "oasis"].compactMap {
@@ -85,17 +92,18 @@ final class Workspace {
         }
     }
 
-    func open(_ url: URL) {
+    func open(_ url: URL? = nil) {
         guard allowDiscard() else { return }
         epoch &+= 1
         let token = epoch, executable = binary
         error = nil
-        loading = String(localized: "Opening \(url.lastPathComponent)…")
+        loading = url.map { String(localized: "Opening \($0.lastPathComponent)…") } ?? String(localized: "Creating layout…")
         Task {
             defer { if token == epoch { loading = nil } }
             do {
                 let next = try await Task.detached { try Engine(binary: executable) }.value
-                let info = try await next.open(url)
+                let info: Inventory
+                if let url { info = try await next.open(url) } else { info = try await next.newLayout() }
                 guard token == epoch else { return }
                 guard let root = info.topCells.first ?? info.cells.first?.name else {
                     throw EngineError(message: "This layout has no cells.")
@@ -108,8 +116,10 @@ final class Workspace {
                 cells = Dictionary(uniqueKeysWithValues: info.cells.map { ($0.name, $0) })
                 expanded = [[root]]
                 visible = Set(info.layers.map(\.id))
+                activeLayer = info.layers.first?.id ?? [1, 0]
+                tool = .inspect
                 activate(root)
-                if url != example { NSDocumentController.shared.noteNewRecentDocumentURL(url) }
+                if let url, url != example { NSDocumentController.shared.noteNewRecentDocumentURL(url) }
             } catch {
                 if token == epoch { self.error = error.localizedDescription }
             }
@@ -118,14 +128,15 @@ final class Workspace {
 
     // Also called for dropped files, Finder open events and application termination.
     func allowDiscard() -> Bool {
-        guard !writing, editTarget == nil else {
+        guard !writing, !editingShape else {
             NSSound.beep()
             return false
         }
         guard hasUnsavedChanges else { return true }
         let alert = NSAlert()
         alert.messageText = String(localized: "Discard unsaved changes?")
-        alert.informativeText = String(localized: "The original file is unchanged. Use Save As to keep a copy of your edits.")
+        alert.informativeText = file == nil ? String(localized: "Use Save As to keep this layout.")
+            : String(localized: "The original file is unchanged. Use Save As to keep a copy of your edits.")
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
         alert.addButton(withTitle: String(localized: "Discard Changes")).hasDestructiveAction = true
         return alert.runModal() == .alertSecondButtonReturn
@@ -153,7 +164,7 @@ final class Workspace {
         apply(String(localized: "Redoing…")) { try await $0.redo() }
     }
 
-    var editingField: Bool { searchFocused || editTarget != nil }
+    var editingField: Bool { searchFocused || editingShape }
 
     func historyCommand(redo: Bool) {
         // Keep native text editing undo separate from document history.
@@ -181,15 +192,20 @@ final class Workspace {
     }
 
     func chooseDestination() {
-        guard ready, let file else { return }
+        guard ready else { return }
         let panel = NSSavePanel()
         panel.title = String(localized: "Save As…")
-        panel.message = String(localized: "Choose a new .gds or .oas file. The original stays open.")
+        panel.message = file == nil ? String(localized: "Choose a new .gds or .oas file.")
+            : String(localized: "Choose a new .gds or .oas file. The original stays open.")
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        panel.nameFieldStringValue = file.deletingPathExtension().lastPathComponent
-            + "-edited." + file.pathExtension
-        if file != example { panel.directoryURL = file.deletingLastPathComponent() }
+        if let file {
+            panel.nameFieldStringValue = file.deletingPathExtension().lastPathComponent
+                + "-edited." + file.pathExtension
+            if file != example { panel.directoryURL = file.deletingLastPathComponent() }
+        } else {
+            panel.nameFieldStringValue = title + ".oas"
+        }
         let validator = NewLayoutDestination()
         panel.delegate = validator
         withExtendedLifetime(validator) {
@@ -205,8 +221,36 @@ final class Workspace {
         }
     }
 
-    private func apply(_ message: String, copyTo: URL? = nil, run: @escaping (Engine) async throws -> Inventory) {
-        guard ready, let engine else { return }
+    // Load definition coordinates from the engine. Preview points may be
+    // simplified outlines or expanded path strokes and must never be edited.
+    func requestVertices() {
+        guard editableElements.count == 1, let element = editableElements.first, let engine else { return }
+        let token = epoch, root = cell
+        loading = String(localized: "Reading vertices…")
+        Task {
+            defer { if token == epoch { loading = nil } }
+            do {
+                let geometry = try await engine.geometry(cell: root, element: element)
+                guard token == epoch, cell == root, selection?.element == element else { return }
+                vertexError = nil
+                vertexTarget = VertexTarget(cell: root, element: element, original: geometry)
+            } catch {
+                if token == epoch { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    func reshape(points: [[Int]], width: Int?) {
+        guard let target = vertexTarget else { return }
+        vertexError = nil
+        apply(String(localized: "Updating vertices…"), reshaping: true) { engine in
+            try await engine.reshape(cell: target.cell, element: target.element, points: points, width: width)
+        }
+    }
+
+    func apply(_ message: String, copyTo: URL? = nil, reveal: [Int]? = nil, reshaping: Bool = false,
+               run: @escaping (Engine) async throws -> Inventory) {
+        guard idle, (vertexTarget != nil) == reshaping, let engine else { return }
         writing = true
         loading = message
         error = nil
@@ -220,20 +264,27 @@ final class Workspace {
             }
             do {
                 let info = try await run(engine)
+                if reshaping { vertexTarget = nil }
                 metadata = info
                 if let copyTo {
                     savedCopy = (info.revision, copyTo)
                     NSDocumentController.shared.noteNewRecentDocumentURL(copyTo)
                 } else {
-                    // Moving and renaming preserve cell and layer identities. Refresh
-                    // bounds and diagnostics while leaving the view and filters intact.
+                    // A change can create or remove layers. Keep filters for surviving layers.
+                    let next = Dictionary(uniqueKeysWithValues: info.layers.enumerated().map { ($1.id, $0) })
+                    visible.formIntersection(next.keys)
+                    visible.formUnion(Set(next.keys).subtracting(layerOrder.keys))
+                    if let reveal, next[reveal] != nil { visible.insert(reveal) }
+                    layerOrder = next
+                    autoFit = false
                     cells = Dictionary(uniqueKeysWithValues: info.cells.map { ($0.name, $0) })
                     report = nil
                     clearSelection()
                     replaceScene(Frame(items: [], truncated: false))
                 }
             } catch {
-                self.error = error.localizedDescription
+                if reshaping { vertexError = error.localizedDescription }
+                else { self.error = error.localizedDescription }
             }
         }
     }
@@ -250,7 +301,7 @@ final class Workspace {
 
     func fit(_ bounds: [Int]? = nil) {
         autoFit = bounds == nil
-        viewport.fit(bounds ?? cells[cell]?.bounds, padding: autoFit ? 0.09 : 0.45)
+        viewport.fit(bounds ?? cells[cell]?.bounds ?? [-3000, -2300, 7000, 5300], padding: autoFit ? 0.09 : 0.45)
         requestFrame()
     }
 
@@ -274,13 +325,17 @@ final class Workspace {
 
     func setLayers(_ layers: Set<[Int]>) {
         visible = layers
-        if let selection, !layers.contains(selection.layer) { self.selection = nil }
+        if let selection, !layers.contains(selection.layer) { self.selection = nil; secondary = nil }
+        if let secondary, !layers.contains(secondary.layer) { self.secondary = nil }
         requestFrame()
     }
 
     func clearSelection() {
         highlight = nil
         selection = nil
+        secondary = nil
+        draft = []
+        draftCursor = nil
         measurement = nil
         marking = false
     }

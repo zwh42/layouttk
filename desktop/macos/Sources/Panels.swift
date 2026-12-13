@@ -3,6 +3,7 @@ import SwiftUI
 struct Sidebar: View {
     @Bindable var model: Workspace
     let palette: CanvasPalette
+    @Environment(\.colorScheme) private var scheme
     @State private var filter = ""
     @FocusState private var searchFocused: Bool
 
@@ -69,7 +70,7 @@ struct Sidebar: View {
                         Text(row.cell.name).lineLimit(1).truncationMode(.middle)
                     }.padding(.leading, CGFloat(min(row.path.count - 1, 6)) * 13)
                         .tag(row.cell.name).help(row.path.joined(separator: " / "))
-                }.listStyle(.sidebar)
+                }.listStyle(.sidebar).scrollContentBackground(.hidden)
             }.frame(minHeight: 150)
             VStack(spacing: 4) {
                 HStack {
@@ -78,6 +79,10 @@ struct Sidebar: View {
                     Button("All") { model.setLayers(Set(model.layerOrder.keys)) }
                     Button("None") { model.setLayers([]) }
                 }.buttonStyle(.link).padding(.horizontal, 16).padding(.top, 10)
+                if model.metadata != nil && model.layerOrder.isEmpty {
+                    Text("Draw a shape to add a layer.").font(.callout).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16).padding(.top, 8)
+                }
                 ScrollView {
                     LazyVStack(spacing: 1) {
                         ForEach(model.metadata?.layers ?? []) { layer in
@@ -86,7 +91,7 @@ struct Sidebar: View {
                     }.padding(.horizontal, 10).padding(.bottom, 8)
                 }
             }.frame(minHeight: 135, idealHeight: 310)
-        }
+        }.background(Color(nsColor: CanvasAppearance.system.palette(for: scheme).panel))
     }
 
     private func layerRow(_ layer: Layer) -> some View {
@@ -104,11 +109,15 @@ struct Sidebar: View {
                 Text(layer.label).monospacedDigit()
                 if let name = layer.name { Text(name).lineLimit(1).foregroundStyle(.secondary) }
                 Spacer()
+                if layer.id == model.activeLayer {
+                    Image(systemName: "pencil").foregroundStyle(.tint).help("Active layer")
+                }
                 Image(systemName: on ? "eye" : "eye.slash").foregroundStyle(.secondary)
             }.padding(.horizontal, 8).frame(height: 30).contentShape(Rectangle())
         }.buttonStyle(.plain).opacity(on ? 1 : 0.58)
             .accessibilityLabel("Layer \(layer.label)").accessibilityValue(on ? Text("Visible") : Text("Hidden"))
             .contextMenu {
+                Button("Set Active Layer") { model.activeLayer = layer.id }.disabled(!model.draft.isEmpty)
                 Button("Show Only \(layer.label)") { model.setLayers([layer.id]) }
                 Button("Show All Layers") { model.setLayers(Set(model.layerOrder.keys)) }
             }
@@ -120,6 +129,9 @@ struct Inspector: View {
 
     var body: some View {
         Form {
+            if let item = model.selection, item.editable == true {
+                GeometryInspector(model: model, first: item)
+            }
             if let report = model.report {
                 Section {
                     switch report {
@@ -159,7 +171,7 @@ struct Inspector: View {
                 }
             }
             if let item = model.selection {
-                Section("Selection") {
+                Section(item.editable == true ? String(localized: "Shape A") : String(localized: "Selection")) {
                     LabeledContent("Kind", value: NSLocalizedString(item.kind.capitalized, comment: "Object type"))
                     if let text = item.text { Text(text).fontWeight(.medium) }
                     if let target = model.moveTarget {
@@ -195,7 +207,7 @@ struct Inspector: View {
                 }
             }
             Section("Layout") {
-                Text(model.file?.lastPathComponent ?? String(localized: "No file")).fontWeight(.medium)
+                Text(model.metadata == nil ? String(localized: "No file") : model.title).fontWeight(.medium)
                 LabeledContent("Grid", value: distanceString(model.dbuNm) + " / DBU")
                 LabeledContent("Cells", value: String(model.cells.count))
                 LabeledContent("Top cells", value: String(model.metadata?.topCells.count ?? 0))

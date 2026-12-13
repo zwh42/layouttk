@@ -281,6 +281,12 @@ impl SceneIndex {
             .ok_or_else(|| Error::invalid(format!("unknown cell {name:?}")))
     }
 
+    /// Resolve the stored definition by name without scanning the layout.
+    /// The returned elements share the indices reported by [`SceneItem`].
+    pub fn cell(&self, name: &str) -> Result<&crate::Cell> {
+        Ok(&self.layout.cells[self.cell_id(name)?])
+    }
+
     /// Conservative extents including text anchors. Empty definitions have no bounds.
     pub fn bounds(&self, cell: &str) -> Result<Option<[i64; 4]>> {
         self.cells[self.cell_id(cell)?]

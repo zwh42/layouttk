@@ -153,3 +153,92 @@
 "Follow System" = "跟随系统";
 "Light" = "浅色";
 "Dark" = "深色";
+
+/* Blank documents and drawing */
+"New Layout" = "新建版图";
+"New Layout (⌘N)" = "新建版图（⌘N）";
+"Creating layout…" = "正在创建版图…";
+"Untitled" = "未命名";
+"Use Save As to keep this layout." = "若要保留此版图，请取消并使用“另存为”。";
+"Choose a new .gds or .oas file." = "请指定新的 .gds 或 .oas 文件名。";
+"Undo (⌘Z)" = "撤销（⌘Z）";
+"Redo (⇧⌘Z)" = "重做（⇧⌘Z）";
+"Pan" = "平移";
+"Rectangle" = "矩形";
+"Active layer" = "当前绘图层";
+"Set Active Layer" = "设为当前绘图层";
+"Drawing Settings" = "绘图设置";
+"Active layer, grid snap and path width" = "设置当前绘图层、吸附间距和路径宽度";
+"Datatype" = "数据类型";
+"Grid snap" = "吸附间距";
+"Path width" = "路径宽度";
+"Width %@" = "宽度 %@";
+"Use nonnegative layer numbers and positive whole DBU." = "图层号和数据类型须为非负整数，间距和宽度须为正整数 DBU。";
+"Draw a shape to add a layer." = "绘制图形后，对应图层将显示在这里。";
+"Drag to pan" = "拖移以平移视图";
+"Drag to draw a rectangle" = "拖移以绘制矩形";
+"Click vertices · Double-click or Return to finish · Esc to cancel" = "点按添加顶点，连按两下或按回车键完成，按 Esc 取消";
+"Drawing…" = "正在绘制…";
+"Select at least three vertices for a polygon." = "多边形至少需要三个顶点。";
+"Select at least two points for a path." = "路径至少需要两个点。";
+
+/* Editing local geometry */
+"Edit Vertices" = "编辑顶点";
+"Edit Vertices…" = "编辑顶点…";
+"Reading vertices…" = "正在读取顶点…";
+"Updating vertices…" = "正在更新顶点…";
+"Enter signed DBU or drag a vertex to snap to the grid. All placements of this cell will change." = "以 DBU 为单位输入整数坐标，也可拖移顶点使其吸附到网格。此单元的所有实例都将随之更新。";
+"Use integer coordinates and a positive path width." = "坐标须为整数，路径宽度须为正整数。";
+"%@ · %lld vertices" = "%@ · %lld 个顶点";
+"Move…" = "移动…";
+"Move Selection" = "移动所选图形";
+"Move Selection…" = "移动所选图形…";
+"Moving shapes…" = "正在移动图形…";
+"Moves the selected geometry in every placement of this cell." = "此单元的所有实例中，所选图形都将随之移动。";
+"Delete" = "删除";
+"Delete Selection" = "删除所选图形";
+"Deleting shapes…" = "正在删除图形…";
+"Edits affect all placements of this cell." = "修改将影响此单元的所有实例。";
+"Record %lld" = "记录编号 %lld";
+"Shape A" = "图形 A";
+"Shift-click another shape to select B." = "按住 Shift 键点按另一个图形，将其选为 B。";
+
+/* Boolean operations */
+"Boolean" = "布尔运算";
+"Operation" = "运算";
+"Union" = "并集";
+"Intersection" = "交集";
+"Difference (A − B)" = "差集（A − B）";
+"Exclusive OR" = "异或";
+"Combining shapes…" = "正在执行布尔运算…";
+"Result Layer" = "结果图层";
+"Result layer" = "结果图层";
+"This also sets the active drawing layer." = "结果图层也将成为当前绘图层。";
+"Keep originals" = "保留原图形";
+"Replaces A and B even if the result is empty." = "结果将替换 A 和 B。若结果为空，则删除这两个图形。";
+"Boolean operations require two independent rectangles or polygons without properties." = "布尔运算需要两个独立且不带属性的矩形或多边形。";
+
+/* Diagnostics from the shared editing engine */
+"geometry span exceeds 2^41 DBU" = "图形跨度超过 2^41 DBU。";
+"a polygon needs at least three vertices and implicit closure" = "多边形至少需要三个顶点，首尾将自动闭合，请勿重复输入起点。";
+"a path or polygon needs distinct consecutive vertices" = "路径和多边形的相邻顶点不能重合。";
+"adjacent edges must not double back" = "相邻边不能沿原路折返。";
+"polygon edges must not cross or touch" = "多边形的非相邻边不能相交或接触。";
+"drawing is limited to 4096 vertices per shape" = "每个图形最多可绘制 4096 个顶点。";
+"only a path takes a width" = "仅路径可设置宽度。";
+"a rectangle needs two opposite corners" = "请选择矩形的两个对角点。";
+"a polygon must enclose a single nonempty region" = "多边形必须围成一个非空区域。";
+"a path needs a positive width in DBU" = "路径宽度须为正整数 DBU。";
+"Boolean result exceeds 100000 vertices" = "布尔运算结果超过 100000 个顶点。";
+"Boolean inputs exceed 4096 vertices per shape or 1048576 edge pairs" = "布尔运算输入超出限制，每个图形最多 4096 个顶点，最多可比较 1048576 对边。";
+"Use two local, nonrepeated polygons without attached properties" = "请选择当前单元内两个不带属性的非重复多边形。";
+"Select one direct, nonrepeated polygon or positive-width path" = "请选择当前单元内一个非重复的多边形或正宽度路径。";
+"Vertex editing is limited to 4096 points per record" = "每条记录最多可编辑 4096 个顶点。";
+"Only a path takes a positive width in DBU" = "仅路径可设置宽度，单位为正整数 DBU。";
+"Translation exceeds signed DBU range" = "移动后坐标超出了有符号 DBU 的范围。";
+"x exceeds signed DBU range" = "X 坐标超出了有符号 DBU 的范围。";
+"y exceeds signed DBU range" = "Y 坐标超出了有符号 DBU 的范围。";
+"cannot move a single member of an array" = "无法单独移动阵列中的一个实例。";
+"select a direct reference to move" = "请选择要移动的直属引用。";
+"label requires ASCII without NUL" = "标签必须为 ASCII 文字，不能含有 NUL 字符。";
+"new label would acquire OASIS TEXTSTRING annotations" = "新标签会意外继承 OASIS TEXTSTRING 注释，无法修改。";

@@ -45,39 +45,39 @@
   {% endif %}
 {% endblock %}
 
-{% block document %}
-  {% if language_switch %}
-    {% set lang, label, url = language_switch %}
-    <div class="manual-meta">
-      <span>layouttk {{ release | e }}</span>
-      <a href="{{ pathto(url, 1) | e }}" hreflang="{{ lang }}" lang="{{ lang }}">{{ label }}</a>
-    </div>
-  {% endif %}
-  {{ super() }}
-{% endblock %}
-
 {% macro wordmark() %}
   <a class="layouttk-home" href="{{ pathto(root_doc) }}">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="{{ pathto('_static/lockup-dark.png', 1) | e }}">
-      <img src="{{ logo_url | e }}" alt="layouttk" class="logo">
+      <source media="(prefers-color-scheme: dark)" srcset="{{ pathto('_static/lockup-dark.svg', 1) | e }}">
+      <img src="{{ logo_url | e }}" alt="layouttk" class="logo" width="152" height="38">
     </picture>
   </a>
 {% endmacro %}
 
 {% block sidebartitle %}
-  {{ wordmark() }}
+  <div class="manual-brand">
+    {{ wordmark() }}
+    <span>{{ release | e }}</span>
+  </div>
   {% if (READTHEDOCS or DEBUG) and (theme_version_selector or theme_language_selector) %}
     <div class="switch-menus">
       <div class="version-switch"></div>
       <div class="language-switch"></div>
     </div>
   {% endif %}
-  {% include "searchbox.html" %}
+  <div class="manual-search">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 5.5 5.5"/></svg>
+    {% include "searchbox.html" %}
+    <kbd aria-hidden="true">/</kbd>
+  </div>
 {% endblock %}
 
 {% block mobile_nav %}
-  <button type="button" data-toggle="wy-nav-top" class="fa fa-bars"
-          aria-label="{{ _('Mobile navigation menu') }}"></button>
+  <button type="button" data-toggle="wy-nav-top" aria-label="{{ _('Mobile navigation menu') }}">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+  </button>
   {{ wordmark() }}
+  <button type="button" class="mobile-search" aria-label="{{ _('Search docs') }}">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 5.5 5.5"/></svg>
+  </button>
 {% endblock %}

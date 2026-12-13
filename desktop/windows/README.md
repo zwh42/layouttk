@@ -2,7 +2,7 @@
 
 The Windows app uses WPF with the system Fluent theme and a local
 [layouttk-engine](../engine/) process. It edits a working snapshot and saves new GDSII or OASIS files.
-The viewer needs no Python installation, web server or network connection.
+The editor needs no Python installation, web server or network connection.
 
 ## Build and run
 
@@ -41,7 +41,42 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
   **Preflight** checks encoding of the whole document in the selected target
   format. Both checks include hidden layers.
 
+## Create and draw
+
+- **Ctrl+N** starts a blank `TOP` cell with 1 nm per DBU. In an open document,
+  choose a cell in the hierarchy. Changes affect all placements of that cell.
+- Enter a **Layer** and **Datatype** in the toolbar or click a numeric layer
+  label. A new pair appears in the list after the first shape is added. The
+  checkbox controls visibility. Drawing and Boolean operations reveal their
+  output layer.
+- Set **Grid** to a positive integer step in DBU. The default is 1. Snapping
+  uses the nearest grid multiple on each axis, with ties rounded away from
+  zero. The viewport can show a coarser multiple at low zoom.
+- Press **R** and drag opposite corners for a rectangle. Press **P** for a
+  polygon or **L** for a path. Click each vertex, then double-click the final
+  point or press **Enter**. Press **Escape** to cancel and return to selection.
+  Paths use **Width** in DBU. Choose a positive even width for OASIS.
+- Press **H** to pan or **V** to select. For a second local shape, hold
+  **Shift** and click again. The inspector shows A first and B second.
+
 ## Edit a working copy
+
+- Select one or two direct, nonrepeated polygons, rectangles or paths.
+  In **Select**, drag an already selected shape without holding Shift.
+  The preview shows the displacement snapped to the grid. Release to move
+  both selected shapes in one undoable step or press **Escape** to cancel.
+  Dragging empty space pans the view. **Pan** also pans over selected shapes.
+  **Translate…** accepts exact signed integer offsets in DBU. **Delete**
+  removes the selection and its attached properties.
+- For a single shape, **Edit Vertices…** reads the stored polygon vertices or
+  path centerline. Enter one `X,Y` pair per line, omitting the closing vertex.
+  Positive-width paths also expose the width. Editing is limited to 4,096
+  vertices per shape.
+- **Boolean** takes two local rectangles or polygons without properties.
+  Choose **Union**, **Intersection**, **Difference (A − B)** or **XOR**.
+  Verify the output pair in **Apply to…**. With **Keep originals** unchecked,
+  both inputs are removed even if the result is empty. The result may contain
+  multiple polygons. See the [engine limits](../engine/README.md).
 
 - Pick a shape in an instance and choose **Move instance…** in the inspector.
   The dialog identifies the direct reference by its zero-based record number in
@@ -66,6 +101,10 @@ This command starts WPF and checks document loading, rendering, layer hiding,
 light and dark colors, selection, ruler, zoom, self-comparison and preflight. On the two public samples it also checks
 label edits, undo/redo, viewport and layer preservation, copy readback and
 overwrite refusal. The interferometer exercises a 29, −36 DBU instance move.
+The test also creates a blank layout, checks grid snapping, draws all three
+shape types, selects overlapping inputs in order and exercises stored vertex
+editing, snapped dragging and cancellation, translation, deletion and all four Boolean operations. It verifies
+both GDSII and OASIS output against the working geometry.
 The test exits with code 1 on failure.
 
 ```powershell

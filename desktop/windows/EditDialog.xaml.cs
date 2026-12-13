@@ -9,7 +9,7 @@ internal partial class EditDialog : Window
     internal long OffsetY { get; private set; }
     internal string LabelText => NewLabel.Text;
 
-    internal EditDialog(string cell, int element, double dbuNm, string? original = null)
+    internal EditDialog(string cell, int element, double dbuNm, string? original = null, int[]? elements = null)
     {
         InitializeComponent();
         bool moving = original == null;
@@ -19,6 +19,13 @@ internal partial class EditDialog : Window
         Scope.Text = moving
             ? "Move this direct reference within the viewed cell. All placements of that cell will reflect the change."
             : "This edits the definition. The label changes in every instance of this cell.";
+        if (elements != null)
+        {
+            Title = "Translate selection";
+            Apply.Content = "Translate";
+            TargetName.ToolTip = TargetName.Text = $"{cell}  ·  {string.Join(", ", elements)}";
+            Scope.Text = "Translate the selected geometry in this cell. All instances of the cell will reflect the change.";
+        }
         Offsets.Visibility = moving ? Visibility.Visible : Visibility.Collapsed;
         NewLabel.Visibility = moving ? Visibility.Collapsed : Visibility.Visible;
         NewLabel.Text = original ?? "";

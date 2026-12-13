@@ -29,9 +29,13 @@ Development branch features
 ------------------------------
 
 Build the :doc:`native clients and engine <desktop>` from ``codex/desktop-editing``
-to move a single direct reference, edit a shared label, undo, redo and save
-the full working copy under a new name. These features require a source
-build. The 0.6.0 desktop archives remain read-only.
+to start an empty layout or edit a working copy. Draw rectangles, polygons
+and paths on a DBU grid. Drag selected shapes by a snapped offset or
+enter exact displacements. Edit vertices and path widths, delete local
+shapes and combine two eligible shapes with a Boolean operation. Move a
+direct reference or edit a shared label separately. Undo and redo work
+across these edits. Save the full layout under a new name.
+The 0.6.0 desktop archives remain read-only.
 The new canvas follows the system or uses an explicit light or dark palette.
 
 To check the Python additions, install the same branch from source.
@@ -179,8 +183,8 @@ comparison.
   the XOR area on ``1/0`` must be 20,000 DBU². Start from the
   `mask template tests <https://github.com/nanoOPC/layouttk/blob/main/tests/test_mask_templates.py>`_.
 
-2. Locate differences in a standalone desktop app
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2. Inspect and edit layouts on the desktop
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Open both formats directly. Provide a cell tree, layer toggles, pan, zoom,
 measurement, picking and navigation to differences. Reuse file inventory
@@ -196,6 +200,23 @@ Compare each window with a reference clip. Record time to first display,
 subsequent viewport latency, peak memory and scan count. Panning must avoid
 per-frame file rescans and full instance expansion. Cancelled requests must
 never overwrite the current view.
+
+**Drawing acceptance.** Follow the :doc:`desktop exercise <desktop>` on
+each platform. The macOS, Windows and Linux development archives include
+the exercise in ``examples/booleans``. Two 4 × 3 µm rectangles overlap
+by 2 × 2 µm. Expect 20 µm² for union, 4 µm² for intersection, 8 µm²
+for A minus B and 16 µm² for XOR. Read back GDSII and OASIS with KLayout.
+Compare the contours by layer because swapping A and B keeps the
+difference area unchanged.
+Test both replacement and preservation of inputs. One undo must recover
+the original records. Draw, translate and delete a polygon and a path.
+Change a vertex and path width, then verify the layer, properties and path
+style survive. Cancelling a draft must leave the layout unchanged.
+
+**Drag acceptance.** Start with two shapes between grid lines. Select both
+and drag one. The same snapped displacement must apply to both on release.
+One undo restores both records. Pressing Escape before release must leave
+the layout and history unchanged. Panning must affect only the view.
 
 **Editing acceptance.** Place one subcell twice and rotate one reference.
 Move one direct reference and verify the other stays put. Edit a shared

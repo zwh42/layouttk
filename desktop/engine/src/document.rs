@@ -3,7 +3,7 @@
 use crate::{Failure, Result};
 use layouttk::conversion::{Diagnostic, Severity};
 use layouttk::file_workflows::{Verification, VerificationOptions, verify_layouts};
-use layouttk::hierarchy::scene::SceneIndex;
+use layouttk::hierarchy::scene::{Scene, SceneIndex, SceneItem};
 use layouttk::{Cell, Element, Format, Interval, Layer, Layout, Point, ReadOptions};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -84,6 +84,56 @@ pub fn base(record: &Element) -> &Element {
         Element::Repeated { element, .. } => element.unadorned(),
         other => other,
     }
+}
+
+// Local shape edits act on an entire stored record. Never treat a placed
+// child, an instance of a repetition or an array overview as a local shape.
+pub(crate) fn is_editable(element: &Element) -> bool {
+    matches!(
+        element.unadorned(),
+        Element::Polygon { .. } | Element::Path { .. } | Element::ExtendedPath { .. }
+    )
+}
+
+// Boolean output has no unique owner for either input's typed properties.
+pub(crate) fn boolean_eligible(element: &Element) -> bool {
+    matches!(element, Element::Polygon { .. })
+}
+
+#[derive(Serialize)]
+pub struct FrameReport {
+    items: Vec<FrameItem>,
+    truncated: bool,
+}
+
+#[derive(Serialize)]
+struct FrameItem {
+    #[serde(flatten)]
+    item: SceneItem,
+    editable: bool,
+    boolean_eligible: bool,
+}
+
+pub fn frame_report(index: &SceneIndex, cell: &str, frame: Scene) -> Result<FrameReport> {
+    let definition = index.cell(cell)?;
+    let items = frame
+        .items
+        .into_iter()
+        .map(|item| {
+            let direct =
+                item.instance_element.is_none() && item.cell == cell && item.kind != "proxy";
+            let source = definition.elements.get(item.element).filter(|_| direct);
+            FrameItem {
+                item,
+                editable: source.is_some_and(is_editable),
+                boolean_eligible: source.is_some_and(boolean_eligible),
+            }
+        })
+        .collect();
+    Ok(FrameReport {
+        items,
+        truncated: frame.truncated,
+    })
 }
 
 pub fn open_report(index: &SceneIndex) -> Result<OpenReport<'_>> {

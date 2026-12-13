@@ -5,8 +5,8 @@ The read-only 0.6.0 viewer opens GDSII and OASIS for measurement, instance
 tracing and comparison. It runs locally without a browser, server or MCP.
 The Python package and CLI still work without a display.
 
-Editing is available in source builds of ``codex/desktop-editing``. The
-0.6.0 downloads below support inspection only.
+To draw and edit, use a development archive built from ``codex/desktop-editing``
+or compile that branch locally. The 0.6.0 downloads below support inspection only.
 
 Download the 0.6.0 preview
 ---------------------------
@@ -29,7 +29,7 @@ its private ``layouttk-engine`` together.
 Build from source and use the viewer
 ------------------------------------
 
-For editing, check out ``codex/desktop-editing`` and build both the native
+For a local editor build, check out ``codex/desktop-editing`` and build the native
 client and its engine from that checkout. To reproduce the read-only viewer,
 use the `0.6.0 source tree <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.6.0.tar.gz>`_.
 Run the commands for your platform at the source root with Rust 1.95 or later.
@@ -47,7 +47,7 @@ an ad hoc signed app for the host architecture.
 
 The bundled SiEPIC interferometer opens on launch. Use Command+O or drop a file.
 Search the sidebar for a cell or right-click a layer to show it alone.
-Drag to pan, use the wheel or pinch to zoom, and press Command+0 to fit.
+Drag on empty canvas to pan, use the wheel or pinch to zoom, and press Command+0 to fit.
 Command+1 selects the inspection tool. Option+Command+I toggles the inspector.
 Press Command+2, then drag or pick two points to measure. Hold Shift to constrain
 the axis. With canvas focus use arrows to pan and Return to pick the center.
@@ -81,14 +81,179 @@ To make a portable Linux archive for the build machine’s architecture, run
 Use Ctrl+O to open, Ctrl+F to find a cell, Ctrl+0 to fit, Ctrl+M to toggle
 the ruler and Ctrl+Shift+O to compare. The header menu offers conversion checks.
 
-Choose a canvas appearance (source builds only)
-------------------------------------------------
+Choose a canvas appearance (development builds)
+-----------------------------------------------
 
 Use the **View** menu on macOS, the **Canvas** list in the Windows inspector
 or **Canvas Appearance** in the Linux header menu. Follow the system or
 choose a light or dark canvas. The layer swatches, ruler and difference
 outlines change together. The viewport, layer visibility and selection stay
 in place. The choice has no effect on layer numbers, layout data or exports.
+
+Draw in a cell (development builds)
+-----------------------------------
+
+Press Command+N on macOS or Ctrl+N on Windows or Linux to start an empty
+``TOP`` at 1 nm per DBU. New shapes belong to the displayed cell. If you
+open a reused cell for editing, all its placements reflect the change.
+Set a layer number and datatype, such as ``1/0``. You can enter a new pair.
+The snap step defaults to 1 DBU. Changing it affects drawing coordinates
+and leaves the physical size of a DBU unchanged.
+
+* **macOS** uses Command+1 for Inspect, Command+2 for Measure, Command+3
+  for Pan, Command+4 for Rectangle, Command+5 for Polygon and Command+6
+  for Path. Use the drawing settings beside the tools for layer, datatype,
+  snap step and path width.
+* **Windows** uses V for Select, H for Pan, R for Rectangle, P for Polygon,
+  L for Path and M for Measure when the canvas has focus. Set the layer,
+  datatype, grid and path width in the toolbar.
+* **Linux** uses Ctrl+1 through Ctrl+6 for Select, Pan, Rectangle, Polygon,
+  Path and Measure, respectively. Set the layer, datatype, grid and path
+  width in the sidebar.
+
+Drag between opposite corners for a rectangle. For a polygon click at least
+three vertices, leaving the closing edge to the editor. Avoid repeated
+vertices, crossings and self-contact. For a path set a positive integer
+width in DBU and click at least two points along its centerline.
+Consecutive segments must have nonzero length and must not double back.
+Double-click the final point or press Return after the last click to finish.
+Escape cancels the draft.
+
+Move or delete local shapes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Switch to Inspect or Select. Click a shape and optionally Shift-click a
+second. Release Shift, then drag either selected shape to preview the move.
+Release the mouse button to apply the move in one undo step, or press Escape
+during the drag to cancel. Drag on empty canvas or use Pan to move the view.
+
+The displacement snaps to the grid. All selected points move by the same
+offset, including those between grid lines. For example, with a 100 DBU
+step, a drag of ``(120, -80)`` DBU moves a vertex at ``(25, -10)`` to
+``(125, -110)``. Positive Y points up.
+
+For exact X and Y offsets in DBU, use **Move** on macOS, **Translate** on
+Windows or Ctrl+T on Linux. With the canvas focused, Delete removes the
+selection. These actions apply to nonrepeated rectangles, polygons and
+paths stored directly in this cell. For a placed instance or a shared
+label, use the separate commands below.
+
+Edit exact vertices
+~~~~~~~~~~~~~~~~~~~
+
+Select a single local rectangle, polygon or positive-width path. Open
+**Edit Vertices** in the macOS or Windows inspector, or press Ctrl+Shift+E
+on Linux. The editor loads the stored polygon vertices or path centerline
+in the displayed cell's integer DBU. On macOS edit X and Y in a row or
+drag a handle in the editor's preview to snap it to the grid. On Windows
+and Linux enter one ``x,y`` pair per line. Typed coordinates and offsets
+accept integer DBU directly, even between snap points. Leave polygons
+implicitly closed. For a path you can also change the width.
+
+For example, draw a path of width 100 DBU through ``(0, 0)``, ``(2000, 0)``
+and ``(2000, 1000)``. Change the last point to ``(2000, 1500)`` and set
+the width to 200 DBU. Apply the edit, then reselect the path and reopen
+**Edit Vertices** to check the new endpoint and width.
+One undo restores the original points and width. The layer, properties and
+path style stay intact. Source and replacement each have a 4096-point limit.
+Legacy zero-width paths cannot be reshaped.
+
+Combine two rectangles and verify the result
+---------------------------------------------
+
+The macOS, Windows and Linux development archives include the exercise
+in ``examples/booleans``. Open ``inputs.oas`` or ``inputs.gds`` from that
+folder to begin at step 3. The folder also contains reference outputs for
+all four operations with both inputs retained, plus ``manifest.json``.
+Save your own results in a separate folder. To draw the inputs yourself,
+start at step 1.
+
+#. Start a new layout in the development build. Set the snap step to 1000 DBU
+   (1 µm). Pan or zoom out to see both corners of each rectangle.
+#. Draw **A** on ``1/0`` from ``(0, 0)`` to ``(4000, 3000)``. Draw **B** on
+   ``2/0`` from ``(2000, 1000)`` to ``(6000, 4000)``. Coordinates are in DBU.
+#. Set the active layer to ``3/0``. Switch to Inspect or Select. Click A
+   near ``(1000, 1000)``, then Shift-click B near ``(5000, 3000)`` to avoid
+   ambiguity in the overlap. On macOS and Windows use the Boolean controls
+   in the inspector. On Linux press Ctrl+Shift+B and confirm the output
+   layer in the dialog.
+#. Choose **Difference** (A minus B), enable **Keep originals** and apply.
+   Isolate ``3/0`` to see the L-shaped result. Use **Save As** twice, first
+   for ``difference.gds`` and then for ``difference.oas``. Hidden layers
+   are included in both files.
+#. Show both source layers and undo once. Reselect A and B to try the
+   other operations. Each rectangle covers 4 × 3 = 12 µm² and the overlap
+   covers 2 × 2 = 4 µm². The result layer alone should have the following
+   area.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Operation
+     - Area on ``3/0``
+   * - Union
+     - 12 + 12 − 4 = 20 µm²
+   * - Intersection
+     - 4 µm²
+   * - Difference (A minus B)
+     - 12 − 4 = 8 µm²
+   * - XOR
+     - 12 + 12 − 2 × 4 = 16 µm²
+
+Boolean operations require two distinct, simple rectangles or polygons
+stored directly in the displayed cell, without repetitions or attached
+properties. Paths, circles, instances and preview boxes are ineligible.
+The result can contain multiple polygons or be empty. With **Keep originals**
+off, both inputs are removed even for an empty result. One undo restores
+the replaced inputs. With the option on, an empty result changes nothing.
+
+Generate the same files from source
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To start from the two inputs or check all four results without drawing
+by hand, run these commands from the branch root with a fresh output path.
+The script uses Python 3.11+ and the local engine. On Windows use ``py -3.11``
+in place of ``python3`` if needed.
+
+.. code-block:: sh
+
+   cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
+   python3 desktop/examples/boolean_shapes.py work/booleans
+
+Open ``work/booleans/inputs.oas`` to begin at the selection step above.
+The directory includes both file formats for the inputs and each operation,
+plus ``manifest.json`` with the expected areas and file hashes. Use a
+different folder when saving your own copies.
+
+Check the saved difference with KLayout
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+In this example, A minus B and B minus A have equal areas at different locations.
+To check both position and area, install ``klayout==0.30.14`` in a Python
+environment and run this independent check in the directory containing
+both saved files. KLayout expresses its DBU in micrometres. Two boxes
+describe the expected L without using the editor's Boolean operation.
+
+.. code-block:: python
+
+   import klayout.db as kdb
+
+   a = kdb.Region(kdb.Box(0, 0, 4000, 3000))
+   b = kdb.Region(kdb.Box(2000, 1000, 6000, 4000))
+   expected = kdb.Region(kdb.Box(0, 0, 4000, 1000))
+   expected.insert(kdb.Box(0, 1000, 2000, 3000))
+
+   for filename in ("difference.gds", "difference.oas"):
+       layout = kdb.Layout()
+       layout.read(filename)
+       assert abs(layout.dbu - 0.001) < 1e-12
+       top = layout.top_cell()
+       assert top.name == "TOP"
+       for layer, reference, area in ((1, a, 12), (2, b, 12), (3, expected, 8)):
+           index = layout.find_layer(layer, 0)
+           actual = kdb.Region(top.begin_shapes_rec(index))
+           assert (actual ^ reference).is_empty(), (filename, layer)
+           assert actual.area() == area * 1_000_000
 
 Inspect a photonic circuit
 --------------------------
@@ -125,7 +290,7 @@ coordinates. Label bookmarks use their defining cell's coordinates. The report
 returns at most 128 bookmarks and some changes, such as properties, have no
 location. Check both equality flags and the difference rows.
 
-Edit a working copy (source builds only)
+Edit a working copy (development builds)
 ----------------------------------------
 
 Open ``original.gds`` from the :doc:`line and space sample <test-patterns>`,
@@ -147,8 +312,8 @@ displayed, the move changes the direct reference to ``DEVICE``. Other
 references to ``DEVICE`` stay put. To move the pin inside the definition,
 display ``DEVICE`` first. Every use of that definition will reflect the change.
 Displacements use signed integer DBU in the displayed cell, with positive Y
-up. Direct shapes, array references, individual array members and preview
-boxes cannot be moved.
+up. **Move Instance** excludes direct shapes, array references, individual
+array members and preview boxes.
 
 **Which labels change?** Editing changes the stored TEXT record in its
 defining cell. All placements and repetitions of that record change together.
@@ -160,11 +325,18 @@ file such as ``moved.oas`` in an existing directory. The extension selects
 GDSII (``.gds``, ``.gdsii``, ``.gds2``) or OASIS (``.oas``, ``.oasis``).
 Preflight the target format before saving. Each save requires an unused name.
 The original and existing files are protected from overwrite. Saving leaves
-the original document open with its edits and history. Failed edits and
+the working copy open with its edits and history. Failed edits and
 failed saves leave the previous working copy and history available.
 
-Undo and redo share a limit of 100 edits and 8 MiB of old and new label
-text combined. The oldest edits expire first. Editing after undo clears redo.
+Undo and redo share a history of up to 100 edits and an estimated 8 MiB
+of changes. The oldest edits expire first. A single edit larger than this
+budget is rejected. Editing after undo clears redo.
+
+The engine accepts up to 4096 vertices per drawn shape or Boolean input and
+up to 4096 records per translation or deletion. A drawing or combined
+Boolean input may span at most 2^41 DBU on either axis. The product of
+the two input edge counts cannot exceed 1,048,576. Boolean output is
+limited to 100,000 vertices before and after splitting into polygons.
 
 Large files
 -----------

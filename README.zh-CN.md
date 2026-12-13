@@ -1,8 +1,8 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/lockup-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/lockup-light.png">
-    <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/lockup.png" width="340" alt="layouttk">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nanoOPC/layouttk/9f6f8d709863fa04585fc468abec30a508003ecf/brand/lockup-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/nanoOPC/layouttk/9f6f8d709863fa04585fc468abec30a508003ecf/brand/lockup-light.png">
+    <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/9f6f8d709863fa04585fc468abec30a508003ecf/brand/lockup.png" width="340" alt="layouttk">
   </picture>
 </h1>
 <p align="center"><strong>生成、审阅和核验 GDSII 与 OASIS 版图</strong></p>
@@ -21,7 +21,9 @@
 
 **layouttk** 用同一套 Rust 内核处理芯片、掩模和光子版图。你可以用 Python 生成设计，在原生桌面查看器中审图，再用命令行比较导出的文件。Python 库、CLI 和 MCP 服务都能在无显示环境中运行。
 
-**桌面编辑目前需从源码构建。** 0.6.0 桌面下载包只支持审图。按[桌面指南](docs/zh-CN/desktop.rst)构建 `codex/desktop-editing` 分支，即可移动单个直接引用、修改共享标签、撤销、重做并另存为新文件。画布可跟随系统或指定浅色、深色。
+**原生桌面编辑器 · 开发版。** 按[桌面指南](docs/zh-CN/desktop.rst)在 macOS、Windows 或 Linux 上构建编辑分支。可以按 DBU 网格绘制矩形、多边形和路径，拖动选中的图形，修改顶点和路径宽度，移动单个引用，编辑共享标签。支持撤销、重做和另存为新的 GDSII 或 OASIS 文件。下方的 0.6.0 正式版下载包只支持审图。
+
+**试做一次布尔运算。** 打开开发包内的 `examples/booleans/inputs.oas`，先点选 `1/0` 层的矩形，再按住 Shift 点选 `2/0` 层的矩形。选择 **差集（A − B）**，保留两个输入，把结果放到 `3/0` 层。单独显示这一层，可以看到面积为 8 µm² 的 L 形。还支持并集、交集与异或。两个输入须为当前单元直接存储、不带属性和重复的多边形。
 
 **同一开发分支的 Python 功能。** 在装有 Rust 1.95+ 和 Python 3.11+ 的独立环境中，从仓库根目录执行 `python -m pip install ".[mcp]"`。用 `photonics.audit_connections()` 核对放置后的端口与预期接线，用 `handoff.verify_delivery()` 按接收方要求核对实际报告附件。0.6.0 发行包不包含这两项功能。
 
