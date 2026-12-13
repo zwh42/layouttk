@@ -26,7 +26,7 @@ Try three complete tasks with the standalone CLI. Extract a layer for delivery, 
 
 With Rust installed, you can run `cargo install layouttk --locked`.
 
-On Apple Silicon macOS or Linux x86_64, Homebrew can build and install the CLI from the project tap.
+On Apple Silicon macOS or Linux x86_64, the project Homebrew tap installs the prebuilt CLI and checks its SHA-256 digest.
 
 ```sh
 brew tap nanoopc/layouttk https://github.com/nanoOPC/layouttk
