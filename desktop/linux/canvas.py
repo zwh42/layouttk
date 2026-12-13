@@ -6,10 +6,40 @@ from dataclasses import dataclass
 import cairo
 from gi.repository import Gdk, Gtk
 
-PALETTE = [
-    tuple(v / 255 for v in bytes.fromhex(s))
-    for s in ("54D6EF", "AC91FF", "FFCA66", "55DEAB", "FF8678", "88A7FF", "E084D6")
-]
+
+def rgb(hex_value):
+    return tuple(channel / 255 for channel in bytes.fromhex(hex_value))
+
+
+@dataclass(frozen=True)
+class Palette:
+    background: tuple
+    grid: tuple
+    accent: tuple
+    ink: tuple
+    fill: float
+    layers: tuple
+
+    def layer(self, index):
+        return self.layers[index % len(self.layers)]
+
+
+DARK = Palette(
+    rgb("0F1724"),
+    rgb("263449"),
+    rgb("FFD166"),
+    rgb("FFFFFF"),
+    0.45,
+    tuple(map(rgb, ("54D6EF", "AC91FF", "FFCA66", "55DEAB", "FF8678", "88A7FF", "E084D6"))),
+)
+LIGHT = Palette(
+    rgb("F7F9FC"),
+    rgb("DDE4EF"),
+    rgb("874400"),
+    rgb("10203B"),
+    0.32,
+    tuple(map(rgb, ("1551B8", "7136AC", "925700", "006B61", "B33449", "3756A3", "963781"))),
+)
 MIN, MAX = -(2**63), 2**63 - 1
 
 
@@ -84,13 +114,13 @@ def outline(ctx, camera, item):
         ctx.close_path()
 
 
-def draw_items(ctx, camera, items, colors):
+def draw_items(ctx, camera, items, colors, palette):
     ctx.set_line_join(cairo.LINE_JOIN_ROUND)
     ctx.set_line_width(1)
     ctx.set_font_size(12)
     occupied = set()
     for item in items:
-        rgb = colors.get(tuple(item["layer"]), PALETTE[0])
+        rgb = colors.get(tuple(item["layer"]), palette.layers[0])
         outline(ctx, camera, item)
         if item["kind"] == "proxy":
             ctx.set_dash([4, 4])
@@ -115,7 +145,7 @@ def draw_items(ctx, camera, items, colors):
             }
             if occupied.isdisjoint(slots) and x + width + 10 < camera.width:
                 occupied.update(slots)
-                ctx.set_source_rgba(0.059, 0.09, 0.141, 0.9)
+                ctx.set_source_rgba(*palette.background, 0.95)
                 ctx.rectangle(x + 2, y - 20, width + 7, 17)
                 ctx.fill()
                 ctx.set_source_rgb(*rgb)
@@ -124,13 +154,13 @@ def draw_items(ctx, camera, items, colors):
         else:
             left, bottom, right, top = ctx.path_extents()
             coverage = (right - left) * (top - bottom) / (camera.width * camera.height)
-            ctx.set_source_rgba(*rgb, 0.10 if coverage > 0.2 else 0.45)
+            ctx.set_source_rgba(*rgb, 0.10 if coverage > 0.2 else palette.fill)
             ctx.fill_preserve()
             ctx.set_source_rgba(*rgb, 0.94)
             ctx.stroke()
 
 
-def draw_grid(ctx, view, nm):
+def draw_grid(ctx, view, nm, palette):
     # Keep between 40 and 100 px between major ticks at ordinary zoom levels.
     nominal = view.scale * 40
     base = 10 ** math.floor(math.log10(nominal))
@@ -138,9 +168,9 @@ def draw_grid(ctx, view, nm):
     step = interval / view.scale
     left = (view.width / 2 - (view.center[0] % interval + view.fraction[0]) / view.scale) % step
     top = (view.height / 2 + (view.center[1] % interval + view.fraction[1]) / view.scale) % step
-    ctx.set_source_rgb(0.059, 0.09, 0.141)
+    ctx.set_source_rgb(*palette.background)
     ctx.paint()
-    ctx.set_source_rgba(0.64, 0.80, 0.97, 0.12)
+    ctx.set_source_rgb(*palette.grid)
     ctx.set_line_width(1)
     while left < view.width:
         ctx.move_to(math.floor(left) + 0.5, 0)
@@ -151,7 +181,7 @@ def draw_grid(ctx, view, nm):
         ctx.rel_line_to(view.width, 0)
         top += step
     ctx.stroke()
-    ctx.set_source_rgba(0.85, 0.93, 1, 0.9)
+    ctx.set_source_rgba(*palette.ink, 0.90)
     ctx.set_line_width(1.5)
     ctx.move_to(20, view.height - 23)
     ctx.rel_line_to(0, 4)
@@ -170,6 +200,7 @@ class Canvas(Gtk.DrawingArea):
         self.view = Camera(1, 1)
         self.nm = 1
         self.colors = {}
+        self.palette = DARK
         self.scene = None
         self.items = []
         self.bounds = None
@@ -326,12 +357,12 @@ class Canvas(Gtk.DrawingArea):
         w, h = self.view.width * ratio, self.view.height * ratio
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
         surface.set_device_scale(ratio, ratio)
-        draw_items(cairo.Context(surface), self.view, self.items, self.colors)
+        draw_items(cairo.Context(surface), self.view, self.items, self.colors, self.palette)
         self.scene = self.view, surface
         self.queue_draw()
 
     def _draw(self, area, ctx, width, height):
-        draw_grid(ctx, self.view, self.nm)
+        draw_grid(ctx, self.view, self.nm, self.palette)
         if self.scene:
             old, image = self.scene
             x, y = self.view.screen(*old.center)
@@ -346,15 +377,15 @@ class Canvas(Gtk.DrawingArea):
             ctx.restore()
         if self.selected:
             outline(ctx, self.view, self.selected)
-            ctx.set_source_rgba(1, 1, 1, 0.18)
+            ctx.set_source_rgba(*self.palette.ink, 0.18)
             ctx.fill_preserve()
-            ctx.set_source_rgb(1, 1, 1)
+            ctx.set_source_rgb(*self.palette.ink)
             ctx.set_line_width(2)
             ctx.stroke()
         if self.start:
             world = self.end or (self.view.world(*self.pointer) if self.pointer else self.start)
             a, b = self.view.screen(*self.start), self.view.screen(*world)
-            ctx.set_source_rgb(1.0, 0.82, 0.32)
+            ctx.set_source_rgb(*self.palette.accent)
             ctx.move_to(*a)
             ctx.line_to(*b)
             ctx.set_line_width(2)
@@ -364,5 +395,12 @@ class Canvas(Gtk.DrawingArea):
                 ctx.fill()
             text = distance(math.hypot(world[0] - self.start[0], world[1] - self.start[1]), self.nm)
             ctx.set_font_size(13)
-            ctx.move_to((a[0] + b[0]) / 2 + 8, (a[1] + b[1]) / 2 - 10)
+            span = ctx.text_extents(text).x_advance
+            x = max(8, min(width - span - 8, (a[0] + b[0]) / 2 + 8))
+            y = max(19, min(height - 8, (a[1] + b[1]) / 2 - 10))
+            ctx.set_source_rgb(*self.palette.accent)
+            ctx.rectangle(x - 5, y - 15, span + 10, 20)
+            ctx.fill()
+            ctx.set_source_rgb(*self.palette.background)
+            ctx.move_to(x, y)
             ctx.show_text(text)

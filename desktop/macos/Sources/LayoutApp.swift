@@ -13,9 +13,10 @@ final class LayoutDelegate: NSObject, NSApplicationDelegate {
 struct LayoutApp: App {
     @NSApplicationDelegateAdaptor(LayoutDelegate.self) private var delegate
     @State private var model = Workspace()
+    @AppStorage("canvasAppearance") private var appearance: CanvasAppearance = .system
     var body: some Scene {
         Window("layouttk", id: "main") {
-            WorkspaceView(model: model)
+            WorkspaceView(model: model, appearance: $appearance)
                 .frame(minWidth: 780, minHeight: 510)
                 .onAppear { delegate.workspace = model }
                 .windowDismissBehavior(model.writing ? .disabled : .automatic)
@@ -61,6 +62,7 @@ struct LayoutApp: App {
                 Button("Fit Cell") { model.fit() }.keyboardShortcut("0")
                 Button("Zoom In") { model.zoom(1.5) }.keyboardShortcut("=")
                 Button("Zoom Out") { model.zoom(1 / 1.5) }.keyboardShortcut("-")
+                CanvasAppearanceMenu(appearance: $appearance)
                 Toggle("Show Grid", isOn: $model.grid).keyboardShortcut("g")
                 Toggle("Show Labels", isOn: $model.labels).keyboardShortcut("l")
                 Toggle("Show Inspector", isOn: $model.inspector).keyboardShortcut("i", modifiers: [.command, .option])
@@ -82,15 +84,20 @@ struct LayoutApp: App {
 
 struct WorkspaceView: View {
     @Bindable var model: Workspace
+    @Binding var appearance: CanvasAppearance
+    @Environment(\.colorScheme) private var systemScheme
+
     var body: some View {
+        let palette = appearance.palette(for: systemScheme)
         NavigationSplitView {
-            Sidebar(model: model).navigationSplitViewColumnWidth(min: 196, ideal: 248, max: 440)
+            Sidebar(model: model, palette: palette).navigationSplitViewColumnWidth(min: 196, ideal: 248, max: 440)
         } detail: {
             VStack(spacing: 0) {
-                LayoutCanvas(workspace: model)
+                LayoutCanvas(workspace: model, palette: palette)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .top) { messages }
                     .overlay { if model.file == nil && model.loading == nil { emptyView } }
+                    .environment(\.colorScheme, palette.scheme)
                 Divider()
                 StatusBar(model: model)
             }
@@ -116,7 +123,7 @@ struct WorkspaceView: View {
             Text("Drop a GDSII or OASIS file here.")
         } actions: {
             Button("Open…") { model.chooseFile() }.buttonStyle(.borderedProminent)
-        }.environment(\.colorScheme, .dark)
+        }
     }
 
     @ViewBuilder private var messages: some View {
@@ -174,6 +181,7 @@ struct WorkspaceView: View {
                 Button("Preflight GDSII") { model.check("gds") }
                 Button("Preflight OASIS") { model.check("oas") }
                 Divider()
+                CanvasAppearanceMenu(appearance: $appearance)
                 Toggle("Grid", isOn: $model.grid)
                 Toggle("Labels", isOn: $model.labels)
                 Divider()

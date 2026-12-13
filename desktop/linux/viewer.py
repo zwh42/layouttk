@@ -9,7 +9,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_foreign("cairo")
-from canvas import MAX, MIN, PALETTE, Canvas  # noqa: E402
+from canvas import DARK, LIGHT, MAX, MIN, Canvas  # noqa: E402
 from engine import EXAMPLE, Engine  # noqa: E402
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
@@ -87,6 +87,7 @@ class Navigator(Gtk.Paned):
         self.cells = {}
         self.roots = []
         self.visible_layers = set()
+        self.palette = DARK
         self.search = Gtk.SearchEntry(placeholder_text="Find a cell")
         self.search.connect("search-changed", lambda *_: self._filter())
         self.search.connect("activate", self._first_result)
@@ -137,7 +138,10 @@ class Navigator(Gtk.Paned):
             for (number, datatype), layer in zip(self.layer_keys, report["layers"])
         ]
         self.layers.set_model(Gtk.NoSelection.new(Gtk.StringList.new(names)))
-        return {key: PALETTE[i % len(PALETTE)] for i, key in enumerate(self.layer_keys)}
+        return self.layer_colors()
+
+    def layer_colors(self):
+        return {key: self.palette.layer(i) for i, key in enumerate(self.layer_keys)}
 
     def _setup_layer(self, _, row):
         swatch = Gtk.DrawingArea(content_width=14, content_height=14, valign=Gtk.Align.CENTER)
@@ -150,7 +154,7 @@ class Navigator(Gtk.Paned):
         index = row.get_position()
         check = row.get_child()
         swatch = check.get_child().get_first_child()
-        swatch.set_draw_func(self._swatch, PALETTE[index % len(PALETTE)])
+        swatch.set_draw_func(self._swatch, self.palette.layer(index))
         check.get_child().get_last_child().set_text(name)
         check.set_tooltip_text(name)
         check.update_property([Gtk.AccessibleProperty.LABEL], ["Show layer " + name])
@@ -161,7 +165,8 @@ class Navigator(Gtk.Paned):
         ctx.set_source_rgb(*rgb)
         ctx.rectangle(1, 1, w - 2, h - 2)
         ctx.fill_preserve()
-        ctx.set_source_rgba(0, 0, 0, 0.2)
+        fg = area.get_color()
+        ctx.set_source_rgba(fg.red, fg.green, fg.blue, 0.35)
         ctx.stroke()
 
     def _setup(self, _, row):
@@ -259,6 +264,39 @@ class Viewer(Gtk.ApplicationWindow):
         target.connect("drop", self._drop)
         self.add_controller(target)
         self._busy(False)
+        settings = self.get_settings()
+        for prop in (
+            "gtk-theme-name",
+            "gtk-application-prefer-dark-theme",
+            "gtk-interface-color-scheme",
+        ):
+            if settings.find_property(prop):
+                settings.connect("notify::" + prop, self._system_theme)
+        self.connect("realize", self._system_theme)
+        self._apply_theme()
+
+    def _system_theme(self, *_):
+        GLib.idle_add(self._apply_theme)
+
+    def _apply_theme(self):
+        mode = self.lookup_action("appearance").get_state().get_string()
+        # GTK 4.10+ exposes the widget's resolved foreground, including
+        # custom and high-contrast themes with no conventional theme name.
+        fg = self.get_color()
+        dark = (0.213 * fg.red + 0.715 * fg.green + 0.072 * fg.blue) > 0.5
+        palette = DARK if (dark if mode == "system" else mode == "dark") else LIGHT
+        if self.canvas.palette is palette:
+            return
+        self.canvas.palette = self.nav.palette = palette
+        self.canvas.colors = self.nav.layer_colors()
+        model = self.nav.layers.get_model()
+        if model:
+            self.nav.layers.set_model(Gtk.NoSelection.new(model.get_model()))
+        # Repaint from the active frame. Changing appearance never mutates
+        # the session, camera, selection, ruler or layer filter.
+        if self.canvas.scene:
+            self.canvas.display(self.canvas.items)
+        self.canvas.queue_draw()
 
     def install_actions(self):
         def action(name, function, *accels, state=None):
@@ -276,6 +314,16 @@ class Viewer(Gtk.ApplicationWindow):
             self.add_action(entry)
             self.get_application().set_accels_for_action("win." + name, list(accels))
 
+        appearance = Gio.SimpleAction.new_stateful(
+            "appearance", GLib.VariantType.new("s"), GLib.Variant("s", "system")
+        )
+
+        def change_appearance(action, value):
+            action.set_state(value)
+            self._apply_theme()
+
+        appearance.connect("change-state", change_appearance)
+        self.add_action(appearance)
         action("open", self.choose_file, "<Control>o")
         action("example", lambda: self.open(EXAMPLE))
         action("compare", lambda: self.choose_file(compare=True), "<Control><Shift>o")
@@ -325,6 +373,11 @@ class Viewer(Gtk.ApplicationWindow):
         menu.append("Compare with…", "win.compare")
         menu.append("Check GDSII export", "win.check-gds")
         menu.append("Check OASIS export", "win.check-oas")
+        appearance = Gio.Menu()
+        appearance.append("Follow System", "win.appearance::system")
+        appearance.append("Light", "win.appearance::light")
+        appearance.append("Dark", "win.appearance::dark")
+        menu.append_submenu("Canvas Appearance", appearance)
         if EXAMPLE.is_file():
             menu.append("Open example", "win.example")
         bar.pack_end(
@@ -434,8 +487,8 @@ class Viewer(Gtk.ApplicationWindow):
     def _confirm_discard(self, proceed):
         self.confirming = True
         alert = Gtk.AlertDialog(
-            message=f"Save changes to {self.path.name} before continuing?",
-            detail="Save a copy to a new file or discard unsaved changes. The source stays intact.",
+            message=f"Save a copy of {self.path.name} before continuing?",
+            detail="Unsaved changes will be lost if discarded. The original file stays intact.",
             buttons=["Cancel", "Discard Changes", "Save a Copy…"],
             cancel_button=0,
             default_button=0,
@@ -582,7 +635,6 @@ class Viewer(Gtk.ApplicationWindow):
                 "Moves the direct instance in this cell, including its contents. "
                 "Every use of the parent cell reflects this move."
             )
-            inputs = [("ΔX (DBU)", "0"), ("ΔY (DBU)", "0")]
         else:
             if item["kind"] != "text":
                 return
@@ -591,7 +643,6 @@ class Viewer(Gtk.ApplicationWindow):
             note = (
                 "Changes this TEXT record in the definition and affects all instances of the cell."
             )
-            inputs = [("Label", item["text"].replace("\x00", "�"))]
         dialog = Gtk.Window(
             title=title, transient_for=self, modal=True, default_width=440, resizable=False
         )
@@ -605,13 +656,33 @@ class Viewer(Gtk.ApplicationWindow):
             margin=20,
             gap=12,
         )
-        entries = []
-        for caption, initial in inputs:
-            entry = Gtk.Entry(text=initial, hexpand=True, activates_default=True)
-            label = Gtk.Label(label=caption, xalign=0, width_chars=10)
-            label.set_mnemonic_widget(entry)
-            content.append(box(label, entry, gap=12))
-            entries.append(entry)
+        if moving:
+            entries = []
+            for caption in ("ΔX (DBU)", "ΔY (DBU)"):
+                entry = Gtk.Entry(text="0", hexpand=True, activates_default=True)
+                label = Gtk.Label(label=caption, xalign=0, width_chars=10)
+                label.set_mnemonic_widget(entry)
+                content.append(box(label, entry, gap=12))
+                entries.append(entry)
+            focus = entries[0]
+            focus.select_region(0, -1)
+        else:
+            # Gtk.Entry silently truncates strings above 65534 bytes. Keep the
+            # full label (including line breaks) in a scrollable text buffer.
+            focus = Gtk.TextView(
+                wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                accepts_tab=False,
+                monospace=True,
+                left_margin=8,
+                right_margin=8,
+                top_margin=8,
+                bottom_margin=8,
+            )
+            focus.update_property([Gtk.AccessibleProperty.LABEL], ["Label text"])
+            buffer = focus.get_buffer()
+            buffer.set_text(item["text"].replace("\x00", "�"))
+            buffer.select_range(*buffer.get_bounds())
+            content.append(Gtk.ScrolledWindow(child=focus, min_content_height=92, has_frame=True))
         warning = Gtk.Label(xalign=0, wrap=True, max_width_chars=48, visible=False)
         warning.add_css_class("error")
         content.append(warning)
@@ -628,7 +699,7 @@ class Viewer(Gtk.ApplicationWindow):
                         raise ValueError("Change at least one offset.")
                     params = {"dx": dx, "dy": dy}
                 else:
-                    text = entries[0].get_text()
+                    text = buffer.get_text(*buffer.get_bounds(), True)
                     if not text.isascii() or "\x00" in text:
                         raise ValueError("Use ASCII text without NUL characters.")
                     if text == item["text"]:
@@ -657,8 +728,7 @@ class Viewer(Gtk.ApplicationWindow):
 
         escape.connect("key-pressed", key_pressed)
         dialog.add_controller(escape)
-        entries[0].grab_focus()
-        entries[0].select_region(0, -1)
+        focus.grab_focus()
         self._show_editor(dialog)
 
     def _show_editor(self, dialog):

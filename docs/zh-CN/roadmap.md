@@ -6,7 +6,11 @@
 
 - [桌面审图](desktop.rst)已有 macOS SwiftUI、Windows WPF 和 Linux GTK4 三个只读界面。Rust 内核提供带索引的视口查询、版图比较和格式预检。在[一亿次放置的阵列基准](https://github.com/nanoOPC/layouttk/blob/main/desktop/benchmark.md)中，两种格式分别验证了 64 个小视窗。MCP 新增只读工具 `layout_check` 和 `layout_verify`。
 - Python 的 `patterns` 可生成[线宽与间距测试版图](test-patterns.rst)和清单。`photonics` 支持[按端口连接器件](photonics-design.rst)，可写入和读回 PinRec 与 DevRec 标记。
-- [交付核对](handoff.rst)模块 `handoff` 将人工提供的外部检查结果关联到版图文件摘要。工艺签核仍由外部完成。桌面编辑、MCP 写操作和原生 MULTIGON 仍待开发。
+- [交付核对](handoff.rst)模块 `handoff` 将人工提供的外部检查结果关联到版图文件摘要。工艺签核仍由外部完成。MCP 写操作和原生 MULTIGON 仍待开发。
+
+## 开发中的桌面编辑
+
+从 `codex/desktop-editing` 分支构建[原生客户端与引擎](desktop.rst)，可移动单个直接引用、修改共享标签、撤销、重做并将完整工作副本另存为新文件。这些功能目前需要从源码构建，0.6.0 桌面下载包仍为只读版本。
 
 ## 0.5.1 发布时的能力与差距
 
@@ -30,7 +34,7 @@ Rust 内核和公开 crate 负责文件、层级、几何、网格换算和目�
 - **PyPI 库**供工程师构建和编辑设计。`pip install layouttk` 提供 Python 3.11+ 库。NumPy、PyTorch、图像和 MCP 按需安装。
 - **独立 CLI**供终端、CI 和离线服务器使用，单独分发。保留已有参数、退出码、`--format json` 与 JSONL `batch`。仓库 [Skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) 提供可重放的操作示例。
 - **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。这三项工具均为只读操作。后续写操作还应返回产物路径。
-- **独立桌面 GUI** 通过 GitHub Releases 单独分发。只读界面管理视口、图层样式和选择状态。未来的编辑与写出将交给共享内核。Python、CLI 和 MCP 仍可在无显示环境中运行。
+- **独立桌面 GUI** 通过 GitHub Releases 单独分发。原生界面管理视口、图层样式和选择状态。编辑分支由共享引擎管理工作副本、历史记录和文件写出。Python、CLI 和 MCP 仍可在无显示环境中运行。
 
 ## 两个现在就能复验的案例
 
@@ -71,7 +75,15 @@ layouttk check tests/fixtures/public_layouts/openebl-mzi.oas --to gds --json
 
 **验收**时无需先导出 HTML。打开第一步的两种格式，都能量出 2350 nm。分别与修改过的副本比较，跳到偏移的条纹和改名的标签。再用[一亿次宏单元放置的回归样本](https://github.com/nanoOPC/layouttk/blob/main/tests/test_file_workflows.py)连续查看相邻小窗，逐窗与参考裁片比较。记录首次显示时间、后续视口延迟、峰值内存和扫描次数。平移时不得逐帧重扫文件或展开全部实例，取消后旧视口结果不得覆盖新视口。
 
-审图通过后再开放编辑。先支持移动实例、修改标签、撤销、重做和另存。用同一子单元的两个实例确认只移动选中的放置，撤销后几何与记录均恢复。写出失败后原文件字节不变。
+**编辑验收**时，放置同一子单元两次，其中一个引用带旋转。移动一个直接引用，另一个应保持原位。修改共享标签，两个实例应同步更新，另一条同名标签保持不变。依次撤销两次，放置几何和存储记录均应恢复。重做后另存，用 KLayout 独立读回。拒绝移动阵列和覆盖已有文件。另存失败后，工作副本与历史记录仍可用，原件及已有目标文件的字节均应保持不变。
+
+在编辑分支的仓库根目录运行引擎测试和 GDSII、OASIS 独立读回检查。
+
+```sh
+cargo test --locked --manifest-path desktop/engine/Cargo.toml
+cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
+uv run --no-project --python 3.11 --with klayout==0.30.14 python desktop/engine/tests/interop.py
+```
 
 ### 3. 让 Agent 复现同一份检查与交付
 

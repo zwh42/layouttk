@@ -14,6 +14,7 @@ The launcher also accepts no arguments. Drop a local file into the window or cho
 | --- | --- |
 | Open or compare a file | Ctrl+O or Ctrl+Shift+O |
 | Browse definitions | Expand the cell tree. Ctrl+F searches all names. Press Enter for the first match. |
+| Change canvas colors | **Canvas Appearance** in the header menu offers **Follow System**, **Light** and **Dark**. Changes repaint the canvas, layer swatches, ruler and selection while preserving the current view. |
 | Show or hide layers | Use the layer checkboxes or All and None. Ctrl+B toggles the sidebar. |
 | Pan or zoom | Drag, use the arrow keys, or scroll over the desired point. Ctrl++ and Ctrl+− zoom around the center. Ctrl+0 fits the selected cell. |
 | Inspect an object | Click a contour or label anchor. The status line shows the instance path, zero-based source record and local bounds. Hover over long text for the full value. |
@@ -36,7 +37,7 @@ The source stays untouched. **Save a Copy** writes the entire layout, including 
 
 ## Smoke tests
 
-With the dependencies above and the release engine in place, run both formats on a virtual display. The smoke test drives GTK controls, edits labels, exercises direct movement on the hierarchical sample, checks unsaved-state guards and history, and compares a saved copy to the working layout. All writes go to a temporary directory. A successful check prints `GTK smoke passed` and exits with code 0.
+With the dependencies above and the release engine in place, run both formats on a virtual display. The smoke test checks light and dark colors with Cairo, drives GTK controls, edits labels, exercises direct movement on the hierarchical sample, checks unsaved-state guards and history, and compares a saved copy to the working layout. All writes go to a temporary directory. A successful check prints `GTK smoke passed` and exits with code 0.
 
 ```sh
 sudo apt-get install xvfb xauth dbus-x11

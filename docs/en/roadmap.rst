@@ -23,7 +23,15 @@ What ships in 0.6.0
   PinRec and DevRec markers.
 * The :doc:`handoff module <handoff>` ties manually supplied external check
   results to the layout digest. Process signoff remains external.
-  Desktop editing, MCP writes and native MULTIGON remain open.
+  MCP writes and native MULTIGON remain open.
+
+Desktop editing in development
+------------------------------
+
+Build the :doc:`native clients and engine <desktop>` from ``codex/desktop-editing``
+to move a single direct reference, edit a shared label, undo, redo and save
+the full working copy under a new name. These features require a source
+build. The 0.6.0 desktop archives remain read-only.
 
 Capabilities and gaps at the 0.5.1 release
 ------------------------------------------
@@ -85,10 +93,9 @@ choice of exact conversion or rounding.
   ``layout_metadata`` shares the scanner behind ``inventory --summary``.
   ``layout_check`` preflights conversion and ``layout_verify`` compares files.
   Future write operations should also return output paths.
-* **Desktop GUI.** The separately distributed read-only interfaces manage
-  the viewport, layer styles and selection. Planned edits and writes will
-  use the shared core. Python, CLI and MCP workflows remain
-  headless.
+* **Desktop GUI.** The native clients manage the viewport, layer styles and
+  selection. On the editing branch, the shared engine manages the working
+  copy, history and file writes. Python, CLI and MCP remain headless.
 
 Two checks to run today
 -----------------------
@@ -177,10 +184,22 @@ subsequent viewport latency, peak memory and scan count. Panning must avoid
 per-frame file rescans and full instance expansion. Cancelled requests must
 never overwrite the current view.
 
-Once review works, add instance moves, label edits, undo, redo and Save As.
-Place one subcell twice and move only the selected instance. Undo must
-restore both geometry and records. A failed write must leave the original
-file byte-for-byte intact.
+**Editing acceptance.** Place one subcell twice and rotate one reference.
+Move one direct reference and verify the other stays put. Edit a shared
+label and check both placements while preserving a separate label with the
+same spelling. Undo both changes and require identical placed geometry and
+stored records. Redo and read the saved files independently with KLayout.
+Reject array moves and overwrites. A failed save must leave the working copy,
+history, original bytes and any existing destination intact.
+
+Run the engine tests and the independent GDSII and OASIS checks from the
+editing branch's repository root.
+
+.. code-block:: sh
+
+   cargo test --locked --manifest-path desktop/engine/Cargo.toml
+   cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
+   uv run --no-project --python 3.11 --with klayout==0.30.14 python desktop/engine/tests/interop.py
 
 3. Reproduce checks and deliveries through MCP
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

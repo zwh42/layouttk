@@ -89,7 +89,7 @@
                                       AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
                                 <StackPanel Orientation="Horizontal">
                                     <Border Width="13" Height="13" Background="{Binding Color}" Margin="0,0,9,0"
-                                            CornerRadius="3" BorderThickness="1" BorderBrush="#33000000"/>
+                                            CornerRadius="3" BorderThickness="1" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CheckBox}}"/>
                                     <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </CheckBox>
@@ -103,6 +103,16 @@
             <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
             <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="12,8,16,14">
+                    <DockPanel Margin="0,0,0,12">
+                        <TextBlock Text="Canvas" Style="{StaticResource Heading}" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="Appearance" SelectedIndex="0" HorizontalAlignment="Right"
+                                  AutomationProperties.Name="Canvas appearance"
+                                  ToolTip="Choose the canvas and layer colors">
+                            <ComboBoxItem Content="System"/>
+                            <ComboBoxItem Content="Light"/>
+                            <ComboBoxItem Content="Dark"/>
+                        </ComboBox>
+                    </DockPanel>
                     <TextBlock Text="Document" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="FileInfo" Style="{StaticResource Detail}"/>
                     <TextBlock x:Name="EditStatus" Style="{StaticResource Detail}" FontWeight="SemiBold"

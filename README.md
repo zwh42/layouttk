@@ -21,6 +21,8 @@
 
 **layouttk** uses one Rust core for chip, mask and photonic layouts. Generate a design in Python, inspect it in a native viewer and compare the exported files from the command line. The Python library, CLI and read-only MCP server run without a display.
 
+**Desktop editing is available from source.** The 0.6.0 desktop downloads are read-only. Build the `codex/desktop-editing` branch to move individual direct references, edit shared labels, undo, redo and save a new file. See `docs/en/desktop.rst` in that checkout.
+
 ## Get layouttk
 
 | Use | Install or download |

@@ -7,8 +7,40 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import cairo
-from canvas import Camera
+from canvas import DARK, LIGHT, Camera
 from gi.repository import GLib
+
+
+def exercise_appearance(window):
+    """Check palette changes against the actual Cairo scene and overlay."""
+    canvas = window.canvas
+    action = window.lookup_action("appearance")
+    view, selected, ruler = canvas.view, canvas.selected, (canvas.start, canvas.end)
+    system = canvas.palette
+    visible = window.nav.visible_layers.copy()
+
+    def pixel(rgb):
+        value = bytes([255] + [round(c * 255) for c in rgb])
+        return value[::-1] if sys.byteorder == "little" else value
+
+    for mode, palette in (("dark", DARK), ("light", LIGHT), ("system", system)):
+        action.activate(GLib.Variant("s", mode))
+        assert canvas.palette is window.nav.palette is palette
+        assert canvas.colors == window.nav.layer_colors()
+        assert window.nav.visible_layers == visible and canvas.view == view
+        assert canvas.selected is selected and (canvas.start, canvas.end) == ruler
+        image = cairo.ImageSurface(cairo.FORMAT_ARGB32, view.width, view.height)
+        canvas._draw(canvas, cairo.Context(image), view.width, view.height)
+        pixels = bytes(image.get_data())
+        assert pixel(palette.background) in pixels
+        if canvas.end:
+            assert pixel(palette.accent) in pixels
+        if selected:
+            assert pixel(palette.ink) in pixels
+        swatch = cairo.ImageSurface(cairo.FORMAT_ARGB32, 14, 14)
+        color = canvas.colors[window.nav.layer_keys[0]]
+        window.nav._swatch(canvas, cairo.Context(swatch), 14, 14, color)
+        assert pixel(palette.layer(0)) in bytes(swatch.get_data())
 
 
 def exercise_edits(window, path):
@@ -44,6 +76,8 @@ def exercise_edits(window, path):
         while row:
             if isinstance(row, Gtk.Box) and isinstance(row.get_last_child(), Gtk.Entry):
                 inputs.append(row.get_last_child())
+            if isinstance(row, Gtk.ScrolledWindow):
+                inputs.append(row.get_child().get_buffer())
             row = row.get_next_sibling()
         return inputs, dialog.get_default_widget()
 
@@ -70,12 +104,15 @@ def exercise_edits(window, path):
         changed = [i for i in canvas.items if (i["cell"], i["element"]) == source]
         return changed and all(i["text"] == text for i in changed)
 
-    (entry,), apply = form("set-text")
-    assert entry.get_text() == selected["text"]
-    entry.set_text("NO_ASCII_µ")
+    (buffer,), apply = form("set-text")
+    assert buffer.get_text(*buffer.get_bounds(), True) == selected["text"]
+    long_label = "X" * 70_000 + "\nEND"
+    buffer.set_text(long_label)
+    assert buffer.get_text(*buffer.get_bounds(), True) == long_label
+    buffer.set_text("NON_ASCII_µ")
     apply.emit("clicked")
     assert not window.busy and not window.unsaved
-    entry.set_text("QA_LABEL")
+    buffer.set_text("QA_LABEL")
     apply.emit("clicked")
     yield
     assert matches("QA_LABEL")
@@ -125,6 +162,19 @@ def exercise_edits(window, path):
         assert window.last_error and copy.read_bytes() == b"existing" and window.unsaved
         window.last_error = None
         copy.unlink()
+        if path.name == "openebl-mzi.oas":
+            # The fixture contains records that cannot be represented in GDSII.
+            incompatible = copy.with_suffix(".gds")
+            failures = []
+            revision = window.revision
+            window.error = failures.append
+            try:
+                window.save_copy(incompatible)
+                yield
+            finally:
+                del window.error
+            assert failures and not incompatible.exists()
+            assert window.unsaved and window.revision == revision
         window.save_copy(copy)
         yield
         assert copy.is_file() and not window.unsaved
@@ -182,10 +232,12 @@ def exercise(window, path):
         # Inspect one vertex, then use the real two-point ruler and viewport actions.
         canvas.click(*canvas.view.screen(*canvas.items[0]["points"][0]))
         assert canvas.selected and window.details.get_text()
+        exercise_appearance(window)
         window.lookup_action("ruler").activate(None)
         canvas.click(200, 200)
         canvas.click(400, 200)
         assert canvas.start != canvas.end and "Δx" in window.details.get_text()
+        exercise_appearance(window)
         before = canvas.view
         canvas.zoom(0.6, (200, 200))
         canvas.zoom(0.5, (200, 200))

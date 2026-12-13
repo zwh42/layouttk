@@ -1,24 +1,13 @@
 import AppKit
 import SwiftUI
 
-enum Ink {
-    static let background = NSColor(srgbRed: 0.046, green: 0.078, blue: 0.124, alpha: 1)
-    static let palette: [NSColor] = [
-        0x55D9F6, 0xB199FF, 0xFFCB70, 0x59E2AC, 0xFF8789, 0x81A6FF,
-        0x82A0BE, 0xE2F29D, 0xDE97E9, 0x72D0C0, 0xFEA07A, 0x95C1FF
-    ].map { (code: Int) in
-        NSColor(srgbRed: Double(code >> 16) / 255, green: Double(code >> 8 & 255) / 255,
-                blue: Double(code & 255) / 255, alpha: 1)
-    }
-    static func layer(_ index: Int) -> NSColor { palette[index % palette.count] }
-}
-
 struct LayoutCanvas: NSViewRepresentable {
     let workspace: Workspace
+    let palette: CanvasPalette
     func makeNSView(context: Context) -> DrawingView { DrawingView(workspace) }
     func updateNSView(_ view: DrawingView, context: Context) {
         // Only invalidate the drawing when its inputs change, never on passive hover.
-        view.refresh(version: workspace.frameVersion, viewport: workspace.viewport,
+        view.refresh(palette: palette, version: workspace.frameVersion, viewport: workspace.viewport,
                      visible: workspace.visible, labels: workspace.labels, grid: workspace.grid,
                      tool: workspace.tool, measurement: workspace.measurement,
                      selection: workspace.selection, highlight: workspace.highlight, cell: workspace.cell)
@@ -28,6 +17,7 @@ struct LayoutCanvas: NSViewRepresentable {
 @MainActor
 final class DrawingView: NSView {
     private let model: Workspace
+    private var palette = CanvasPalette.dark
     private var tracking: NSTrackingArea?
     private var down: CGPoint?
     private var previous = CGPoint.zero
@@ -52,9 +42,10 @@ final class DrawingView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override var isOpaque: Bool { true }
 
-    func refresh(version: Int, viewport: Viewport, visible: Set<[Int]>, labels: Bool,
+    func refresh(palette: CanvasPalette, version: Int, viewport: Viewport, visible: Set<[Int]>, labels: Bool,
                  grid: Bool, tool: Tool, measurement: Measurement?, selection: DrawItem?,
                  highlight: [Int]?, cell: String) {
+        self.palette = palette
         if version != lastVersion || anchor != viewport.anchor {
             lastVersion = version
             anchor = viewport.anchor
@@ -196,7 +187,7 @@ final class DrawingView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.setFillColor(Ink.background.cgColor)
+        context.setFillColor(palette.background.cgColor)
         context.fill(bounds)
         if model.grid { drawGrid(context) }
         let v = model.viewport, visible = model.visible, order = model.layerOrder
@@ -210,13 +201,13 @@ final class DrawingView: NSView {
         context.setLineJoin(.round)
         for (outline, item) in outlines where visible.contains(item.layer) {
             let selected = selection?.element == item.element && selection?.path == item.path && selection?.cell == item.cell
-            let color = selected ? NSColor.white : Ink.layer(order[item.layer] ?? 0)
+            let color = selected ? palette.foreground : palette.layer(order[item.layer] ?? 0)
             let box = outline.boundingBox
             let spansCell = box.width > largeWidth && box.height > largeHeight
             let proxy = item.kind == "proxy"
             context.setLineWidth(v.dbuPerPoint * (selected ? 2.1 : 0.85))
             context.setStrokeColor(color.withAlphaComponent(selected ? 1 : 0.87).cgColor)
-            let alpha: CGFloat = selected ? 0.42 : proxy || spansCell ? 0.06 : 0.42
+            let alpha: CGFloat = selected ? 0.42 : proxy || spansCell ? 0.06 : palette.fillOpacity
             context.setFillColor(color.withAlphaComponent(alpha).cgColor)
             if proxy { context.setLineDash(phase: 0, lengths: [5 * v.dbuPerPoint, 4 * v.dbuPerPoint]) }
             context.addPath(outline)
@@ -230,10 +221,10 @@ final class DrawingView: NSView {
             let rect = CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)
                 .insetBy(dx: -4, dy: -4)
             context.saveGState()
-            context.setStrokeColor(Ink.background.cgColor)
+            context.setStrokeColor(palette.background.cgColor)
             context.setLineWidth(4)
             context.stroke(rect)
-            context.setStrokeColor(NSColor(srgbRed: 1, green: 0.36, blue: 0.39, alpha: 1).cgColor)
+            context.setStrokeColor(palette.difference.cgColor)
             context.setLineWidth(2)
             context.setLineDash(phase: 0, lengths: [5, 3])
             context.stroke(rect)
@@ -248,7 +239,7 @@ final class DrawingView: NSView {
         let step = Viewport.step(for: v.dbuPerPoint * 100) / v.dbuPerPoint
         let origin = v.screen([0, 0])
         ctx.setLineWidth(0.6)
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.09).cgColor)
+        ctx.setStrokeColor(palette.grid.cgColor)
         for x in stride(from: origin.x.truncatingRemainder(dividingBy: step), through: bounds.width, by: step) {
             ctx.move(to: CGPoint(x: x, y: 0)); ctx.addLine(to: CGPoint(x: x, y: bounds.height))
         }
@@ -267,10 +258,12 @@ final class DrawingView: NSView {
             let point = model.viewport.screen(position)
             guard bounds.contains(point) else { continue }
             let displayed = text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
+            let selected = model.selection?.element == item.element && model.selection?.cell == item.cell
+                && model.selection?.path == item.path
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
-                .foregroundColor: Ink.layer(model.layerOrder[item.layer] ?? 0),
-                .backgroundColor: Ink.background.withAlphaComponent(0.87)
+                .foregroundColor: selected ? palette.background : palette.layer(model.layerOrder[item.layer] ?? 0),
+                .backgroundColor: selected ? palette.foreground : palette.background
             ]
             let frame = CGRect(origin: point, size: displayed.size(withAttributes: attrs))
             if labels.count >= 300 { break }
@@ -282,12 +275,14 @@ final class DrawingView: NSView {
 
     private func drawMeasurement(_ ctx: CGContext, _ line: Measurement) {
         let a = model.viewport.screen(line.start), b = model.viewport.screen(line.end)
-        let color = NSColor(srgbRed: 1, green: 0.83, blue: 0.34, alpha: 1)
+        let color = palette.measurement
+        ctx.setStrokeColor(palette.background.cgColor)
+        ctx.setLineWidth(3.8); ctx.move(to: a); ctx.addLine(to: b); ctx.strokePath()
         ctx.setStrokeColor(color.cgColor); ctx.setFillColor(color.cgColor)
         ctx.setLineWidth(1.6); ctx.move(to: a); ctx.addLine(to: b); ctx.strokePath()
         for p in [a, b] { ctx.fillEllipse(in: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)) }
         let label = distanceString(line.length * model.dbuNm)
-        let attrs: [NSAttributedString.Key: Any] = [.foregroundColor: Ink.background,
+        let attrs: [NSAttributedString.Key: Any] = [.foregroundColor: palette.background,
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)]
         let size = label.size(withAttributes: attrs)
         let point = CGPoint(x: (a.x + b.x - size.width) / 2, y: (a.y + b.y) / 2 + 12)
@@ -300,13 +295,13 @@ final class DrawingView: NSView {
     private func drawScale(_ ctx: CGContext) {
         let dbu = Viewport.step(for: model.viewport.dbuPerPoint * 120)
         let right = 22 + dbu / model.viewport.dbuPerPoint
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.86).cgColor)
+        ctx.setStrokeColor(palette.foreground.cgColor)
         ctx.setLineWidth(1.3)
         ctx.addLines(between: [CGPoint(x: 22, y: 24), CGPoint(x: 22, y: 18),
                                CGPoint(x: right, y: 18), CGPoint(x: right, y: 24)])
         ctx.strokePath()
         distanceString(dbu * model.dbuNm).draw(at: CGPoint(x: 22, y: 27), withAttributes: [
-            .foregroundColor: NSColor.white, .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
-            .backgroundColor: Ink.background.withAlphaComponent(0.85)])
+            .foregroundColor: palette.foreground, .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+            .backgroundColor: palette.background])
     }
 }

@@ -3,7 +3,7 @@ name: Desktop
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'codex/desktop-editing']
   workflow_dispatch:
   workflow_call:
 
@@ -122,6 +122,13 @@ jobs:
               -ArgumentList '--smoke-test', "examples/$fixture"
             if ($app.ExitCode -ne 0) { throw "Smoke test failed for $fixture with exit code $($app.ExitCode)" }
           }
+
+      - name: Verify saved copies with an independent layout reader
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/interop"
+          "$RUNNER_TEMP/interop/bin/python" -m pip install --only-binary=:all: klayout==0.30.14
+          "$RUNNER_TEMP/interop/bin/python" desktop/engine/tests/interop.py
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

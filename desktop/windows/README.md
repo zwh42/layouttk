@@ -24,6 +24,10 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
 
 - Open with **Ctrl+O** or drop a file. Choose a cell in the tree and toggle
   layers. The initial view uses the first top cell.
+- The **Canvas** selector follows Windows app colors by default. Choose
+  **Light** or **Dark** to override the viewport and layer swatches. The
+  surrounding Fluent controls continue to follow Windows. Switching colors
+  preserves the selected shape, active ruler, camera and visible layers.
 - Drag to pan and use the wheel to zoom around the pointer. Click a shape
   for its source cell, element index, instance path and bounds. Dashed
   outlines stand for arrays. Zoom in before measuring individual features.
@@ -59,7 +63,7 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
 ## Windows smoke test
 
 This command starts WPF and checks document loading, rendering, layer hiding,
-zoom, self-comparison and preflight. On the two public samples it also checks
+light and dark colors, selection, ruler, zoom, self-comparison and preflight. On the two public samples it also checks
 label edits, undo/redo, viewport and layer preservation, copy readback and
 overwrite refusal. The interferometer exercises a 29, −36 DBU instance move.
 The test exits with code 1 on failure.

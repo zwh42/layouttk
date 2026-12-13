@@ -1,9 +1,10 @@
-import CoreGraphics
+import AppKit
 import Foundation
 
 @main
 struct Smoke {
     static func main() async throws {
+        testCanvasAppearance()
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let app = root.appendingPathComponent("target/desktop/layouttk.app/Contents")
         let engine = try Engine(binary: app.appendingPathComponent("Helpers/layouttk-engine"))
@@ -46,7 +47,35 @@ struct Smoke {
         } catch is EngineError { }
         let same = try await engine.compare(gds, cell: sky.topCells[0])
         precondition(same.geometryEqual && same.storedEqual)
-        print("macOS smoke passed: bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight, comparison, editing, undo/redo and Save As.")
+        print("macOS smoke passed: canvas palettes, bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight, comparison, editing, undo/redo and Save As.")
+    }
+
+    static func testCanvasAppearance() {
+        precondition(CanvasAppearance.system.palette(for: .light).scheme == .light)
+        precondition(CanvasAppearance.system.palette(for: .dark).scheme == .dark)
+        precondition(CanvasAppearance.dark.palette(for: .light).scheme == .dark)
+        precondition(CanvasAppearance.light.palette(for: .dark).scheme == .light)
+        precondition(CanvasPalette.light.layers.count == CanvasPalette.dark.layers.count)
+        func luminance(_ color: NSColor) -> Double {
+            func linear(_ value: Double) -> Double {
+                value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            let c = color.usingColorSpace(.sRGB)!
+            return 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent)
+                + 0.0722 * linear(c.blueComponent)
+        }
+        for palette in [CanvasPalette.light, .dark] {
+            let bg = luminance(palette.background)
+            func contrast(_ color: NSColor) -> Double {
+                let fg = luminance(color)
+                return (max(bg, fg) + 0.05) / (min(bg, fg) + 0.05)
+            }
+            for ink in palette.layers + [palette.foreground, palette.measurement, palette.difference] {
+                precondition(contrast(ink) >= 4.5)
+            }
+            precondition((1.15...2.0).contains(contrast(palette.grid)))
+            precondition(palette.layer(palette.layers.count) == palette.layer(0))
+        }
     }
 
     @MainActor

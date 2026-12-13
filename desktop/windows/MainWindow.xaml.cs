@@ -13,7 +13,7 @@ public partial class MainWindow : Window
 {
     private sealed class LayerRow(Layer layer, Brush color)
     {
-        public Brush Color { get; } = color;
+        public Brush Color { get; set; } = color;
         public string Label => $"{layer}   {layer.Name}".TrimEnd();
         public bool Shown { get; set; } = true;
         public uint[] Pair => [layer.Number, layer.Datatype];
@@ -45,10 +45,43 @@ public partial class MainWindow : Window
         Canvas.SelectionChanged += Inspect;
         Example.Visibility = Engine.Example == null ? Visibility.Collapsed : Visibility.Visible;
         refresh.Tick += Render;
+        Appearance.SelectionChanged += (_, _) => RefreshAppearance();
     }
+
+    private static bool SystemDark()
+    {
+        var window = SystemColors.WindowColor;
+        bool dark = window.R * 299 + window.G * 587 + window.B * 114 < 128000;
+        if (SystemParameters.HighContrast) return dark;
+        try
+        {
+            const string key = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+            if (Registry.GetValue(key, "AppsUseLightTheme", null) is int light) return light == 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Fall back to the system window tone on managed desktops.
+        }
+        return dark;
+    }
+
+    private void RefreshAppearance()
+    {
+        if (closing) return;
+        bool dark = Appearance.SelectedIndex switch { 1 => false, 2 => true, _ => SystemDark() };
+        if (dark == Canvas.IsDark) return;
+        Canvas.SetDark(dark);
+        for (int i = 0; i < layers.Length; i++) layers[i].Color = Canvas.Swatch(i);
+        Layers.Items.Refresh();
+    }
+
+    private void PreferencesChanged(object sender, UserPreferenceChangedEventArgs e) =>
+        Dispatcher.InvokeAsync(RefreshAppearance);
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        SystemEvents.UserPreferenceChanged += PreferencesChanged;
+        RefreshAppearance();
         var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
         if (args is ["--smoke-test", var sample])
         {
@@ -92,6 +125,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         closing = true;
+        SystemEvents.UserPreferenceChanged -= PreferencesChanged;
         refresh.Stop();
         engine.Dispose();
         base.OnClosed(e);
@@ -267,7 +301,7 @@ public partial class MainWindow : Window
         Canvas.MeasureTool(false);
         Canvas.ClearFrame();
         Pointer.Text = Scale.Text = "";
-        layers = doc.Layers.Select((l, i) => new LayerRow(l, LayoutCanvas.Swatch(i))).ToArray();
+        layers = doc.Layers.Select((l, i) => new LayerRow(l, Canvas.Swatch(i))).ToArray();
         Layers.ItemsSource = layers;
         cells = doc.Cells.ToDictionary(c => c.Name);
         Cells.Items.Clear();
@@ -547,6 +581,7 @@ public partial class MainWindow : Window
             throw new InvalidDataException("Expected an untruncated, nonempty frame.");
         Canvas.Present(frame, view);
         Canvas.UpdateLayout();
+        SmokeAppearance(frame, view);
         Reveal(false);
         if ((await Request(view)).Items.Length != 0) throw new InvalidDataException("Hidden layers returned items.");
         Reveal(true);
@@ -559,6 +594,27 @@ public partial class MainWindow : Window
         await engine.Preflight("gds");
         if (frame.Items.FirstOrDefault(i => i.Kind == "text") is Item label)
             await SmokeEdit(file, active.Name, label);
+    }
+
+    private void SmokeAppearance(Frame frame, View view)
+    {
+        var first = frame.Items.FirstOrDefault(i => i.Kind == "text") ?? frame.Items.First(i => i.Points.Length > 0);
+        var point = view.Screen(new World(first.Points[0][0], first.Points[0][1]));
+        Canvas.Pick(first.Kind == "text" ? point + new Vector(3, -4) : point);
+        var picked = selected ?? throw new InvalidDataException("Shape selection failed.");
+        Canvas.MeasureTool(true);
+        Canvas.Pick(new Point(25, 25));
+        Canvas.Pick(new Point(100, 100));
+        Appearance.SelectedIndex = 1;
+        var light = Canvas.Swatch(0);
+        if (Canvas.IsDark || layers[0].Color != light || picked != selected || !Canvas.HasRuler)
+            throw new InvalidDataException("Light appearance lost palette, selection or ruler.");
+        Appearance.SelectedIndex = 2;
+        if (!Canvas.IsDark || layers[0].Color != Canvas.Swatch(0) || Canvas.Swatch(0).Color == light.Color
+            || picked != selected || !Canvas.HasRuler || Canvas.Snapshot != view)
+            throw new InvalidDataException("Dark appearance lost palette, selection, ruler or view.");
+        Appearance.SelectedIndex = 0;
+        Canvas.MeasureTool(false);
     }
 
     private async Task SmokeEdit(string file, string root, Item label)

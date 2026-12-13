@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Sidebar: View {
     @Bindable var model: Workspace
+    let palette: CanvasPalette
     @State private var filter = ""
     @FocusState private var searchFocused: Bool
 
@@ -90,7 +91,7 @@ struct Sidebar: View {
 
     private func layerRow(_ layer: Layer) -> some View {
         let on = model.visible.contains(layer.id)
-        let tone = Color(nsColor: Ink.layer(model.layerOrder[layer.id] ?? 0))
+        let tone = Color(nsColor: palette.layer(model.layerOrder[layer.id] ?? 0))
         return Button {
             var next = model.visible
             if on { next.remove(layer.id) } else { next.insert(layer.id) }
@@ -98,7 +99,7 @@ struct Sidebar: View {
         } label: {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 4).fill(tone)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(.black.opacity(0.13)))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(.primary.opacity(0.25)))
                     .frame(width: 15, height: 15)
                 Text(layer.label).monospacedDigit()
                 if let name = layer.name { Text(name).lineLimit(1).foregroundStyle(.secondary) }

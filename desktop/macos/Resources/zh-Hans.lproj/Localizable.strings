@@ -147,3 +147,9 @@
 "Discard unsaved changes?" = "要放弃未保存的修改吗？";
 "The original file is unchanged. Use Save As to keep a copy of your edits." = "原文件保持不变。若要保留修改，请取消并使用“另存为”保存副本。";
 "Discard Changes" = "放弃修改";
+
+/* Canvas palette */
+"Canvas Appearance" = "画布外观";
+"Follow System" = "跟随系统";
+"Light" = "浅色";
+"Dark" = "深色";
