@@ -48,9 +48,9 @@ pyo3-macros-backend 0.30.1  |  MIT OR Apache-2.0  |  https://crates.io/crates/py
 quote 1.0.47  |  MIT OR Apache-2.0  |  https://crates.io/crates/quote/1.0.47
 r-efi 6.0.0  |  MIT OR Apache-2.0 OR LGPL-2.1-or-later  |  https://crates.io/crates/r-efi/6.0.0
 rustix 1.1.6  |  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT  |  https://crates.io/crates/rustix/1.1.6
-serde 1.0.229  |  MIT OR Apache-2.0  |  https://crates.io/crates/serde/1.0.229
-serde_core 1.0.229  |  MIT OR Apache-2.0  |  https://crates.io/crates/serde_core/1.0.229
-serde_derive 1.0.229  |  MIT OR Apache-2.0  |  https://crates.io/crates/serde_derive/1.0.229
+serde 1.0.230  |  MIT OR Apache-2.0  |  https://crates.io/crates/serde/1.0.230
+serde_core 1.0.230  |  MIT OR Apache-2.0  |  https://crates.io/crates/serde_core/1.0.230
+serde_derive 1.0.230  |  MIT OR Apache-2.0  |  https://crates.io/crates/serde_derive/1.0.230
 serde_json 1.0.157  |  MIT OR Apache-2.0  |  https://crates.io/crates/serde_json/1.0.157
 sha1 0.11.0  |  MIT OR Apache-2.0  |  https://crates.io/crates/sha1/0.11.0
 simd-adler32 0.3.10  |  MIT  |  https://crates.io/crates/simd-adler32/0.3.10
@@ -296,9 +296,9 @@ portable-atomic 1.15.0 / LICENSE-MIT
 proc-macro2 1.0.107 / LICENSE-MIT
 quote 1.0.47 / LICENSE-MIT
 rustix 1.1.6 / LICENSE-MIT
-serde 1.0.229 / LICENSE-MIT
-serde_core 1.0.229 / LICENSE-MIT
-serde_derive 1.0.229 / LICENSE-MIT
+serde 1.0.230 / LICENSE-MIT
+serde_core 1.0.230 / LICENSE-MIT
+serde_derive 1.0.230 / LICENSE-MIT
 serde_json 1.0.157 / LICENSE-MIT
 syn 3.0.10 / LICENSE-MIT
 thiserror 2.0.21 / LICENSE-MIT
@@ -1809,9 +1809,9 @@ itoa 1.0.19 / LICENSE-APACHE
 libc 0.2.191 / LICENSE-APACHE
 proc-macro2 1.0.107 / LICENSE-APACHE
 quote 1.0.47 / LICENSE-APACHE
-serde 1.0.229 / LICENSE-APACHE
-serde_core 1.0.229 / LICENSE-APACHE
-serde_derive 1.0.229 / LICENSE-APACHE
+serde 1.0.230 / LICENSE-APACHE
+serde_core 1.0.230 / LICENSE-APACHE
+serde_derive 1.0.230 / LICENSE-APACHE
 serde_json 1.0.157 / LICENSE-APACHE
 syn 3.0.10 / LICENSE-APACHE
 thiserror 2.0.21 / LICENSE-APACHE
