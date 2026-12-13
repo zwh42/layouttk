@@ -120,8 +120,8 @@ public partial class MainWindow
         var items = Canvas.Selection;
         bool editable = item?.Editable == true;
         ShapeActions.IsEnabled = editable;
-        ShapeActions.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
-        VertexButton.Visibility = item?.Editable == true && items.Length == 1
+        ShapeActions.Visibility = editable && !Canvas.HasHandles ? Visibility.Visible : Visibility.Collapsed;
+        HandlesButton.Visibility = VertexButton.Visibility = item?.Editable == true && items.Length == 1
             ? Visibility.Visible : Visibility.Collapsed;
         bool eligible = items is [{ BooleanEligible: true }, { BooleanEligible: true }];
         BooleanActions.IsEnabled = eligible;
@@ -173,6 +173,7 @@ public partial class MainWindow
 
     private async void DeleteClicked(object sender, RoutedEventArgs e)
     {
+        if (Canvas.HasHandles) { Canvas.DeleteHandle(); return; }
         if (active == null || EditableSelection() is not int[] elements) return;
         string cell = active.Name;
         await Edit("Deleting…", () => engine.Delete(cell, elements));

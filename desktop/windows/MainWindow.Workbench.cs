@@ -62,27 +62,46 @@ public partial class MainWindow
         await Edit("Changing layer…", () => engine.Relayer(cell, elements, layer), layer);
     }
 
-    private async void RingClicked(object sender, RoutedEventArgs e)
+    private async void RingClicked(object sender, RoutedEventArgs e) => await RingEditor();
+
+    private async void EditRingClicked(object sender, RoutedEventArgs e)
     {
-        if (active == null || OutputLayer() is not uint[] layer) return;
+        if (instanceKey is { } key && placement is { Array: false, Pcell: not null } info && Canvas.HasCurrentFrame)
+            await RingEditor(key.Element, info);
+    }
+
+    private async Task RingEditor(int? element = null, Placement? existing = null)
+    {
+        if (active == null) return;
+        var ring = existing?.Pcell;
+        var layer = ring?.Layer ?? OutputLayer();
+        if (layer == null) return;
         string cell = active.Name;
-        var sheet = new ParameterDialog(this, "Ring resonator", cell,
-            "All lengths are integer DBU. The ring and straight bus below share a width. " +
-            "Radius is measured to the centerline and gap between edges. Creates filled geometry only.", "Insert");
+        var sheet = new ParameterDialog(this, ring == null ? "Ring resonator" : "Edit ring",
+            ring == null ? cell : $"{cell} · #{element} → {existing!.Target}",
+            (ring == null ? "A parametric cell keeps editable parameters. Flat polygons go directly into this cell. " :
+                "Only this reference changes. Other references to its target keep their parameters. ") +
+            "Enter DBU. Specify radius to centerline and gap between edges. The bus runs below the ring.",
+            ring == null ? "Insert" : "Apply");
+        var kind = ring == null ? sheet.Choice("Type", new[] { "Parametric cell", "Flat polygons" }) : null;
         var output = sheet.Output(layer);
-        var x = sheet.Number("Center X", 0);
-        var y = sheet.Number("Center Y", 0);
-        var radius = sheet.Number("Radius", 5000, 1);
-        var width = sheet.Number("Width", 500, 2);
-        var gap = sheet.Number("Gap", 200, 1);
-        var length = sheet.Number("Bus length", 16000, 2);
+        var x = sheet.Number("Center X", existing?.Origin[0] ?? 0);
+        var y = sheet.Number("Center Y", existing?.Origin[1] ?? 0);
+        var radius = sheet.Number("Radius", ring?.Radius ?? 5000, 1);
+        var width = sheet.Number("Width", ring?.Width ?? 500, 2);
+        var gap = sheet.Number("Gap", ring?.Gap ?? 200, 1);
+        var length = sheet.Number("Bus length", ring?.Length ?? 16000, 2);
         sheet.Check(() => width() % 2 != 0 || length() % 2 != 0 ? "Width and bus length must be even." :
             radius() <= width() / 2 ? "Radius must exceed half the width." :
             length() < 2m * radius() + width() ? "The bus must span the full outer diameter." : null);
         if (sheet.ShowDialog() != true) return;
         var pair = output();
-        if (await Edit("Creating resonator…", () => engine.Ring(cell, pair, [x()!.Value, y()!.Value],
-            radius()!.Value, width()!.Value, gap()!.Value, length()!.Value), pair))
+        long[] center = [x()!.Value, y()!.Value];
+        var parameters = new RingParameters(pair, radius()!.Value, width()!.Value, gap()!.Value, length()!.Value);
+        bool flat = kind?.Invoke() == "Flat polygons";
+        if (await Edit("Updating resonator…", () => flat
+            ? engine.Ring(cell, pair, center, parameters.Radius, parameters.Width, parameters.Gap, parameters.Length)
+            : engine.RingPcell(cell, center, parameters, element), pair))
         {
             SetLayer(pair);
             Canvas.Fit();
@@ -136,55 +155,72 @@ public partial class MainWindow
         CheckScroll.ScrollToTop();
     }
 
-    private async void RulesClicked(object sender, RoutedEventArgs e)
+    private async void RulesClicked(object sender, RoutedEventArgs e) => await RunRules(hierarchy: false);
+
+    private async void DrcClicked(object sender, RoutedEventArgs e) => await RunRules(hierarchy: true);
+
+    private async Task RunRules(bool hierarchy)
     {
         if (active == null || document == null) return;
         string cell = active.Name;
         var layers = document.Layers;
-        if (layers.Length == 0) { Status.Text = "Draw local geometry before inspecting rules."; return; }
-        var sheet = new ParameterDialog(this, "Inspect rules", cell,
-            "Advisory checks on one local layer, including hidden shapes. Check polygon vertices and path joints " +
-            "against the grid, rectangle and path widths, and spacing between axis-aligned rectangles. " +
-            "Enter integer DBU or zero to disable a check.", "Inspect");
+        if (layers.Length == 0) { Status.Text = "Draw geometry before inspecting rules."; return; }
+        var sheet = new ParameterDialog(this, hierarchy ? "Run DRC" : "Inspect rules", cell,
+            (hierarchy ? "Advisory checks on this cell and all placed descendants, including hidden geometry. " :
+                "Advisory checks on one local layer, including hidden shapes. ") +
+            "Enter integer DBU or zero to disable a check. Review coverage before interpreting results.",
+            hierarchy ? "Run DRC" : "Inspect");
         var index = OutputLayer() is uint[] layer ? Array.FindIndex(layers, l => Pair(l).SequenceEqual(layer)) : 0;
         var source = sheet.Choice("Layer", layers, Math.Max(0, index));
         var grid = sheet.Number("Grid", Canvas.GridStep, 0);
         var width = sheet.Number("Minimum width", 100, 0);
         var space = sheet.Number("Minimum space", 100, 0);
-        sheet.Check(() => grid() == 0 && width() == 0 && space() == 0 ? "Enable at least one check." : null);
+        var area = hierarchy ? sheet.Number("Min. area (DBU²)", 500, 0) : null;
+        sheet.Check(() => grid() == 0 && width() == 0 && space() == 0 && (area?.Invoke() ?? 0) == 0
+            ? "Enable at least one check." : null);
         if (sheet.ShowDialog() != true) return;
-        await Run("Inspecting local geometry…", async () =>
+        await Run(hierarchy ? "Checking hierarchy…" : "Inspecting local geometry…", async () =>
         {
-            var report = await engine.InspectRules(cell, Pair(source()), grid()!.Value, width()!.Value, space()!.Value);
-            ShowRules(cell, source(), report);
+            var layer = Pair(source());
+            var report = hierarchy
+                ? await engine.Drc(cell, layer, grid()!.Value, width()!.Value, space()!.Value, area!()!.Value)
+                : await engine.InspectRules(cell, layer, grid()!.Value, width()!.Value, space()!.Value);
+            ShowRules(cell, source(), report, hierarchy);
         });
     }
 
-    private void ShowRules(string cell, Layer layer, RuleReport result)
+    private void ShowRules(string cell, Layer layer, RuleReport result, bool hierarchy)
     {
         ShowChecks();
-        ReportTitle.Text = $"Advisory · {layer}";
+        ReportTitle.Text = $"{(hierarchy ? "DRC" : "Local rules")} · {layer}";
         bool incomplete = result.Truncated || result.Skipped != 0 || result.Checked == 0;
-        Report.Text = $"{cell} · local geometry only\n{result.Checked:N0} checked · {result.Skipped:N0} skipped in part or in full\n" +
+        var scope = hierarchy ? "placed hierarchy" : "local geometry only";
+        Report.Text = $"{cell} · {scope}\n{result.Checked:N0} checked · {result.Skipped:N0} skipped in part or in full\n" +
             $"{result.Issues.Length:N0} issues · {(result.Truncated ? "truncated" : "untruncated")}" +
             (incomplete ? "\nIncomplete coverage." : "") +
-            "\nGrid checks vertices and joints. Width covers rectangles and paths. Spacing covers axis-aligned rectangles only.";
+            (hierarchy ? "\nAdvisory checks only. Foundry signoff requires the process rule deck." :
+                "\nGrid checks vertices and joints. Width covers rectangles and paths. Spacing covers axis-aligned rectangles only.");
+        if (result.Notes is { Length: > 0 }) Report.Text += "\n" + string.Join("\n", result.Notes);
         Locations.Children.Clear();
         foreach (var issue in result.Issues)
         {
             var title = issue.Rule switch {
                 "off_grid" => $"Off grid by {issue.Actual} · grid {issue.Required}",
                 "space" => $"Spacing {issue.Actual} < {issue.Required}",
+                "area" => $"Area {issue.Actual} < {issue.Required}",
                 _ => $"Width {issue.Actual} < {issue.Required}"
             };
-            var marker = new Button { Content = new TextBlock { Text = $"{title} DBU\n" +
-                string.Join(", ", issue.Elements.Select(n => $"#{n}")), TextWrapping = TextWrapping.Wrap },
-                Margin = new Thickness(0, 7, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left,
-                ToolTip = "Zoom to affected records" };
+            string unit = issue.Rule == "area" ? "DBU²" : "DBU";
+            string sources = hierarchy ? string.Join("\n", issue.Sources ?? []) :
+                string.Join(", ", issue.Elements.Select(n => $"#{n}"));
+            var marker = new Button { Content = new TextBlock { Text = $"{title} {unit}\n{sources}",
+                TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 7, 0, 0),
+                HorizontalContentAlignment = HorizontalAlignment.Left, ToolTip = "Zoom to issue bounds" };
             marker.Click += (_, _) =>
             {
                 if (active?.Name != cell) return;
-                Canvas.Fit(issue.Bounds);
+                // Descendant IDs are local to their source. Bounds are already in the displayed cell.
+                Canvas.Fit(issue.Focus ?? issue.Bounds);
                 Canvas.Focus();
             };
             Locations.Children.Add(marker);

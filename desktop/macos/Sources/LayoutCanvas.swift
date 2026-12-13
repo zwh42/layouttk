@@ -9,6 +9,8 @@ struct LayoutCanvas: NSViewRepresentable {
         // Observe the whole ordered set, including additions after the second pick.
         _ = workspace.selectedItems
         _ = workspace.marquee
+        _ = workspace.handles
+        _ = workspace.snapTarget
         // Only invalidate the drawing when its inputs change, never on passive hover.
         view.refresh(palette: palette, version: workspace.frameVersion, viewport: workspace.viewport,
                      visible: workspace.visible, labels: workspace.labels, grid: workspace.grid,
@@ -22,8 +24,10 @@ struct LayoutCanvas: NSViewRepresentable {
 
 @MainActor
 final class DrawingView: NSView {
-    private let model: Workspace
-    private var palette = CanvasPalette.light
+    let model: Workspace
+    private(set) var palette = CanvasPalette.light
+    var snapIndex = SnapIndex()
+    private var handleGesture = false
     private var tracking: NSTrackingArea?
     private var down: CGPoint?
 
@@ -105,7 +109,7 @@ final class DrawingView: NSView {
 
     override func resetCursorRects() {
         let cursor: NSCursor = switch model.tool {
-        case .inspect: .arrow
+        case .inspect: model.handles != nil ? .crosshair : .arrow
         case .pan: .openHand
         default: .crosshair
         }
@@ -113,11 +117,33 @@ final class DrawingView: NSView {
     }
 
     private func point(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
-    override func mouseExited(with event: NSEvent) { model.cursor = nil }
+    override func mouseExited(with event: NSEvent) {
+        model.cursor = nil
+        model.hoveredHandle = nil
+        model.snapTarget = nil
+        needsDisplay = true
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        if model.tool.draws || model.draggingHandle { mouseMoved(with: event) }
+        else { super.flagsChanged(with: event) }
+    }
 
     override func mouseMoved(with event: NSEvent) {
-        let coordinate = model.viewport.world(point(event))
-        model.cursor = model.tool.draws ? model.snapped(coordinate) : coordinate
+        let p = point(event)
+        let coordinate = model.viewport.world(p)
+        if model.draggingHandle {
+            let target = drawingPoint(p, flags: event.modifierFlags)
+            model.handlePreview = target
+            model.cursor = target
+            needsDisplay = true
+            return
+        }
+        if model.handles != nil {
+            let hit = handle(at: p)
+            if model.hoveredHandle != hit { model.hoveredHandle = hit; needsDisplay = true }
+        }
+        model.cursor = model.tool.draws ? drawingPoint(p, flags: event.modifierFlags) : coordinate
         if !model.draft.isEmpty { model.draftCursor = model.cursor }
         if model.marking { model.mark(coordinate, lockAxis: event.modifierFlags.contains(.shift)) }
     }
@@ -130,6 +156,16 @@ final class DrawingView: NSView {
         down = p
         moved = false
         moveGesture = nil
+        handleGesture = model.handles != nil
+        if handleGesture {
+            let hit = handle(at: p)
+            model.focusedHandle = hit
+            model.hoveredHandle = hit
+            model.draggingHandle = hit != nil
+            model.handlePreview = nil
+            needsDisplay = true
+            return
+        }
         if model.tool == .inspect, !event.modifierFlags.contains(.shift), !model.editableElements.isEmpty,
            let hit = hitTestItem(p, pairing: false), hit.editable == true,
            hit.cell == model.cell, model.editableElements.contains(hit.element) {
@@ -143,7 +179,7 @@ final class DrawingView: NSView {
         }
         if model.tool == .measure && !continuingMeasure { model.mark(model.viewport.world(p)) }
         if model.tool.draws {
-            let vertex = model.snapped(model.viewport.world(p))
+            let vertex = drawingPoint(p, flags: event.modifierFlags)
             model.cursor = vertex
             model.draftCursor = vertex
             if model.tool == .rectangle {
@@ -185,6 +221,10 @@ final class DrawingView: NSView {
         guard let down else { return }
         let p = point(event)
         moved = moved || hypot(p.x - down.x, p.y - down.y) > 2
+        if handleGesture {
+            if moved && model.draggingHandle { mouseMoved(with: event) }
+            return
+        }
         if model.tool == .marquee {
             if !model.marquee.isEmpty {
                 model.marquee[1] = model.viewport.world(p)
@@ -205,8 +245,20 @@ final class DrawingView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         guard down != nil else { return }
-        defer { down = nil; moveGesture = nil }
+        defer { down = nil; moveGesture = nil; handleGesture = false }
         let p = point(event)
+        if handleGesture {
+            guard model.draggingHandle else { return }
+            if moved {
+                mouseMoved(with: event)
+                model.finishHandleEdit()
+            } else {
+                model.draggingHandle = false
+                model.handlePreview = nil
+            }
+            needsDisplay = true
+            return
+        }
         if model.tool == .marquee {
             if !model.marquee.isEmpty {
                 model.marquee[1] = model.viewport.world(p)
@@ -246,6 +298,7 @@ final class DrawingView: NSView {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 36, 76:
+            if model.handles != nil { return }
             let center = CGPoint(x: bounds.midX, y: bounds.midY)
             switch model.tool {
             case .inspect: pick(center, extending: event.modifierFlags.contains(.shift))
@@ -254,11 +307,12 @@ final class DrawingView: NSView {
             default: break
             }
         case 51, 117:
-            if !model.draft.isEmpty { model.draft.removeLast() }
+            if model.handles != nil { model.finishHandleEdit(deleting: true) }
+            else if !model.draft.isEmpty { model.draft.removeLast() }
             else { model.deleteSelection() }
         case 53:
             if moveGesture != nil { cancelMove() }
-            else { model.clearSelection() }
+            else { model.cancelInteraction(); needsDisplay = true }
         case 123: model.pan(48, 0)
         case 124: model.pan(-48, 0)
         case 125: model.pan(0, 48)
@@ -384,6 +438,8 @@ final class DrawingView: NSView {
             }
         }
         if !model.draft.isEmpty { drawDraft(context) }
+        if model.handles != nil { drawHandles(context) }
+        if let target = model.snapTarget { drawSnap(context, target: target) }
         if model.marquee.count == 2 {
             let a = v.screen(model.marquee[0]), b = v.screen(model.marquee[1])
             let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))

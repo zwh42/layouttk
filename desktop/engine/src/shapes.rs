@@ -166,7 +166,7 @@ fn value_bytes(value: &PropertyValue) -> usize {
     }
 }
 
-fn payload_bytes(record: &Element, cloned: bool) -> usize {
+pub(crate) fn payload_bytes(record: &Element, cloned: bool) -> usize {
     let mut bytes = 0;
     if let Element::Attributed { properties, .. } = record {
         bytes += size_of::<Element>() + size_of_val(properties.as_slice());
@@ -187,7 +187,10 @@ fn payload_bytes(record: &Element, cloned: bool) -> usize {
             };
             bytes + count * size_of::<Point>()
         }
-        _ => unreachable!("only editable shapes are logged"),
+        Element::Reference {
+            cell, array: None, ..
+        } => bytes + cell.len(),
+        _ => unreachable!("only editable shapes and single references are logged"),
     }
 }
 

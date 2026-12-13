@@ -336,3 +336,85 @@
 "Offset %@ · Grid %@ DBU" = "偏差 %@ · 网格 %@ DBU";
 "Records %@" = "记录编号 %@";
 "Zoom to issue" = "缩放至问题位置";
+
+/* Native instance and ring parameter forms */
+"No eligible target cells. The parent and its ancestors cannot be placed here." = "没有可放置的目标单元。当前父单元及其上级单元不能作为放置对象。";
+"Individual array placements cannot be edited or removed." = "无法单独修改或移除阵列中的实例。";
+"No saved ring parameters are available for this instance." = "该实例没有已保存的微环参数。";
+"Enter a finite angle in degrees." = "请以度为单位输入有限的角度值。";
+"Remove" = "移除";
+"Adds a reference to the selected cell in every placement of the parent." = "将在父单元中添加对所选单元的引用。父单元的所有实例都会更新。";
+"Changes this reference in every placement of the parent. The target cell and magnification stay unchanged." = "父单元的所有实例都会更新这条引用。目标单元和缩放倍率保持不变。";
+"Removes this reference from every placement of the parent. The target definition and its other references are retained." = "将从父单元的所有实例中移除此引用。目标单元定义及其余引用均会保留。";
+"Creates a child cell with saved ring parameters and a reference in this parent. The radius follows the centerline. The gap is edge to edge." = "创建保存微环参数的子单元并在当前父单元中引用。半径量至中心线，间隙为相邻边缘间的距离。";
+"Updates this reference in every placement of the parent. Other references keep their own ring parameters." = "父单元的所有实例都会更新这条引用。其余引用的微环参数保持不变。";
+"Target cell" = "目标单元";
+"No matching cells" = "没有匹配的单元";
+"Magnification" = "缩放倍率";
+"Origin X" = "原点 X";
+"Origin Y" = "原点 Y";
+"Rotation" = "旋转角度";
+"Mirror across X" = "沿 X 轴镜像";
+"Reflection across the X axis precedes counterclockwise rotation." = "启用镜像时，先沿 X 轴镜像，再逆时针旋转。";
+
+/* New cell definition */
+"Cell name" = "单元名称";
+"Create" = "创建";
+"Use printable ASCII characters without spaces." = "请使用不含空格的可打印 ASCII 字符。";
+"This cell name is already in use." = "此单元名称已被使用。";
+
+/* Precision handles and snapping */
+"Smart Snap" = "智能吸附";
+"Smart Snap (⇧⌘G) · Hold Option to use the grid only" = "智能吸附（⇧⌘G）· 按住 Option 仅吸附网格";
+"Partial snap targets" = "仅部分吸附点可用";
+"On" = "开启";
+"Off" = "关闭";
+"Vertex" = "顶点";
+"Vertex %lld" = "顶点 %lld";
+"Vertices" = "顶点数";
+"Midpoint" = "中点";
+"Edit on Canvas" = "在画布上编辑";
+"Exit Vertex Editing" = "退出顶点编辑";
+"Insert after vertex %lld" = "在顶点 %lld 后插入";
+"Hold Option to use the grid only." = "按住 Option 键仅吸附网格。";
+"Drag a vertex · Drag a diamond to insert · Esc to exit" = "拖动顶点，拖动菱形插入顶点，按 Esc 退出";
+"Drag a circle to move it or a diamond to add a vertex. Click a circle and press Delete to remove it." = "拖移圆点可移动顶点，拖移菱形可插入顶点。点按圆点并按 Delete 键删除顶点。";
+"A polygon needs at least three vertices and a path needs two." = "多边形至少需要三个顶点，路径至少需要两个。";
+
+/* Cells, references and parametric photonics */
+"New Cell…" = "新建单元…";
+"New Cell (⇧⌘N)" = "新建单元（⇧⌘N）";
+"Creating cell…" = "正在创建单元…";
+"Place Instance…" = "放置实例…";
+"Edit Instance…" = "编辑实例…";
+"Remove Instance…" = "移除实例…";
+"Placing instance…" = "正在放置实例…";
+"Removing instance…" = "正在移除实例…";
+"Instance" = "实例";
+"Parent" = "父单元";
+"Definition" = "定义单元";
+"Enter Cell" = "进入单元";
+"Back to Parent" = "返回父单元";
+"Array placements are read-only." = "阵列实例为只读。";
+"Instance actions affect the direct reference in the parent. Entering the definition lets you edit all its uses." = "实例操作只修改父单元中的直属引用。进入定义单元后，修改将影响它的所有实例。";
+"Insert Ring PCell…" = "插入微环参数化单元…";
+"Edit Ring PCell…" = "编辑微环参数化单元…";
+"Updating ring PCell…" = "正在更新微环参数化单元…";
+
+/* Placed hierarchy checks */
+"Run DRC…" = "运行设计规则检查…";
+"Hierarchy DRC" = "层次化设计规则检查";
+"Minimum area" = "最小面积";
+"Checking placed geometry…" = "正在检查放置后的几何…";
+"Checks the displayed cell and its placed descendants. Zero disables a rule. This advisory report cannot replace foundry verification." = "检查当前单元及各层级实例放置后的几何。填写 0 可关闭对应规则。报告仅供参考，不能替代晶圆厂的正式验证。";
+"Checks placed geometry in this cell and its descendants. Advisory only." = "检查此单元及其所有子实例放置后的几何。结果仅供参考。";
+"Incomplete coverage" = "检查未覆盖全部图形";
+"Coverage Details" = "检查范围说明";
+"Source cell #record @occurrence" = "定义单元 #记录编号 @放置序号";
+"Native circles have no supported checks." = "当前规则不支持原生圆。";
+"Polygon edge-pair budget exhausted." = "多边形边对检查已达到计算上限。";
+"Area and spacing require simple contours within the geometry span limit." = "面积和间距检查要求轮廓为简单多边形，且跨度不超过几何运算上限。";
+"Width covers paths and axis-aligned rectangles only." = "宽度检查仅适用于路径和轴对齐矩形。";
+"Area covers individual simple polygons only." = "面积检查仅适用于单个简单多边形。";
+"Spacing covers pairs of simple Manhattan polygons only." = "间距检查仅适用于边均沿坐标轴方向的简单多边形对。";
+"Incomplete inspection. A work or marker limit was reached." = "检查未完成，已达到计算量或标记数量上限。";

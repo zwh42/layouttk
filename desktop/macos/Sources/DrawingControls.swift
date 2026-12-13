@@ -67,6 +67,16 @@ struct ToolStrip: View {
                 }
             }
             Spacer(minLength: 5)
+            Button { model.smartSnap.toggle() } label: {
+                Image(systemName: "scope")
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 30, height: 30)
+                    .foregroundStyle(model.smartSnap ? accent : .secondary)
+                    .background(model.smartSnap ? accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            }.buttonStyle(.plain)
+                .accessibilityLabel("Smart Snap")
+                .accessibilityValue(model.smartSnap ? Text("On") : Text("Off"))
+                .help("Smart Snap (⇧⌘G) · Hold Option to use the grid only")
             Button { settings = true } label: {
                 HStack(spacing: 7) {
                     if !compact {
@@ -248,7 +258,10 @@ struct GeometryInspector: View {
                     model.editTarget = model.translateTarget
                 }
                 if count == 1 {
-                    InspectorAction("Edit Vertices…", "point.3.connected.trianglepath.dotted") { model.requestVertices() }
+                    InspectorAction("Edit on Canvas", "point.3.connected.trianglepath.dotted", shortcut: "⇧⌘E") {
+                        model.requestVertices(onCanvas: true)
+                    }
+                    InspectorAction("Edit Vertices…", "tablecells") { model.requestVertices() }
                 }
                 InspectorAction(model: model, command: .duplicate)
                 InspectorAction(model: model, command: .relayer)

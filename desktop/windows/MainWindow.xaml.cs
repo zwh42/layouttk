@@ -46,6 +46,8 @@ public partial class MainWindow : Window
         Canvas.ViewChanged += QueueFrame;
         Canvas.StatusChanged += s => Pointer.Text = s;
         Canvas.SelectionChanged += Inspect;
+        Canvas.ReshapeRequested += CommitHandles;
+        Canvas.HandlesChanged += HandlesChanged;
         Canvas.CanStartDrawing = () => DrawingParameters() != null;
         Canvas.TranslateRequested += async offset => await TranslateSelection(offset);
         Canvas.DrawRequested += async (kind, points) => await Draw(kind, points);
@@ -261,17 +263,43 @@ public partial class MainWindow : Window
 
     private async void SaveClicked(object sender, RoutedEventArgs e) => await SaveCopy();
 
-    private Task<bool> Edit(string action, Func<Task<Document>> operation, uint[]? reveal = null) => Run(action, async () =>
+    private Task<bool> Edit(string action, Func<Task<Document>> operation, uint[]? reveal = null,
+        int? continueHandles = null) => Run(action, async () =>
     {
         if (active == null) throw new InvalidOperationException("Open a cell to edit.");
+        string cell = active.Name;
         var updated = await operation();
+        bool hierarchyChanged = document == null || !updated.TopCells.SequenceEqual(document.TopCells) ||
+            updated.Cells.Length != cells.Count || updated.Cells.Any(c => !cells.TryGetValue(c.Name, out var prior)
+                || !c.Dependencies.SequenceEqual(prior.Dependencies));
         SetRevision(updated);
         // Keep the camera and visibility of surviving layers, even when indices shift.
         RefreshLayers(updated, reveal);
         cells = updated.Cells.ToDictionary(c => c.Name);
-        active = cells[active.Name];
-        Canvas.Reset(active.Bounds, fit: false);
+        active = cells.GetValueOrDefault(cell) ?? cells[updated.TopCells[0]];
+        if (hierarchyChanged)
+        {
+            RebuildHierarchy(updated);
+            SelectNode(active.Name);
+        }
+        UpdateScope();
         ResetReport();
+        if (continueHandles is int element && active.Name == cell && Canvas.HasHandles)
+        {
+            // Refresh while input is suspended, so a second drag never starts on stale vertices.
+            try
+            {
+                var stored = await engine.Geometry(cell, element);
+                var view = Canvas.Snapshot;
+                Canvas.RefreshHandles(active.Bounds, stored, await Request(view), view);
+            }
+            catch
+            {
+                Canvas.Reset(active.Bounds, fit: false);
+                throw;
+            }
+        }
+        else Canvas.Reset(active.Bounds, fit: active.Name != cell);
     });
 
     private async void UndoClicked(object sender, RoutedEventArgs e)
@@ -286,7 +314,8 @@ public partial class MainWindow : Window
 
     private async void MoveClicked(object sender, RoutedEventArgs e)
     {
-        if (selected?.InstanceElement is not int element || active == null || document == null) return;
+        if (selected?.InstanceElement is not int element || active == null || document == null ||
+            placement is not { Array: false } || !Canvas.HasCurrentFrame) return;
         string cell = active.Name;
         var dialog = new EditDialog(cell, element, document.DbuNm) { Owner = this };
         if (dialog.ShowDialog() == true)
@@ -304,6 +333,7 @@ public partial class MainWindow : Window
     private void LoadDocument(string file, Document doc)
     {
         active = null;
+        navigation.Clear();
         CurrentCell.Text = "";
         sourcePath = file;
         copiedRevision = null;
@@ -325,6 +355,24 @@ public partial class MainWindow : Window
         RefreshLayers(doc);
         SetLayer(layers.FirstOrDefault()?.Pair ?? [1, 0]);
         cells = doc.Cells.ToDictionary(c => c.Name);
+        RebuildHierarchy(doc);
+        UpdateScope();
+        if (Cells.Items.Count > 0)
+        {
+            SelectCell(cells[doc.TopCells[0]]);
+            ((TreeViewItem)Cells.Items[0]).IsSelected = true;
+        }
+        else
+        {
+            ReportTitle.Text = "Empty layout";
+            Report.Text = "The document has no top cells.";
+            Locations.Children.Clear();
+        }
+    }
+
+    private void RebuildHierarchy(Document doc)
+    {
+        CellSearch.Clear();
         CellCount.Text = $"{cells.Count:N0}";
         Cells.Items.Clear();
         parent.Clear();
@@ -339,17 +387,6 @@ public partial class MainWindow : Window
         while (queue.TryDequeue(out var name))
             foreach (var child in cells[name].Dependencies)
                 if (parent.TryAdd(child, name)) queue.Enqueue(child);
-        if (Cells.Items.Count > 0)
-        {
-            SelectCell(cells[doc.TopCells[0]]);
-            ((TreeViewItem)Cells.Items[0]).IsSelected = true;
-        }
-        else
-        {
-            ReportTitle.Text = "Empty layout";
-            Report.Text = "The document has no top cells.";
-            Locations.Children.Clear();
-        }
     }
 
     private TreeViewItem Node(string name)
@@ -372,8 +409,9 @@ public partial class MainWindow : Window
     private void Jump(Location location)
     {
         CellSearch.Clear();
+        if (active != null && active.Name != location.Cell) navigation.Push(active.Name);
         active = cells[location.Cell];
-        CurrentCell.ToolTip = CurrentCell.Text = active.Name;
+        UpdateScope();
         Canvas.Reset(active.Bounds);
         SelectNode(active.Name);
         Canvas.Fit(location.Bounds);
@@ -385,10 +423,11 @@ public partial class MainWindow : Window
             SelectCell(cell);
     }
 
-    private void SelectCell(Cell cell)
+    private void SelectCell(Cell cell, bool remember = true)
     {
+        if (remember && active != null && active.Name != cell.Name) navigation.Push(active.Name);
         active = cell;
-        CurrentCell.ToolTip = CurrentCell.Text = cell.Name;
+        UpdateScope();
         Canvas.Reset(cell.Bounds);
         ResetReport();
     }
@@ -406,8 +445,7 @@ public partial class MainWindow : Window
             item.Element != selected.Element || item.Path != selected.Path)) SelectionTab.IsSelected = true;
         selected = item;
         InspectGeometry(item);
-        MoveButton.Visibility = item is { InstanceElement: not null, Kind: not "proxy" }
-            ? Visibility.Visible : Visibility.Collapsed;
+        InspectInstance(item);
         LabelButton.Visibility = item is { Kind: "text", Text: not null }
             ? Visibility.Visible : Visibility.Collapsed;
         if (item == null)
@@ -472,7 +510,9 @@ public partial class MainWindow : Window
             Canvas.Present(frame, view);
             string detail = frame.Truncated ? "   View truncated · zoom in" :
                 frame.Items.Any(i => i.Kind == "proxy") ? "   Array outlines · zoom in" : "";
-            Status.Text = $"{frame.Items.Length:N0} visible items{detail}";
+            if (frame.SnapTruncated && Canvas.SmartSnap) detail += "   Snap targets limited · zoom in";
+            Status.Text = Canvas.HasHandles ? $"Drag a handle · Escape cancels{detail}" :
+                $"{frame.Items.Length:N0} visible items{detail}";
             Status.ToolTip = Status.Text;
         }
         catch (Exception error)
@@ -521,6 +561,14 @@ public partial class MainWindow : Window
         else if (active == null) return;
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
             SaveClicked(sender, e);
+        else if (Keyboard.Modifiers == ModifierKeys.Alt && (e.SystemKey == Key.Left || e.Key == Key.Left))
+            BackClicked(sender, e);
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.N)
+            NewCellClicked(sender, e);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.I)
+            PlaceClicked(sender, e);
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.D)
+            DrcClicked(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F)
             FindCell(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.L)
@@ -556,12 +604,22 @@ public partial class MainWindow : Window
             case Key.V: case Key.Escape: SetTool(Mode.Select); break;
             case Key.H: SetTool(Mode.Pan); break;
             case Key.B: SetTool(Mode.Marquee); break;
+            case Key.S:
+                if (e.IsRepeat) return;
+                SmartSnap.IsChecked = SmartSnap.IsChecked != true;
+                SnapClicked(sender, e);
+                break;
+            case Key.E:
+                if (e.IsRepeat) return;
+                HandlesClicked(sender, e);
+                break;
             case Key.R: SetTool(Mode.Rectangle); break;
             case Key.P: SetTool(Mode.Polygon); break;
             case Key.L: SetTool(Mode.Path); break;
             case Key.Delete:
                 if (Canvas.Tool is not (Mode.Select or Mode.Marquee) || e.IsRepeat) return;
-                DeleteClicked(sender, e);
+                if (Canvas.HasHandles) Canvas.DeleteHandle();
+                else DeleteClicked(sender, e);
                 break;
             default: return;
         }
@@ -700,6 +758,7 @@ public partial class MainWindow : Window
             is Item { InstanceElement: int index } instance)
         {
             Inspect(instance);
+            await instanceRead;
             if (MoveButton.Visibility != Visibility.Visible)
                 throw new InvalidDataException("Missing instance move command.");
             await Edit("Moving…", () => engine.Move(root, index, 29, -36));

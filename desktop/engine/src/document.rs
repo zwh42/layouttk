@@ -104,6 +104,8 @@ pub(crate) fn boolean_eligible(element: &Element) -> bool {
 pub struct FrameReport {
     items: Vec<FrameItem>,
     truncated: bool,
+    #[serde(flatten)]
+    snap: crate::snap::Targets,
 }
 
 #[derive(Serialize)]
@@ -114,8 +116,14 @@ struct FrameItem {
     boolean_eligible: bool,
 }
 
-pub fn frame_report(index: &SceneIndex, cell: &str, frame: Scene) -> Result<FrameReport> {
+pub fn frame_report(
+    index: &SceneIndex,
+    cell: &str,
+    frame: Scene,
+    window: [i64; 4],
+) -> Result<FrameReport> {
     let definition = index.cell(cell)?;
+    let mut snap = crate::snap::Targets::new(window, frame.truncated);
     let items = frame
         .items
         .into_iter()
@@ -123,6 +131,9 @@ pub fn frame_report(index: &SceneIndex, cell: &str, frame: Scene) -> Result<Fram
             let direct =
                 item.instance_element.is_none() && item.cell == cell && item.kind != "proxy";
             let source = definition.elements.get(item.element).filter(|_| direct);
+            if let Some(record) = source {
+                snap.collect(item.element, record);
+            }
             FrameItem {
                 item,
                 editable: source.is_some_and(is_editable),
@@ -133,6 +144,7 @@ pub fn frame_report(index: &SceneIndex, cell: &str, frame: Scene) -> Result<Fram
     Ok(FrameReport {
         items,
         truncated: frame.truncated,
+        snap,
     })
 }
 

@@ -56,6 +56,12 @@ Supply the cell to view, a nonempty window in its coordinates, and a positive fi
 - `editable` marks direct nonrepeated polygons and paths available for translation or deletion. `boolean_eligible` marks direct polygons with no attached properties. Treat missing flags as false. The engine checks the records, coordinates and limits separately for each operation.
 - `truncated` indicates incomplete coverage at a resource limit. Show the warning and ask the user to zoom in or filter layers.
 
+### Smart snap and vertex handles
+
+The additive frame fields `snap_points` and `snap_truncated` provide exact anchors for the drawn records. Each row is `[x,y,element,kind]` in the displayed cell's DBU. Kind 0 is an original vertex, kind 1 an exact integral edge midpoint. Direct nonrepeated polygons contribute their closing edge. Paths contribute their **open centerline** only. The query excludes hidden layers, descendants, proxies, repetitions and points outside the requested window. Never generate candidates from a rendered outline.
+
+Use a screen-space radius near 9 logical pixels and prefer vertices at equal distance. Exclude the edited record while dragging. Fall back to grid snapping when no candidate matches or object snapping is off. The advisory points are bounded separately from frame items. Clear stale candidates on changes to the document, cell or visible layers. The client fetches `geometry` before displaying handles and sends one `reshape` on release, including the original width for a path. Refresh the handles from committed geometry for consecutive edits. Escape cancels the preview without a write.
+
 ### Drawing and editing local shapes
 
 All shape edits target the named **cell definition**. They change every placement of that definition. To edit a child shape, navigate into its cell first. Send coordinates in the definition's DBU grid. Use the current frame's local `element` indices. Deleting or replacing records can shift other indices, so refresh the frame before selecting again. Each changing request creates one undo step and returns an updated inventory. No-op requests preserve the revision and redo branch.
@@ -114,6 +120,55 @@ For request 27, the report contains two width markers. A marker carries `rule` (
 
 `checked` counts records that received at least one check. `skipped` counts records with at least one unsupported enabled check, so a path may count in both totals. A missing layer or one without local material fails explicitly. Show partial coverage when `skipped` is positive, `truncated` is true or `checked` is zero. These local diagnostics do not certify process compliance.
 
+### Cell definitions and placements
+
+These requests build a hierarchy from a blank document. A reference's `element` is its record index in its **parent definition**. Use the first `instance_element` on a picked item, even if the item is several levels down. Refresh the selection after each change.
+
+```json
+{"id":30,"op":"new","cell":"TOP","dbu_nm":1}
+{"id":31,"op":"add_cell","name":"PAD"}
+{"id":32,"op":"draw","cell":"PAD","layer":[4,1],"kind":"rectangle","points":[[0,0],[60,30]]}
+{"id":33,"op":"place","cell":"TOP","target":"PAD","origin":[100,200],"angle":90,"mirror":true}
+{"id":34,"op":"instance","cell":"TOP","element":0}
+{"id":35,"op":"place","cell":"TOP","element":0,"target":"PAD","origin":[200,200],"angle":0,"mirror":false}
+{"id":36,"op":"drc","cell":"TOP","layer":[4,1],"grid":0,"min_width":0,"min_space":0,"min_area":2000}
+{"id":37,"op":"remove_instance","cell":"TOP","element":0}
+```
+
+- `add_cell` creates an empty root in the current document, with the same naming rules as `new`. An existing definition or an orphan CELLNAME with matching annotations blocks creation. Undo can remove the active definition, so fall back to a surviving root when applying a new inventory.
+- `instance` reports `target`, absolute parent-local `origin`, counterclockwise `angle` in degrees, `mirror` (reflect across X before rotating), `magnification`, whether it is an `array`, and recognized `pcell` parameters or null. Open the target by name to edit **all** placements of that definition. Return to its parent to edit a single reference.
+- `place` without `element` appends a reference to an existing cell, with unit magnification. With `element`, it edits an existing reference's transform, preserving magnification, properties and target. `remove_instance` drops the reference but keeps its target definition. Reject a cyclic hierarchy or a change to a compact array. All placements of the edited parent see the change.
+
+### Persistent ring PCells
+
+Use `ring` for five loose shapes or `ring_pcell` for a child definition and reference. The latter takes the same dimensions in the child's local DBU. `center` sets the reference origin in the parent. The following session shares one ring definition between two references, retunes the first, inspects the unchanged second and undoes the split.
+
+```json
+{"id":40,"op":"new","cell":"TOP","dbu_nm":1}
+{"id":41,"op":"ring_pcell","cell":"TOP","center":[0,0],"parameters":{"layer":[1,0],"radius":5000,"width":500,"gap":200,"length":16000}}
+{"id":42,"op":"instance","cell":"TOP","element":0}
+{"id":43,"op":"place","cell":"TOP","target":"LTK_RING_1","origin":[20000,0],"angle":0,"mirror":false}
+{"id":44,"op":"ring_pcell","cell":"TOP","element":0,"center":[0,0],"parameters":{"layer":[1,0],"radius":4800,"width":500,"gap":400,"length":16000}}
+{"id":45,"op":"instance","cell":"TOP","element":1}
+{"id":46,"op":"undo"}
+```
+
+Read the generated target from `instance`. This example starts from a new layout so the first available name is `LTK_RING_1`. The parameter object requires all five fields. On update, keep the reference's orientation, scale and properties. A geometry change forks the child if other references use it, or regenerates it in place when unshared. A center-only edit keeps the original geometry. An update and its rebind form one undo step.
+
+Persistence uses a GDS attribute 126 on one ring sector. The ASCII payload is `layouttk:ring:1:layer:datatype:radius:width:gap:length`. Recognition requires the intact marker, matching local geometry of all five polygons and no conflicting metadata. Missing or altered geometry, ambiguous annotations or foreign PCell conventions leave an ordinary cell. No scripts, libraries or device models are evaluated. KLayout can open the physical hierarchy as ordinary geometry.
+
+### Placed design rule checks
+
+`drc` inspects **one layer** across all occurrences below the requested cell, including that cell, regardless of visibility. `inspect_rules` still checks only directly stored records. A zero threshold disables its rule. Supply nonnegative integers with at least one active rule. Request 36 above returns the following report.
+
+```json
+{"checked":1,"skipped":0,"truncated":false,"issues":[{"rule":"area","elements":[0],"bounds":[200,200,260,230],"actual":1800,"required":2000,"sources":["PAD#0 @0"]}]}
+```
+
+- Grid uses placed vertices and path joints. Width uses the shorter side of an axis-aligned rectangle or the path width. Area is per simple polygon in DBU². Spacing uses Euclidean distance between two simple Manhattan polygons. Touching, overlapping and nested filled shapes have zero clearance. The checker does not merge touching material or infer nets. Reported areas and distances round down to integers.
+- Marker bounds are in displayed root DBU. For a positive spacing violation, use the optional `focus` box to zoom and highlight the gap between nearest edges. Keep `bounds` as the combined extent and as the fallback for other markers. Each `sources` entry is a display label with the source cell, zero-based record and zero-based occurrence in this layer traversal. `elements` refer to **source definitions** and must never be used as parent edit indices. Invalidate markers on changes.
+- Unsupported shapes or rules, including native circles and spacing on curves, can produce partial coverage. A shape may count as both checked and skipped. Always surface incomplete results when `skipped` or `truncated` is nonzero. Optional `notes` explain limitations. An empty layer or failed traversal returns an error. These checks cannot establish foundry compliance.
+
 ### move, set_text, undo and redo
 
 The following example assumes the selected root `TOP` contains a reference at index 2 and its child `PAD` has a label at index 1.
@@ -151,6 +206,10 @@ The report shares the CLI's `verify` fields, including separate `stored_equal` a
 ## Resource bounds
 
 A request including LF is limited to 1 MiB. Oversized lines are drained before the next request. Report JSON is capped at 32 MiB before the terminating LF. Error messages are capped at 8192 UTF-8 bytes before JSON escaping. Each input and saved copy is limited to 512 MiB. The decoder separately enforces the library's default 512 MiB retained OASIS data budget. Larger layouts can be filtered or clipped with the CLI before inspection. These file and decoder limits do not cap process memory.
+
+The worker inspects up to 65,536 direct vertices for snapping and sends at most 8,192 targets. `snap_truncated` also propagates frame truncation. Clients can still snap to returned points. The limits never remove preview shapes.
+
+Placed DRC bounds expansion at 100,000 instances and 100,000 material occurrences, one million input points and two million record visits. Exceeding traversal limits fails the request. The checking phase limits edge-pair work to 2²⁴, spacing candidates to one million and findings to 256. It marks an unfinished result as truncated.
 
 A selection for translation, deletion, transformation, copying or changing layers accepts 1–4,096 distinct editable records. Drawing, vertex queries, reshaping and Boolean operations allow up to 4,096 vertices per input record, including the original and replacement for a reshape. New shapes, replacement vertices and the combined Boolean inputs must span at most 2⁴¹ DBU along each axis. For a two-record Boolean operation, the product of the two edge counts must be at most 1,048,576. The result is limited to 100,000 vertices before and after fracture.
 

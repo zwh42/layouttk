@@ -16,6 +16,7 @@ install -m 755 "${CARGO_TARGET_DIR:-desktop/engine/target}/release/layouttk-engi
   desktop/linux/layouttk-viewer "$app/"
 python3 desktop/examples/boolean_shapes.py --engine "$app/layouttk-engine" "$app/examples/booleans"
 python3 desktop/examples/workbench.py --engine "$app/layouttk-engine" "$app/examples/workbench"
+python3 desktop/examples/precision.py --engine "$app/layouttk-engine" "$app/examples/precision"
 cp desktop/linux/{canvas,drawing,engine,inspector,overview,smoke,viewer,workflows}.py desktop/linux/layouttk.png "$app/"
 cp LICENSE NOTICE THIRD-PARTY-LICENSES.txt "$app/"
 cp -R licenses "$app/"

@@ -96,6 +96,38 @@ def tool_icon(area, ctx, w, h, name):
             ctx.rotate(math.pi / 2)
         ctx.arc(9, 9, 2.5, 0, math.tau)
         ctx.fill()
+    elif name == "smart-snap":
+        ctx.translate(9, 9)
+        ctx.rotate(math.pi / 4)
+        ctx.set_line_width(3)
+        ctx.move_to(-5, -6)
+        ctx.line_to(-5, 1)
+        ctx.arc_negative(0, 1, 5, math.pi, 0)
+        ctx.line_to(5, -6)
+        ctx.stroke()
+    elif name == "handles":
+        line((2, 14), (7, 4), (15, 11))
+        for x, y in ((2, 14), (7, 4), (15, 11)):
+            ctx.rectangle(x - 2, y - 2, 4, 4)
+            ctx.fill()
+    elif name in ("ring-pcell", "edit-pcell"):
+        ctx.arc(7, 8, 5.5, 0, math.tau)
+        ctx.stroke()
+        line((12, 13), (17, 13))
+        line((14.5, 10.5), (14.5, 15.5))
+    elif name in ("place", "edit-instance"):
+        ctx.rectangle(2, 2, 11, 11)
+        ctx.stroke()
+        line((10, 16), (16, 16), (16, 10))
+    elif name in ("back", "enter-cell"):
+        if name == "back":
+            ctx.translate(18, 0)
+            ctx.scale(-1, 1)
+        line((2, 9), (16, 9))
+        line((10, 3), (16, 9), (10, 15))
+    elif name == "drc":
+        line((9, 1.5), (16, 5), (14.5, 12), (9, 16.5), (3.5, 12), (2, 5), (9, 1.5))
+        line((6, 9), (8, 11), (12, 7))
     elif name == "ring":
         ctx.arc(9, 7, 5, 0, math.tau)
         ctx.stroke()
@@ -140,7 +172,7 @@ def tool_icon(area, ctx, w, h, name):
         ctx.rectangle(1.5, 3, 15, 12)
         ctx.stroke()
         line((6.5, 3), (6.5, 15))
-    elif name == "new":
+    elif name in ("new", "add-cell"):
         line((9, 2.5), (9, 15.5))
         line((2.5, 9), (15.5, 9))
     elif name == "open":
@@ -171,7 +203,7 @@ def tool_icon(area, ctx, w, h, name):
     elif name in ("layer", "vertices", "set-text"):
         line((2.5, 15.5), (3.5, 11.5), (13.5, 1.5), (16.5, 4.5), (6.5, 14.5), (2.5, 15.5))
         line((11, 4), (14, 7))
-    elif name == "delete":
+    elif name in ("delete", "remove-instance"):
         line((2.5, 5), (15.5, 5))
         line((6.5, 5), (6.5, 2), (11.5, 2), (11.5, 5))
         line((4, 5), (5, 16), (13, 16), (14, 5))
@@ -262,6 +294,8 @@ def install_style(display):
         color: #f6f4fc; background: #17141f; border-color: #474055;
     }
     .layouttk-nav .active-layer { border-radius: 7px; }
+    .layouttk-light .layouttk-nav button.active-edit { background: #ebe4ff; color: #562ac4; }
+    .layouttk-dark .layouttk-nav button.active-edit { background: #392d55; color: #cebaff; }
     .layouttk-light .layouttk-nav .active-layer { background: #ebe4ff; color: #562ac4; }
     .layouttk-dark .layouttk-nav .active-layer { background: #392d55; color: #cebaff; }
     .layouttk-light .layouttk-nav .active-layer button.flat:last-child { color: #6d3de1; }

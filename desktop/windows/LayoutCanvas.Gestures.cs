@@ -18,7 +18,10 @@ public sealed partial class LayoutCanvas
         dragStart = center;
         dragged = false;
         extendingBox = Tool == Mode.Marquee && extend;
-        movingSelection = Tool == Mode.Select && !extend && selection.Count > 0 &&
+        handleDrag = !extend ? HandleAt(point) : null;
+        activeHandle = handleDrag is { Insert: false } handle ? handle.Index : -1;
+        if (HasHandles) InvalidateVisual();
+        movingSelection = !HasHandles && Tool == Mode.Select && !extend && selection.Count > 0 &&
             selection[0].Item.Editable && selection.Any(HitTestAt(point));
         delta = default;
     }
@@ -29,7 +32,7 @@ public sealed partial class LayoutCanvas
         Vector d = point - start;
         if (!dragged && d.Length <= 3) return;
         dragged = true;
-        if (Tool == Mode.Marquee)
+        if (Tool == Mode.Marquee || handleDrag != null)
         {
             cursor = point;
             InvalidateVisual();
@@ -54,6 +57,11 @@ public sealed partial class LayoutCanvas
     {
         if (down is not Point start) return null;
         MoveGesture(point);
+        if (handleDrag is Handle handle)
+        {
+            FinishHandle(point, handle);
+            return null;
+        }
         World? move = movingSelection && dragged && !extend && GridValid && delta != default ? delta : null;
         if (Tool == Mode.Marquee) SelectBox(start, point, extendingBox || extend);
         else if (!dragged && Tool != Mode.Pan) Pick(point, extend);
@@ -64,6 +72,7 @@ public sealed partial class LayoutCanvas
     private void CancelGesture()
     {
         down = null;
+        handleDrag = null;
         movingSelection = dragged = extendingBox = false;
         delta = default;
         InvalidateVisual();

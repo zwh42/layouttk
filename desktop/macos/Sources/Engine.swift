@@ -47,6 +47,23 @@ struct ShapeGeometry: Decodable, Sendable, Equatable {
 struct Frame: Decodable, Sendable {
     let items: [DrawItem]
     let truncated: Bool
+    var snapPoints: [[Int]]?
+    var snapTruncated: Bool?
+}
+
+struct RingParameters: Decodable, Sendable, Equatable {
+    let layer: [Int]
+    let radius, width, gap, length: Int
+}
+
+struct InstanceInfo: Decodable, Sendable, Equatable {
+    let target: String
+    let origin: [Int]
+    let angle: Double
+    let mirror: Bool
+    let magnification: Double
+    let array: Bool
+    let pcell: RingParameters?
 }
 
 struct Preflight: Decodable, Sendable {
@@ -64,11 +81,14 @@ struct RuleReport: Decodable, Sendable {
         let rule: String
         let elements, bounds: [Int]
         let actual, required: Int
+        let sources: [String]?
+        var focus: [Int]?
         var title: String {
             switch rule {
             case "off_grid": String(localized: "Off grid")
             case "width": String(localized: "Minimum width")
             case "space": String(localized: "Minimum spacing")
+            case "area": String(localized: "Minimum area")
             default: rule
             }
         }
@@ -76,6 +96,7 @@ struct RuleReport: Decodable, Sendable {
     let checked, skipped: Int
     let truncated: Bool
     let issues: [Issue]
+    let notes: [String]?
 }
 
 struct Comparison: Decodable, Sendable {
@@ -248,6 +269,38 @@ actor Engine {
     func inspectRules(cell: String, layer: [Int], grid: Int, minWidth: Int, minSpace: Int) throws -> RuleReport {
         try request("inspect_rules", ["cell": cell, "layer": layer, "grid": grid,
                                       "min_width": minWidth, "min_space": minSpace])
+    }
+
+    func addCell(name: String) throws -> Inventory {
+        try request("add_cell", ["name": name])
+    }
+
+    func instance(cell: String, element: Int) throws -> InstanceInfo {
+        try request("instance", ["cell": cell, "element": element])
+    }
+
+    func place(cell: String, target: String, origin: [Int], angle: Double, mirror: Bool,
+               element: Int? = nil) throws -> Inventory {
+        var args: [String: Any] = ["cell": cell, "target": target, "origin": origin, "angle": angle, "mirror": mirror]
+        if let element { args["element"] = element }
+        return try request("place", args)
+    }
+
+    func removeInstance(cell: String, element: Int) throws -> Inventory {
+        try request("remove_instance", ["cell": cell, "element": element])
+    }
+
+    func ringPCell(cell: String, center: [Int], parameters: RingParameters, element: Int? = nil) throws -> Inventory {
+        let values: [String: Any] = ["layer": parameters.layer, "radius": parameters.radius, "width": parameters.width,
+                                     "gap": parameters.gap, "length": parameters.length]
+        var args: [String: Any] = ["cell": cell, "center": center, "parameters": values]
+        if let element { args["element"] = element }
+        return try request("ring_pcell", args)
+    }
+
+    func drc(cell: String, layer: [Int], grid: Int, minWidth: Int, minSpace: Int, minArea: Int) throws -> RuleReport {
+        try request("drc", ["cell": cell, "layer": layer, "grid": grid, "min_width": minWidth,
+                            "min_space": minSpace, "min_area": minArea])
     }
 
     func undo() throws -> Inventory { try request("undo", [:]) }

@@ -54,7 +54,16 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
   axis-aligned rectangles. Enter integer DBU and set a rule to zero to disable
   it. A record can contribute to both checked and skipped counts when only
   some rules apply. Check the coverage and truncation status, then click an
-  issue to fit and highlight its bounds. Foundry verification is separate.
+  issue to fit and highlight its bounds.
+- **Checks → Run DRC…** (**Ctrl+Shift+D**) checks one layer through the
+  displayed cell and its placed descendants. Enter a minimum area in DBU²
+  for individual simple polygons. Spacing covers simple Manhattan polygons.
+  Width covers axis-aligned rectangles and paths. Inspect skipped shapes,
+  truncation and any coverage notes. Each marker names its source cell,
+  record and occurrence. Clicking it focuses its placed bounds in the
+  current view. Spacing markers zoom to the closest points when available.
+  Both inspection modes are advisory. Foundry signoff requires
+  the process rule deck.
 
 ## Create and draw
 
@@ -68,6 +77,13 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
   uses the nearest grid multiple on each axis, with ties rounded away from
   zero. The viewport can show a coarser multiple at low zoom. The toolbar
   overflow menu holds any controls that do not fit the window.
+- **Snap** (**S**) is on by default. While drawing or dragging a vertex it
+  prefers the nearest eligible object target within 9 screen units. A square
+  marks a stored vertex or path joint, a diamond an integer edge midpoint
+  and a dot the fallback grid point. Ties favor vertices. Only visible,
+  direct, nonrepeated geometry supplies targets. A vertex drag excludes its
+  own shape. Hold **Alt** for grid only. If the status bar reports limited
+  targets, zoom in or hide unrelated layers.
 - Press **R** and drag opposite corners for a rectangle. Press **P** for a
   polygon or **L** for a path. Click each vertex, then double-click the final
   point or press **Enter**. Press **Escape** to cancel and return to selection.
@@ -75,8 +91,10 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
 - **Tools → Ring resonator…** inserts a ring and a straight bus below it.
   Set the center, centerline radius, shared width, edge gap and bus length
   in DBU. The width and length must be even and the bus must span the
-  outer diameter. The engine creates filled polygons as one edit and the
-  viewer fits the cell. This geometry carries no PDK or optical model.
+  outer diameter. **Parametric cell** creates an editable child and places
+  it in the active cell. **Flat polygons** writes the geometry directly in
+  the active cell. Each is one edit. The geometry carries no PDK or optical
+  model.
 - Press **H** to pan or **V** to select. **Shift+click** toggles additional
   editable shapes. A second click with Shift can reach an underlying shape.
   With two shapes the inspector shows A first and B second.
@@ -84,6 +102,30 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
   editable shapes. Hold **Shift** to extend the selection. New records join
   in element-index order. A truncated or stale frame and a selection over
   4,096 records leave the previous selection unchanged.
+
+## Work with cell definitions and placements
+
+1. Choose **File → New Cell…** (**Ctrl+Shift+N**) and enter a unique name
+   using printable ASCII without spaces. Draw in the new independent cell.
+2. Return to the previous cell with **Alt+Left** or the back arrow beside
+   **Cells**. Use **Tools → Place instance…** (**Ctrl+I**) to choose the
+   target and set the placement origin in DBU. Mirroring across the X axis
+   precedes the counterclockwise rotation in degrees.
+3. Select geometry inside a placement. The inspector identifies the direct
+   reference in the displayed parent, even for a nested pick. **Edit
+   instance…** changes origin and orientation while preserving magnification.
+   **Remove instance…** removes the placement and keeps its definition.
+   These edits affect all placements of the displayed parent. Array members
+   cannot be changed individually.
+4. **Enter definition** opens that direct reference's target. Changes to a
+   shared definition appear wherever it is placed. The inspector shows the
+   current editing scope.
+5. Select a recognized ring instance and choose **Edit ring…** to update
+   only that parent record. If the definition is shared the engine creates
+   a separate definition as needed. Parameters survive GDSII and OASIS
+   round trips. Manual changes to the stored geometry can invalidate its
+   parameter metadata. The inspector only offers the command when the
+   engine recognizes the stored ring.
 
 ## Edit a working copy
 
@@ -94,6 +136,12 @@ The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_l
   Dragging empty space pans the view. **Pan** also pans over selected shapes.
   **Translate…** accepts exact signed integer offsets in DBU. **Delete**
   removes the selection and its attached properties.
+- For one direct shape, **Edit on canvas** (**E**) shows the stored vertices
+  or path joints. Drag a square to move a vertex. Drag a diamond on a long
+  edge to insert a vertex. Click a square and press **Delete** to remove
+  that vertex. Each edit is a separate undo step. Handles stay active for
+  consecutive edits. Press **Escape** to cancel an unfinished drag and leave
+  handle mode. Committed edits and the path width stay unchanged.
 - For a single shape, **Edit Vertices…** reads the stored polygon vertices or
   path centerline. Enter one `X,Y` pair per line, omitting the closing vertex.
   Positive-width paths also expose the width. Editing is limited to 4,096
@@ -145,8 +193,10 @@ shape types, selects overlapping inputs in order and exercises stored vertex
 editing, snapped dragging, cancellation, translation, deletion and all four
 Boolean operations. It covers marquee safety, layer isolation, search,
 overview navigation, transformation, duplication, layer changes, layer
-Booleans, ring geometry and local rule diagnostics. It verifies both GDSII
-and OASIS output against the working geometry.
+Booleans, ring geometry and local rule diagnostics. Precision checks cover
+snap targets, vertex edits, cell creation, placement transforms, removal,
+hierarchy navigation, per-instance ring parameters and DRC source identity.
+The test reopens GDSII and OASIS copies to check geometry and ring metadata.
 The test exits with code 1 on failure.
 
 ```powershell

@@ -26,11 +26,91 @@ public partial class MainWindow
         if (layers.Length != 2 || !layers.Any(l => l.Pair is [10, 2] && l.Shown))
             throw new InvalidDataException("New layer missing.");
         await SmokeMarquee();
+        await SmokeHandles();
         SmokeBrowser();
         await SmokeOverview();
         await Edit("Undoing…", engine.Undo);
         if (layers.Length != 1) throw new InvalidDataException("Stale layer after undo.");
+        await Edit("Adding ring…", () => engine.RingPcell("TOP", [0, 0], new([1, 0], 5000, 500, 200, 16000)));
+        string child = (await engine.Instance("TOP", 2)).Target;
+        NavigateTo(child);
+        if (active?.Name != child || !BackButton.IsEnabled) throw new InvalidDataException("Child navigation failed.");
+        BackClicked(this, new System.Windows.RoutedEventArgs());
+        if (active?.Name != "TOP") throw new InvalidDataException("Back did not return to parent.");
+        await Edit("Undoing…", engine.Undo);
+        if (cells.ContainsKey(child)) throw new InvalidDataException("Stale ring definition after undo.");
+        await Edit("Redoing…", engine.Redo);
+        NavigateTo(child);
+        await Edit("Undoing…", engine.Undo);
+        if (active?.Name != "TOP" || cells.ContainsKey(child))
+            throw new InvalidDataException("An undone PCell left its missing definition active.");
+        await CreateCell("PAD");
+        if (active?.Name != "PAD" || !BackButton.IsEnabled || !cells.ContainsKey("TOP"))
+            throw new InvalidDataException("New cell did not open as an independent definition.");
+        await Edit("Undoing…", engine.Undo);
+        if (active?.Name != "TOP" || cells.ContainsKey("PAD"))
+            throw new InvalidDataException("Undo of a new cell did not restore TOP.");
         await DrawingSmoke.Run(engine);
+    }
+
+    private async Task SmokeHandles()
+    {
+        var view = Canvas.Snapshot;
+        var start = view.Screen(new(2200, -2000));
+        var end = view.Screen(new(1000, -1000));
+        var mid = view.Screen(new(850, -2000));
+        GridStep.Text = "127";
+        if (!Canvas.SmartSnap || Canvas.Snap(mid) != new World(850, -2000) ||
+            Canvas.Snap(mid, exclude: 2) == new World(850, -2000) ||
+            Canvas.Snap(end, bypass: true) == new World(1000, -1000))
+            throw new InvalidDataException("Midpoint, self-exclusion or grid bypass failed.");
+        Canvas.Pick(mid);
+        var stored = await engine.Geometry("TOP", 2);
+        var before = document!.Revision;
+        if (!Canvas.SetupHandles("TOP", 2, stored)) throw new InvalidDataException("Path handles unavailable.");
+        Canvas.BeginGesture(start, false);
+        Canvas.MoveGesture(end);
+        SetTool(Mode.Select);
+        Canvas.EndGesture(end, false);
+        await handleCommit;
+        if (Canvas.HasHandles || document.Revision != before)
+            throw new InvalidDataException("Cancelling a vertex drag committed geometry.");
+
+        if (!Canvas.SetupHandles("TOP", 2, stored)) throw new InvalidDataException("Could not reopen handles.");
+        Canvas.BeginGesture(start, false);
+        var near = end + new System.Windows.Vector(2, 1);
+        Canvas.MoveGesture(near);
+        Canvas.EndGesture(near, false);
+        await handleCommit;
+        if (await engine.Geometry("TOP", 2) is not { Points: [[-500, -2000], [1000, -1000]], Width: 100 })
+            throw new InvalidDataException("Vertex drag lost the smart snap or path width.");
+        if (!Canvas.HasHandles || EditableSelection() is not [2])
+            throw new InvalidDataException("Dragging a vertex exited handle mode.");
+        GridStep.Text = "50";
+
+        // Use the midpoint of the just-edited segment without picking or entering handle mode again.
+        var inserted = view.Screen(new(850, -2500));
+        Canvas.BeginGesture(view.Screen(new(250, -1500)), false);
+        Canvas.EndGesture(inserted, false);
+        await handleCommit;
+        var joint = await engine.Geometry("TOP", 2);
+        if (joint.Points is not [_, [850, -2500], _])
+            throw new InvalidDataException("Midpoint drag did not insert a new joint.");
+        if (!Canvas.HasHandles || EditableSelection() is not [2])
+            throw new InvalidDataException("Inserting a joint exited handle mode.");
+        Canvas.BeginGesture(inserted, false);
+        Canvas.EndGesture(inserted, false);
+        if (!Canvas.DeleteHandle()) throw new InvalidDataException("Could not delete selected joint.");
+        await handleCommit;
+        if (!Canvas.HasHandles || EditableSelection() is not [2] ||
+            (await engine.Geometry("TOP", 2)).Points is not [[-500, -2000], [1000, -1000]])
+            throw new InvalidDataException("Vertex deletion lost the edited shape or its handles.");
+        SetTool(Mode.Select);
+        if (Canvas.HasHandles) throw new InvalidDataException("Escape did not finish editing.");
+        await Edit("Undoing…", engine.Undo);
+        await Edit("Undoing…", engine.Undo);
+        await Edit("Undoing…", engine.Undo);
+        if (document.Revision != before) throw new InvalidDataException("Expected one undo per vertex edit.");
     }
 
     private void SmokeBrowser()

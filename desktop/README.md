@@ -24,6 +24,8 @@ Start a blank `TOP` with Command+N on macOS or Ctrl+N on Windows and Linux. At 1
 - Use `editable` to enable `translate` and `delete` for nonrepeated rectangles, polygons and paths stored directly in the displayed cell. Pass stored element indices. Keep instance movement and text changes separate.
 - In Inspect or Select, click a shape and Shift-click to toggle additional shapes. Release Shift, then drag a selected shape to preview a move. Snap the displacement to the grid, preserving the spacing and any original offsets from grid lines. Send a single `translate` on release for a nonzero move. Escape cancels. Drag on empty canvas or use Pan to navigate.
 - For **Edit Vertices**, read `geometry` for one local record. Submit `reshape` with its exact polygon vertices or path centerline points and an optional positive path width. The original and replacement have a 4096-point limit each. Preserve layer, properties and path style. Zero-width paths cannot be reshaped.
+- For **Edit on Canvas**, load the same `geometry`. Drag a vertex or insert one along an edge. A completed drag sends one `reshape`. Escape cancels without mutating the document.
+- **Smart Snap** uses frame `snap_points` from visible direct geometry. Each tuple contains X, Y, source element and kind (0 for a vertex, 1 for an exact integer midpoint). Exclude the edited record. Within 9 screen pixels use the nearest target, preferring a vertex on a tie. Otherwise use the grid. Option or Alt temporarily bypasses object snapping. Commit the previewed coordinate without a second hover query. Respect `snap_truncated` at the 8192-target or 65,536-vertex limit.
 - Select A and Shift-click B. For `boolean`, both picks must be distinct and `boolean_eligible`. Use their selection order for `difference` (A minus B). Pass the result layer and `keep_originals` explicitly. Union, intersection, difference and XOR can produce multiple polygons or an empty result. Replacing inputs and adding the result is a single undo step.
 - Treat missing eligibility flags as false. Let the engine recheck the records. Never derive new geometry from rendered outlines or array proxies.
 
@@ -44,6 +46,21 @@ The `examples/workbench` folder in development archives contains `rings.oas` and
 ```sh
 python3 desktop/examples/workbench.py work/workbench
 uv run --no-project --python 3.11 --with klayout==0.30.14 python desktop/engine/tests/verify_workbench.py work/workbench
+```
+
+## Placing cells and checking a hierarchy
+
+Use **New Cell** (Shift+Command+N on macOS, Ctrl+Shift+N on Windows and Linux) to create an empty definition. Draw there, select the parent, then use **Place Instance**. Entering the child and editing its geometry affects every use of that definition.
+
+- `add_cell` takes a unique, nonempty name using printable ASCII without spaces. `place` references an existing definition. Supplying `element` updates only that reference's origin, rotation and reflection. Use absolute DBU in the parent and mirror about the local X axis before rotating counterclockwise. `remove_instance` leaves the child definition intact. Reject cycles, array edits and target changes.
+- `instance` inspects the direct parent record. Use `pcell` only when the engine recognizes a complete ring. `ring_pcell` writes five generated polygons into a child and marks one with GDS property 126, version `layouttk:ring:1`. Other readers can display ordinary polygons and references. Parameter edits fork shared definitions. A change of center alone keeps the same target. Verify the marker, geometry and ownership after reading either format.
+- `drc` checks one layer under a selected root, including transformed and repeated descendants. Marker bounds use root coordinates. Resolve source record indices against their named cells. Grid uses vertices and path joints. Width covers axis-aligned rectangles and paths, area covers individual simple polygons and spacing covers pairs of simple polygons with axis-aligned edges. Area thresholds are in DBU². Zero disables a check. Report skipped shapes and truncation, including partial coverage of checked shapes. The result is advisory.
+
+The `examples/precision` folder in each development archive contains `ring_bank` and `alignment` in both formats. Use the first to test the six shared references, and the second to test midpoint snapping and the 60 DBU clearance between parent and child geometry. From a release engine build, create a fresh directory and verify it independently.
+
+```sh
+python3 desktop/examples/precision.py work/precision
+uv run --no-project --python 3.11 --with klayout==0.30.14 python desktop/engine/tests/verify_precision.py work/precision
 ```
 
 ## Editing a working copy

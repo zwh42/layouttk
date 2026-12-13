@@ -768,6 +768,20 @@ enum Visit<'a> {
     Instances(&'a Element, Placement, Option<usize>, u64),
 }
 
+/// A transformed material occurrence and its source record in the original layout.
+/// Both indices are zero-based. Repeated occurrences may share both indices.
+#[derive(Debug)]
+pub struct PlacedShape {
+    pub cell: usize,
+    pub element: usize,
+    pub shape: Element,
+}
+
+struct ShapeBudget {
+    vertices: usize,
+    records: usize,
+}
+
 /// Upper bound on emitted elements and expanded array/reference instances per query.
 pub const DEFAULT_EXPANSION_LIMIT: usize = 1_000_000;
 
@@ -889,6 +903,58 @@ impl Layout {
         layer: Option<Layer>,
         limit: usize,
     ) -> Result<Vec<Element>> {
+        self.map_placed_shapes(
+            root,
+            depth,
+            layer,
+            limit,
+            ShapeBudget {
+                vertices: usize::MAX,
+                records: usize::MAX,
+            },
+            |_, _, shape| shape,
+        )
+    }
+
+    /// Resolve material on one layer in root DBU, preserving the definition
+    /// and record index for each shape. The order matches `placed_shapes`.
+    /// Limit emitted shapes and expanded instances separately to `limit`.
+    /// Bound visited cell records and count polygon vertices, path joints and
+    /// circle centers before cloning the next occurrence. Fail without partial output.
+    pub fn placed_shapes_with_sources(
+        &self,
+        root: &str,
+        layer: Layer,
+        limit: usize,
+        vertex_limit: usize,
+        record_limit: usize,
+    ) -> Result<Vec<PlacedShape>> {
+        self.map_placed_shapes(
+            root,
+            None,
+            Some(layer),
+            limit,
+            ShapeBudget {
+                vertices: vertex_limit,
+                records: record_limit,
+            },
+            |cell, element, shape| PlacedShape {
+                cell,
+                element,
+                shape,
+            },
+        )
+    }
+
+    fn map_placed_shapes<T>(
+        &self,
+        root: &str,
+        depth: Option<usize>,
+        layer: Option<Layer>,
+        limit: usize,
+        mut budget: ShapeBudget,
+        map: impl Fn(usize, usize, Element) -> T,
+    ) -> Result<Vec<T>> {
         self.validate()?;
         let n = self.cells.len();
         let index: HashMap<_, _> = self
@@ -946,26 +1012,31 @@ impl Layout {
             return Ok(Vec::new());
         }
 
-        let mut stack = vec![Visit::Cell(
-            &self.cells[root_idx].elements,
-            Placement::identity(),
-            depth,
+        // Keep source indices on the work stack, not in attributes copied
+        // onto every placed shape. Only matching material is transformed.
+        let mut stack = vec![(
+            root_idx,
+            0,
+            Visit::Cell(&self.cells[root_idx].elements, Placement::identity(), depth),
         )];
         let mut expanded = 0usize;
         let mut output = Vec::new();
-        while let Some(task) = stack.pop() {
+        while let Some((ci, ei, task)) = stack.pop() {
             match task {
                 Visit::Cell(elements, placement, depth) => {
                     if let Some((e, rest)) = elements.split_first() {
-                        stack.push(Visit::Cell(rest, placement, depth));
+                        budget.records = budget.records.checked_sub(1).ok_or_else(|| {
+                            Error::invalid("hierarchy record visit limit exceeded")
+                        })?;
+                        stack.push((ci, ei + 1, Visit::Cell(rest, placement, depth)));
                         match e.unadorned() {
                             Element::Reference { cell, .. } => {
                                 if depth != Some(0) && has_material[index[cell.as_str()]] {
-                                    stack.push(Visit::Instances(e, placement, depth, 0));
+                                    stack.push((ci, ei, Visit::Instances(e, placement, depth, 0)));
                                 }
                             }
                             _ if matches_shape(e) => {
-                                stack.push(Visit::Instances(e, placement, depth, 0));
+                                stack.push((ci, ei, Visit::Instances(e, placement, depth, 0)));
                             }
                             _ => {}
                         }
@@ -989,7 +1060,7 @@ impl Layout {
                         expanded += 1;
                     }
                     if i + 1 < count {
-                        stack.push(Visit::Instances(e, placement, depth, i + 1));
+                        stack.push((ci, ei, Visit::Instances(e, placement, depth, i + 1)));
                     }
                     let offset = repeat_offset(rep, i);
                     if expands_ref
@@ -1004,10 +1075,11 @@ impl Layout {
                             origin: placement.map(offset.add(Position::point(*origin))?)?,
                             transform: compose(placement.transform, *transform)?,
                         };
-                        stack.push(Visit::Cell(
-                            &self.cells[index[cell.as_str()]].elements,
-                            child,
-                            depth.map(|d| d - 1),
+                        let target = index[cell.as_str()];
+                        stack.push((
+                            target,
+                            0,
+                            Visit::Cell(&self.cells[target].elements, child, depth.map(|d| d - 1)),
                         ));
                     } else {
                         if output.len() == limit {
@@ -1015,13 +1087,24 @@ impl Layout {
                                 "hierarchy output exceeds limit {limit}"
                             )));
                         }
-                        let mut value = match e.unadorned() {
-                            Element::Repeated { element, .. } => element.as_ref().clone(),
-                            other => other.clone(),
+                        let source = match e.unadorned() {
+                            Element::Repeated { element, .. } => element.as_ref(),
+                            other => other,
                         };
+                        let cost = match source {
+                            Element::Polygon { points, .. }
+                            | Element::Path { points, .. }
+                            | Element::ExtendedPath { points, .. } => points.len(),
+                            _ => 1,
+                        };
+                        budget.vertices = budget
+                            .vertices
+                            .checked_sub(cost)
+                            .ok_or_else(|| Error::invalid("hierarchy vertex limit exceeded"))?;
+                        let mut value = source.clone();
                         let p = placement.shifted(offset)?;
                         transform_element(&mut value, p)?;
-                        output.push(value);
+                        output.push(map(ci, ei, value));
                     }
                 }
             }
@@ -1605,5 +1688,67 @@ impl Layout {
             }
         }
         Ok(boxes)
+    }
+}
+
+#[cfg(test)]
+mod placed_source_tests {
+    use super::*;
+
+    #[test]
+    fn source_indices_include_unselected_records_and_limits_precede_clones() {
+        let mut layout = Layout::new("SOURCE", 1e-9).unwrap();
+        let layer = Layer {
+            number: 1,
+            datatype: 0,
+        };
+        layout
+            .add_cell("TOP")
+            .unwrap()
+            .elements
+            .push(Element::Reference {
+                cell: "DEVICE".into(),
+                origin: Point { x: 10, y: 20 },
+                transform: Transform::default(),
+                array: None,
+            });
+        let device = layout.add_cell("DEVICE").unwrap();
+        device.elements.push(Element::Text {
+            layer,
+            origin: Point::default(),
+            text: "label".into(),
+            style: None,
+            text_reference: None,
+        });
+        device.elements.push(Element::Repeated {
+            element: Box::new(Element::Polygon {
+                layer,
+                points: vec![Point::default(), Point { x: 1, y: 0 }, Point { x: 0, y: 1 }],
+            }),
+            array: Repetition::Offsets(vec![Point { x: 10, y: 0 }]),
+        });
+        let collect = |vertices, records| {
+            layout.placed_shapes_with_sources("TOP", layer, 3, vertices, records)
+        };
+        assert!(
+            collect(5, 3)
+                .unwrap_err()
+                .to_string()
+                .contains("vertex limit")
+        );
+        assert!(
+            collect(6, 2)
+                .unwrap_err()
+                .to_string()
+                .contains("record visit limit")
+        );
+        let placed = collect(6, 3).unwrap();
+        assert_eq!(placed.len(), 2);
+        assert!(placed.iter().all(|s| (s.cell, s.element) == (1, 1)));
+        let shapes: Vec<_> = placed.into_iter().map(|s| s.shape).collect();
+        assert_eq!(
+            shapes,
+            layout.placed_shapes("TOP", None, Some(layer), 3).unwrap()
+        );
     }
 }

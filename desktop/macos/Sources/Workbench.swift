@@ -1,7 +1,7 @@
 import Foundation
 
 enum WorkbenchCommand: String, Identifiable, CaseIterable {
-    case transform, duplicate, relayer, layerBoolean, ring, rules
+    case transform, duplicate, relayer, layerBoolean, ring, rules, drc
     var id: Self { self }
     var title: String {
         switch self {
@@ -10,6 +10,7 @@ enum WorkbenchCommand: String, Identifiable, CaseIterable {
         case .relayer: String(localized: "Change Layer…")
         case .layerBoolean: String(localized: "Layer Boolean…")
         case .ring: String(localized: "Insert Ring…")
+        case .drc: String(localized: "Run DRC…")
         case .rules: String(localized: "Check Rules…")
         }
     }
@@ -20,6 +21,7 @@ enum WorkbenchCommand: String, Identifiable, CaseIterable {
         case .relayer: "square.3.layers.3d.down.right"
         case .layerBoolean: "square.on.square.intersection.dashed"
         case .ring: "circle.bottomhalf.filled"
+        case .drc: "checkmark.shield"
         case .rules: "checklist"
         }
     }
@@ -30,6 +32,7 @@ enum WorkbenchCommand: String, Identifiable, CaseIterable {
         case .relayer: "⇧⌘R"
         case .layerBoolean: "⌥⌘B"
         case .ring: "⌥⌘R"
+        case .drc: "⇧⌘K"
         case .rules: "⌥⌘K"
         }
     }
@@ -58,10 +61,10 @@ enum ShapeTransform: String, CaseIterable {
 
 extension Workspace {
     func available(_ command: WorkbenchCommand) -> Bool {
-        guard ready, draft.isEmpty else { return false }
+        guard canInsert else { return false }
         if command.needsSelection { return !editableElements.isEmpty }
         if command == .layerBoolean { return layerOrder.count > 1 }
-        if command == .rules { return !layerOrder.isEmpty }
+        if command == .rules || command == .drc { return !layerOrder.isEmpty }
         return true
     }
 
@@ -114,10 +117,11 @@ extension Workspace {
     }
 
     func focus(_ issue: RuleReport.Issue, on layer: [Int]) {
-        guard issue.bounds.count == 4 else { return }
+        let bounds = issue.focus ?? issue.bounds
+        guard bounds.count == 4 else { return }
         if !visible.contains(layer) { setLayers(visible.union([layer])) }
         clearSelection()
-        highlight = issue.bounds
-        fit(issue.bounds)
+        highlight = bounds
+        fit(bounds)
     }
 }

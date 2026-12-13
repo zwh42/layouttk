@@ -141,6 +141,7 @@ def exercise_edits(window, path):
         anchor = next(i for i in reversed(canvas.items) if i["instance_element"] is not None)
         canvas.click(*view.screen(*anchor["points"][0]))
         start = canvas.selected
+        yield
         assert start["instance_element"] is not None
         x, y = start["points"][0]
         (dx, dy), apply = yield from form(window, "move")
@@ -359,26 +360,29 @@ def exercise_drawing(window):
         assert window.cell == "TOP" and len(canvas.items) == 3 and not window.dirty
 
 
+def submit(window, action_name, **fields):
+    dialogs = []
+    window._show_editor = dialogs.append
+    try:
+        activate(window, action_name)
+    finally:
+        del window._show_editor
+    (dialog,) = dialogs
+    for key, value in fields.items():
+        widget = dialog.inputs[key]
+        if isinstance(widget, Gtk.DropDown):
+            widget.set_selected(value)
+        elif isinstance(widget, Gtk.CheckButton):
+            widget.set_active(value)
+        else:
+            widget.set_text(str(value))
+    dialog.get_default_widget().emit("clicked")
+    assert window.busy, dialog.warning.get_text()
+
+
 def exercise_workbench(window):
     """Drive the inspector, layer list, batch tools and advisory markers."""
     canvas, nav = window.canvas, window.nav
-
-    def submit(name, **fields):
-        dialogs = []
-        window._show_editor = dialogs.append
-        try:
-            activate(window, name)
-        finally:
-            del window._show_editor
-        (dialog,) = dialogs
-        for key, value in fields.items():
-            widget = dialog.inputs[key]
-            if isinstance(widget, Gtk.DropDown):
-                widget.set_selected(value)
-            else:
-                widget.set_text(str(value))
-        dialog.get_default_widget().emit("clicked")
-        assert window.busy, dialog.warning.get_text()
 
     activate(window, "new")
     yield
@@ -424,13 +428,13 @@ def exercise_workbench(window):
         assert window._elements() == [0, 1, 2, 3]
         revision = window.revision
         if name == "duplicate":
-            submit(name, columns=2, rows=1, dx=-500)
+            submit(window, name, columns=2, rows=1, dx=-500)
         elif name == "relayer":
-            submit(name, layer=21, datatype=5)
+            submit(window, name, layer=21, datatype=5)
         elif name == "rotate-ccw":
-            submit(name, x=-20, y=40)
+            submit(window, name, x=-20, y=40)
         else:
-            submit(name)
+            submit(window, name)
         yield
         assert window.revision != revision and not canvas.selection
         if name == "duplicate":
@@ -441,11 +445,11 @@ def exercise_workbench(window):
         yield
         assert window.revision == revision and len(canvas.items) == 4
 
-    submit("layer-boolean", left=0, right=1, operation=2, layer=3, datatype=0)
+    submit(window, "layer-boolean", left=0, right=1, operation=2, layer=3, datatype=0)
     yield
     assert nav.visible_layers == {(1, 0), (2, 0), (3, 0), (10, 0)} and len(canvas.items) > 4
     revision = window.revision
-    submit("inspect-rules", layer=10, datatype=0, grid=10, min_width=100, min_space=100)
+    submit(window, "inspect-rules", layer=10, datatype=0, grid=10, min_width=100, min_space=100)
     yield
     assert window.revision == revision and window.inspector.get_visible_child_name() == "issues"
     issues = window.inspector.issue_data
@@ -456,10 +460,15 @@ def exercise_workbench(window):
     }
     window.inspector.issues.emit("activate", 0)
     yield
-    assert canvas.marker == tuple(issues[0]["bounds"])
+    assert canvas.marker == tuple(issues[0].get("focus") or issues[0]["bounds"])
+    # Newer workers may pinpoint a gap between much larger features.
+    space = next(i for i in issues if i["rule"] == "space")
+    window.show_issue(dict(space, focus=[80, -2000, 140, -2000]))
+    yield
+    assert canvas.marker == (80, -2000, 140, -2000) and canvas.view.center == (110, -2000)
     window.close_issues()
     assert not canvas.marker
-    submit("ring", layer=11, datatype=0)
+    submit(window, "ring", layer=11, datatype=0)
     yield
     assert (11, 0) in nav.visible_layers and canvas.view == canvas.view.fit(canvas.bounds)
     assert len([i for i in canvas.items if i["layer"] == [11, 0]]) == 5
@@ -478,6 +487,150 @@ def exercise_workbench(window):
     activate(window, "undo")
     yield
     assert (11, 0) not in nav.visible_layers and window.revision == revision
+
+
+def exercise_precision(window):
+    """Exercise the same gestures and placement forms used by the main window."""
+    canvas = window.canvas
+    window._confirm_discard = lambda proceed: proceed()
+    try:
+        activate(window, "new")
+    finally:
+        del window._confirm_discard
+    yield
+    submit(window, "add-cell", name="PAD")
+    yield
+    assert window.cell == "PAD" and len(window.nav.cells) == 2
+    activate(window, "undo")
+    yield
+    assert window.cell == "TOP" and "PAD" not in window.nav.cells
+    activate(window, "redo")
+    yield
+    window.choose_cell("PAD")
+    yield
+    window.draw("rectangle", [[1003, 0], [2303, 1000]])
+    yield
+    window.drawing.width.set_text("200")
+    window.draw("path", [[-2500, 500], [0, 500]])
+    yield
+    window.drawing.step.set_text("100")
+    view = canvas.view
+    canvas.click(*view.screen(-1800, 500))
+    assert canvas.selected["kind"] == "path"
+    activate(window, "handles")
+    yield
+    assert tuple(canvas.handles.points[-1]) == (0, 500) and canvas.handles.width == 200
+    target = view.screen(1010, 500)
+    assert canvas.snapped(*target) == (1003, 500)
+    assert canvas.snapped(*target, alt=True) == (1000, 500)
+    activate(window, "smart-snap")
+    assert canvas.snapped(*target) == (1000, 500)
+    activate(window, "smart-snap")
+    drag = next(
+        g
+        for g in canvas.observe_controllers()
+        if isinstance(g, Gtk.GestureDrag) and g.get_button() == Gdk.BUTTON_PRIMARY
+    )
+    start = view.screen(0, 500)
+    delta = (target[0] - start[0], target[1] - start[1])
+    revision = window.revision
+    drag.emit("drag-begin", *start)
+    drag.emit("drag-update", *delta)
+    assert canvas.handles.target == (1003, 500)
+    canvas._key(None, Gdk.KEY_Escape, 0, 0)
+    drag.emit("drag-end", *delta)
+    assert not window.busy and window.revision == revision
+    if not canvas.handles:
+        activate(window, "handles")
+        yield
+    drag.emit("drag-begin", *start)
+    drag.emit("drag-end", *delta)
+    yield
+    assert canvas.handles.points[-1] == (1003, 500) and window.revision != revision
+    assert next(i["local_bounds"] for i in canvas.items if i["kind"] == "path") == [
+        -2500,
+        400,
+        1003,
+        600,
+    ]
+    # Continue editing without picking the shape again. Each release creates
+    # one revision. Midpoint insert and Delete preserve both mode and width.
+    drag.emit("drag-begin", *view.screen(1003, 500))
+    drag.emit("drag-end", -803 / view.scale, 0)
+    yield
+    assert canvas.handles.points[-1] == (200, 500) and canvas.handles.width == 200
+    canvas.click(*view.screen(-1150, 500))
+    yield
+    assert len(canvas.handles.points) == 3
+    canvas.click(*view.screen(-1150, 500))
+    canvas._key(None, Gdk.KEY_Delete, 0, 0)
+    yield
+    assert len(canvas.handles.points) == 2
+    canvas._key(None, Gdk.KEY_Escape, 0, 0)
+    assert not canvas.handles
+    for _ in range(4):
+        activate(window, "undo")
+        yield
+    assert revision == window.revision
+    window.choose_cell("TOP")
+    yield
+    submit(window, "place", target=0, x=2000, y=0, angle=0, mirror=False)
+    yield
+    assert window.nav.cells["TOP"]["dependencies"] == ["PAD"]
+    canvas.click(*canvas.view.screen(3500, 500))
+    yield
+    assert window.instance_info["target"] == "PAD"
+    parent_view = canvas.view
+    activate(window, "enter-cell")
+    yield
+    assert window.cell == "PAD" and window.parents
+    activate(window, "back")
+    yield
+    assert canvas.view == parent_view and window.cell == "TOP"
+    canvas.click(*canvas.view.screen(3500, 500))
+    yield
+    submit(window, "edit-instance", x=100, y=200, angle=90, mirror=True)
+    yield
+    canvas.click(*canvas.view.screen(600, 1700))
+    yield
+    assert window.instance_info["mirror"] and window.instance_info["origin"] == [100, 200]
+    activate(window, "remove-instance")
+    yield
+    assert not canvas.items and "PAD" in window.nav.cells
+    activate(window, "undo")
+    yield
+    revision = window.revision
+    submit(window, "drc", layer=1, datatype=0, grid=0, min_width=0, min_space=0, min_area=2000000)
+    yield
+    issues = window.inspector.issue_data
+    area = next(i for i in issues if i["rule"] == "area")
+    assert area["actual"] == 1300000 and any("PAD" in source for source in area["sources"])
+    window.inspector.issues.emit("activate", issues.index(area))
+    yield
+    assert canvas.marker == tuple(area["bounds"]) and window.revision == revision
+    window.close_issues()
+    submit(window, "ring-pcell", layer=7, datatype=0, x=20000, y=0)
+    yield
+    canvas.click(*canvas.view.screen(20000, -5700))
+    yield
+    assert window.instance_info["pcell"]["radius"] == 5000
+    original = window.instance_info["target"]
+    submit(window, "edit-pcell", radius=4800, gap=400)
+    yield
+    canvas.click(*canvas.view.screen(20000, -5700))
+    yield
+    assert window.instance_info["pcell"]["radius"] == 4800
+    activate(window, "undo")
+    yield
+    canvas.click(*canvas.view.screen(20000, -5700))
+    yield
+    assert window.instance_info["target"] == original
+    activate(window, "enter-cell")
+    yield
+    assert window.cell == original
+    activate(window, "undo")
+    yield
+    assert window.cell == "TOP" and original not in window.nav.cells
 
 
 def exercise(window, path):
@@ -551,6 +704,7 @@ def exercise(window, path):
         yield from exercise_edits(window, path)
         yield from exercise_drawing(window)
         yield from exercise_workbench(window)
+        yield from exercise_precision(window)
         print(f"GTK smoke passed · {root} · {size} objects", flush=True)
 
     run = steps()

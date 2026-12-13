@@ -19,6 +19,7 @@ from drawing_interop import (
     check_drawing,
     check_reshape,
 )
+from precision_interop import check_pcell, check_placements, check_snap
 from workbench_interop import (
     check_layer_boolean,
     check_ring,
@@ -161,6 +162,9 @@ def exercise(folder, worker):
     check_layer_boolean(folder, request)
     check_ring(request)
     check_rules(request)
+    check_snap(request)
+    check_placements(folder, request)
+    check_pcell(folder, request)
 
 
 if __name__ == "__main__":
@@ -172,5 +176,6 @@ if __name__ == "__main__":
     assert process.returncode == 0
     print(
         "KLayout verified placements, shared labels, drawing, Booleans, vertex edits, properties, "
-        "transforms, arrays, relayering, layer Booleans, rings, rule checks, undo/redo and safe copies."
+        "transforms, arrays, relayering, layer Booleans, rings, rule checks, "
+        "snapping, hierarchy DRC, microring PCells, undo/redo and safe copies."
     )

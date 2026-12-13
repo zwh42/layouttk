@@ -41,6 +41,8 @@ struct LayoutApp: App {
         }.defaultSize(width: 1280, height: 820).commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Layout") { model.open() }.keyboardShortcut("n").disabled(model.writing)
+                Button("New Cell…") { model.instanceCommand = .newCell }
+                    .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!model.canInsert)
                 Button("Open…") { model.chooseFile() }.keyboardShortcut("o")
                 Button("Open Photonics Example") { if let url = model.example { model.open(url) } }
                 Divider()
@@ -69,6 +71,11 @@ struct LayoutApp: App {
                 CanvasAppearanceMenu(appearance: $appearance)
                 Toggle("Show Navigator", isOn: $showNavigator)
                 Toggle("Show Grid", isOn: $model.grid).keyboardShortcut("g")
+                Toggle("Smart Snap", isOn: $model.smartSnap).keyboardShortcut("g", modifiers: [.command, .shift])
+                Button("Enter Cell") { model.enterInstance() }.keyboardShortcut("]")
+                    .disabled(!model.ready || model.instanceInfo == nil)
+                Button("Back to Parent") { model.backToParent() }.keyboardShortcut("[")
+                    .disabled(!model.ready || model.parents.isEmpty)
                 Toggle("Show Labels", isOn: $model.labels).keyboardShortcut("l")
                 Toggle("Show Inspector", isOn: $model.inspector).keyboardShortcut("i", modifiers: [.command, .option])
             }
@@ -77,17 +84,24 @@ struct LayoutApp: App {
                     Button(tool.title) { model.tool = tool }.keyboardShortcut(KeyEquivalent(Character(tool.shortcut)))
                 }
                 Divider()
+                Button("Place Instance…") { model.instanceCommand = .place }
+                    .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(!model.canPlace)
+                Button("Insert Ring PCell…") { model.instanceCommand = .insertPCell }
+                    .keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!model.canInsert)
                 CommandButton(model: model, command: .ring).keyboardShortcut("r", modifiers: [.command, .option])
                 CommandButton(model: model, command: .layerBoolean).keyboardShortcut("b", modifiers: [.command, .option])
+                CommandButton(model: model, command: .drc).keyboardShortcut("k", modifiers: [.command, .shift])
                 CommandButton(model: model, command: .rules).keyboardShortcut("k", modifiers: [.command, .option])
                 Divider()
                 CommandButton(model: model, command: .duplicate).keyboardShortcut("d")
                 CommandButton(model: model, command: .transform).keyboardShortcut("t", modifiers: [.command, .shift])
                 CommandButton(model: model, command: .relayer).keyboardShortcut("r", modifiers: [.command, .shift])
+                Button("Edit on Canvas") { model.requestVertices(onCanvas: true) }
+                    .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(model.editableElements.count != 1)
                 Button("Move Selection…") { model.editTarget = model.translateTarget }
                     .disabled(model.translateTarget == nil)
                 Button("Delete Selection") { model.deleteSelection() }.disabled(model.editableElements.isEmpty)
-                Button("Clear Selection") { model.clearSelection() }.keyboardShortcut(.escape, modifiers: [])
+                Button("Clear Selection") { model.cancelInteraction() }.keyboardShortcut(.escape, modifiers: [])
                     .disabled(model.editingShape)
                 Divider()
                 Button("Move Instance…") { model.editTarget = model.moveTarget }
@@ -133,14 +147,21 @@ struct WorkspaceView: View {
             }
         }
         .tint(Color(nsColor: CanvasAppearance.system.palette(for: systemScheme).accent))
+        .sheet(item: $model.instanceCommand) { command in
+            InstanceSheet(model: model, command: command)
+                .tint(Color(nsColor: CanvasAppearance.system.palette(for: systemScheme).accent))
+        }
         .sheet(item: $model.workbenchCommand) { command in
             WorkbenchSheet(model: model, command: command)
+                .tint(Color(nsColor: CanvasAppearance.system.palette(for: systemScheme).accent))
         }
         .sheet(item: $model.vertexTarget) { target in
             VertexEditor(model: model, target: target)
+                .tint(Color(nsColor: CanvasAppearance.system.palette(for: systemScheme).accent))
         }
         .sheet(item: $model.editTarget) { target in
             EditSheet(model: model, target: target)
+                .tint(Color(nsColor: CanvasAppearance.system.palette(for: systemScheme).accent))
         }
         .alert("Layout Error", isPresented: Binding(get: { model.error != nil },
                 set: { if !$0 { model.error = nil } })) {
@@ -209,6 +230,7 @@ struct WorkspaceView: View {
                 Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom(1 / 1.5) }
                 Divider()
                 Toggle("Grid", isOn: $model.grid)
+                Toggle("Smart Snap", isOn: $model.smartSnap)
                 Toggle("Labels", isOn: $model.labels)
                 Toggle("Show Navigator", isOn: $showNavigator)
                 CanvasAppearanceMenu(appearance: $appearance)
@@ -216,6 +238,7 @@ struct WorkspaceView: View {
         }
         ToolbarItemGroup {
             Menu("Review", systemImage: "checklist") {
+                CommandButton(model: model, command: .drc)
                 CommandButton(model: model, command: .rules)
                 Button("Compare…", systemImage: "rectangle.on.rectangle") { model.chooseFile(compare: true) }
                 Divider()
@@ -244,6 +267,7 @@ struct StatusBar: View {
         case .marquee: return String(localized: "Enclose shapes · Hold Shift to add")
         case .pan: return String(localized: "Drag to pan")
         case .inspect:
+            if model.handles != nil { return String(localized: "Drag a vertex · Drag a diamond to insert · Esc to exit") }
             if model.selection?.editable == true { return String(localized: "Drag selection to move · Shift-click to toggle") }
             return String(localized: "Click to select · Drag to pan")
         }
@@ -253,10 +277,16 @@ struct StatusBar: View {
         HStack(spacing: 10) {
             Image(systemName: model.tool.icon).foregroundStyle(Color(nsColor: chrome.accent))
                 .help(model.tool.title).accessibilityLabel(model.tool.title)
-            if let line = model.measurement {
+            if let target = model.snapTarget {
+                Label(target.title, systemImage: target.midpoint ? "diamond.fill" : "square.fill")
+                    .foregroundStyle(Color(nsColor: chrome.layer(1))).fontWeight(.medium)
+            } else if let line = model.measurement {
                 Text(distanceString(line.length * model.dbuNm)).fontWeight(.semibold)
             } else if !model.selectedItems.isEmpty {
                 Text("\(model.selectedItems.count) selected").fontWeight(.medium)
+            }
+            if model.scene.snapTruncated == true && model.smartSnap && (model.tool.draws || model.handles != nil) {
+                Label("Partial snap targets", systemImage: "exclamationmark.triangle")
             }
             Text(hint).help(hint).layoutPriority(-2)
             Spacer(minLength: 0)

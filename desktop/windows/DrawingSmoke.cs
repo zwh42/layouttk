@@ -62,6 +62,70 @@ internal static class DrawingSmoke
         }
         finally { directory.Delete(true); }
         await Workbench(engine);
+        await Precision(engine);
+    }
+
+    private static async Task Precision(Engine engine)
+    {
+        const string root = "TOP";
+        await engine.New();
+        var empty = await engine.AddCell("PAD");
+        if (empty.TopCells.Length != 2 || !empty.TopCells.Contains("PAD"))
+            throw new InvalidDataException("New cell was not independent.");
+        await engine.Draw("PAD", [1, 0], "rectangle", [[0, 0], [50, 100]], 0);
+        var pad = await engine.Place(root, "PAD", [500, -300], 90, false);
+        var placedRules = await engine.Drc(root, [1, 0], 0, 0, 0, 6000);
+        if (pad.TopCells is not [root] || placedRules.Issues is not [{ Rule: "area", Actual: 5000,
+            Bounds: [400, -300, 500, -250], Sources: [var padSource] }] || !padSource.StartsWith("PAD#0"))
+            throw new InvalidDataException("Placed cell check lost mapped bounds or source identity.");
+        await engine.New();
+        await engine.Draw(root, [1, 0], "path", [[-100, 21], [100, 21]], 10);
+        var frame = await engine.Render(root, [-200, -200, 200, 200], null, 1);
+        if (frame.SnapTruncated || frame.SnapPoints is not { Length: 3 } points ||
+            !points.Any(p => p is [-100, 21, 0, 0]) || !points.Any(p => p is [0, 21, 0, 1]))
+            throw new InvalidDataException("Missing path centerline snap targets.");
+
+        var ring = new RingParameters([8, 2], 5000, 500, 200, 16000);
+        await engine.RingPcell(root, [100, 200], ring);
+        var first = await engine.Instance(root, 1);
+        if (first is not { Origin: [100, 200], Array: false, Pcell: { Layer: [8, 2], Radius: 5000 } })
+            throw new InvalidDataException("Ring instance parameters missing.");
+        var nested = await engine.Render(root, [-10000, -10000, 10000, 10000], [[8, 2]], 1);
+        if (nested.Items.Length != 5 || nested.SnapPoints is not [])
+            throw new InvalidDataException("Child geometry leaked into the direct snap targets.");
+        var drc = await engine.Drc(root, [8, 2], 0, 0, 0, 9000000);
+        if (!drc.Issues.Any(i => i is { Rule: "area", Actual: 8000000, Bounds: [-7900, -5750, 8100, -5250],
+                Sources: [var source] } && source.Contains(first.Target)))
+            throw new InvalidDataException("Missing placed bus area or source.");
+
+        await engine.Place(root, first.Target, [25000, 0], 0, false);
+        var placed = await engine.Place(root, first.Target, [24000, 500], 90, true, 2);
+        if (await engine.Instance(root, 2) is not { Origin: [24000, 500], Angle: 90, Mirror: true })
+            throw new InvalidDataException("Placement transform was lost.");
+        await engine.RingPcell(root, [100, 200], ring with { Gap = 350 }, 1);
+        if ((await engine.Instance(root, 1)).Pcell?.Gap != 350 ||
+            (await engine.Instance(root, 2)).Pcell?.Gap != 200 ||
+            (await engine.Undo()).Revision != placed.Revision)
+            throw new InvalidDataException("Updating one PCell changed another placement.");
+        var removed = await engine.RemoveInstance(root, 2);
+        if (!removed.Cells.Any(c => c.Name == first.Target) || (await engine.Undo()).Revision != placed.Revision)
+            throw new InvalidDataException("Removing a placement lost the child definition or history.");
+
+        var folder = Directory.CreateTempSubdirectory("layouttk-precision-");
+        try
+        {
+            var paths = new[] { "cells.gds", "cells.oas" }.Select(name => Path.Combine(folder.FullName, name)).ToArray();
+            foreach (var path in paths) await engine.SaveAs(path);
+            foreach (var path in paths)
+            {
+                await engine.Open(path);
+                var visible = await engine.Render(root, [-9000, -9000, 9000, 9000], [[8, 2]], 1);
+                var element = visible.Items.First().InstanceElement ?? throw new InvalidDataException("No placed geometry.");
+                if ((await engine.Instance(root, element)).Pcell is not { Radius: 5000, Gap: 200 })
+                    throw new InvalidDataException("Reopened placement lost its stored ring parameters.");
+            }
+        }
+        finally { folder.Delete(true); }
     }
 
     private static async Task Workbench(Engine engine)
@@ -77,6 +141,10 @@ internal static class DrawingSmoke
             !rules.Issues.Any(i => i is { Rule: "space", Actual: 20, Required: 30, Elements: [0, 1] }) ||
             rules.Issues.Any(i => i.Bounds.Length != 4))
             throw new InvalidDataException("Unexpected local rule diagnostics.");
+        var spacing = await engine.Drc(root, [1, 0], 0, 0, 30, 0);
+        if (spacing.Issues is not [{ Rule: "space", Focus: [51, 40, 71, 60], Bounds: [1, 0, 121, 100] }] ||
+            rules.Issues.Any(i => i.Focus != null))
+            throw new InvalidDataException("The closest gap and complete record bounds must remain distinct.");
 
         // The joint pivot is (61, 50). Also exercise an explicit origin.
         await engine.Transform(root, [0, 1], "rotate_ccw");

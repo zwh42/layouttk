@@ -23,7 +23,7 @@ struct CanvasEvents {
 
         func waitFor(_ condition: () -> Bool, line: UInt = #line) async throws {
             for _ in 0..<1000 {
-                if let problem = model.error ?? model.frameError ?? model.vertexError {
+                if let problem = model.error ?? model.frameError ?? model.vertexError ?? model.instanceReadError {
                     throw EngineError(message: "Canvas test line \(line) failed: \(problem)")
                 }
                 if condition() { return }
@@ -46,6 +46,7 @@ struct CanvasEvents {
                                           modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
                                           context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
             switch type {
+            case .mouseMoved: view.mouseMoved(with: event)
             case .leftMouseDown: view.mouseDown(with: event)
             case .leftMouseDragged: view.mouseDragged(with: event)
             case .leftMouseUp: view.mouseUp(with: event)
@@ -69,6 +70,134 @@ struct CanvasEvents {
                                                isARepeat: false, keyCode: code)!)
         }
 
+        func testSmartSnap() async throws {
+            // The nearby pointer is one grid step away after rounding. An
+            // object snap must win at hover, mouse-down and commit.
+            precondition(model.smartSnap)
+            let previous = model.metadata?.revision
+            mouse(.mouseMoved, [4070, 12])
+            precondition(model.snapTarget?.point == [4000, 0] && model.snapTarget?.midpoint == false)
+            mouse(.mouseMoved, [4070, 12], .option)
+            precondition(model.snapTarget == nil && model.cursor == [4100, 0])
+            mouse(.mouseMoved, [2070, 12])
+            precondition(model.snapTarget?.point == [2000, 0] && model.snapTarget?.midpoint == true)
+            model.smartSnap = false
+            mouse(.mouseMoved, [2070, 12])
+            precondition(model.snapTarget == nil && model.cursor == [2100, 0])
+            model.smartSnap = true
+            let layers = model.visible
+            model.setLayers([[2, 0]])
+            try await frame(1)
+            mouse(.mouseMoved, [4070, 12])
+            precondition(model.snapTarget == nil && model.cursor == [4100, 0])
+            model.setLayers(layers)
+            try await frame(2)
+            mouse(.leftMouseDown, [2070, 12])
+            precondition(model.draft == [[2000, 0]])
+            mouse(.leftMouseDragged, [5930, 3990])
+            precondition(model.snapTarget?.point == [6000, 4000])
+            mouse(.leftMouseUp, [5930, 3990])
+            try await frame(3)
+            precondition(model.scene.items.contains { $0.element == 2 && $0.localBounds == [2000, 0, 6000, 4000] })
+            // At equal distance the new vertex wins over the old midpoint.
+            mouse(.mouseMoved, [2070, 12])
+            precondition(model.snapTarget?.point == [2000, 0] && model.snapTarget?.midpoint == false)
+            model.undo()
+            try await frame(2)
+            precondition(model.metadata?.revision == previous)
+        }
+
+        func testPolygonHandles() async throws {
+            let previous = model.metadata?.revision
+            let camera = model.viewport
+            click(1000, 1500)
+            model.requestVertices(onCanvas: true)
+            try await waitFor { model.handles?.element == 0 }
+            precondition(model.handles?.original.points.contains([0, 0]) == true)
+            mouse(.mouseMoved, [0, 0])
+            precondition(model.hoveredHandle?.midpoint == false)
+            mouse(.leftMouseDown, [0, 0])
+            mouse(.leftMouseDragged, [70, 12])
+            precondition(model.snapTarget == nil, "A handle snapped to its own polygon")
+            mouse(.leftMouseDragged, [2070, 1010])
+            precondition(model.snapTarget?.point == [2000, 1000])
+            key(53)
+            mouse(.leftMouseUp, [2070, 1010])
+            precondition(model.handles == nil && model.snapTarget == nil && model.ready)
+            precondition(model.metadata?.revision == previous && model.viewport == camera)
+
+            click(1000, 1500)
+            model.requestVertices(onCanvas: true)
+            try await waitFor { model.handles?.element == 0 }
+            mouse(.leftMouseDown, [0, 0])
+            mouse(.leftMouseDragged, [2070, 1010])
+            mouse(.leftMouseUp, [2070, 1010])
+            try await frame(2)
+            let polygon = model.scene.items.first { $0.element == 0 }!
+            try await waitFor { model.handles?.original.points.contains([2000, 1000]) == true }
+            precondition(model.selection?.element == 0 && polygon.points.contains([2000, 1000]))
+            precondition(!polygon.points.contains([0, 0]) && model.viewport == camera)
+            let firstDrag = model.metadata?.revision
+            // Continue from the committed vertex without reopening the editor.
+            mouse(.leftMouseDown, [2000, 1000])
+            mouse(.leftMouseDragged, [1100, 500])
+            mouse(.leftMouseUp, [1100, 500])
+            try await frame(2)
+            try await waitFor { model.handles?.original.points.contains([1100, 500]) == true }
+            precondition(model.selection?.element == 0 && model.metadata?.revision != firstDrag)
+            model.undo()
+            try await frame(2)
+            precondition(model.handles == nil && model.metadata?.revision == firstDrag)
+            precondition(model.scene.items.first { $0.element == 0 }?.points == polygon.points)
+            model.undo()
+            try await frame(2)
+            precondition(model.metadata?.revision == previous)
+            precondition(model.scene.items.first { $0.element == 0 }?.points.contains([0, 0]) == true)
+        }
+
+        func testPathHandles() async throws {
+            let previous = model.metadata?.revision
+            click(3000, -1000)
+            model.requestVertices(onCanvas: true)
+            try await waitFor { model.handles?.element == 3 }
+            let spine = [[-2000, -1000], [4000, -1000]]
+            precondition(model.handles?.original.points == spine)
+            mouse(.mouseMoved, [1000, -1000])
+            precondition(model.hoveredHandle?.midpoint == true)
+            mouse(.leftMouseDown, [1000, -1000])
+            mouse(.leftMouseDragged, [1000, -1600])
+            mouse(.leftMouseUp, [1000, -1600])
+            try await frame(4)
+            try await waitFor { model.handles?.original.points == [spine[0], [1000, -1600], spine[1]] }
+            precondition(model.selection?.element == 3 && model.handles?.original.width == 400)
+            click(1000, -1600)
+            key(51)
+            try await frame(4)
+            try await waitFor { model.handles?.original.points == spine }
+            precondition(model.selection?.element == 3 && model.handles?.original.width == 400)
+            mouse(.mouseMoved, [4000, -1000])
+            mouse(.leftMouseDown, [4000, -1000])
+            mouse(.leftMouseDragged, [2070, 12])
+            precondition(model.snapTarget?.point == [2000, 0] && model.snapTarget?.midpoint == true)
+            mouse(.leftMouseUp, [2070, 12])
+            try await frame(4)
+            try await waitFor { model.handles?.original.points == [[-2000, -1000], [2000, 0]] }
+            precondition(model.selection?.element == 3 && model.handles?.original.width == 400)
+            key(53)
+            precondition(model.handles == nil)
+            click(0, -500)
+            model.requestVertices()
+            try await waitFor { model.vertexTarget != nil }
+            precondition(model.vertexTarget?.original.points == [[-2000, -1000], [2000, 0]])
+            precondition(model.vertexTarget?.original.width == 400)
+            model.vertexTarget = nil
+            for _ in 0..<3 {
+                model.undo()
+                try await frame(4)
+            }
+            precondition(model.metadata?.revision == previous)
+        }
+
         model.open()
         try await frame(0)
         model.snapStep = 100
@@ -81,7 +210,9 @@ struct CanvasEvents {
             try await frame(index + 1)
         }
         precondition(model.cells[model.cell]?.bounds == [0, 0, 6000, 4000])
+        try await testSmartSnap()
         model.tool = .inspect
+        try await testPolygonHandles()
         click(1000, 1500)
         click(3000, 2000, shift: true)
         precondition(model.canCombine && model.editableElements == [0, 1])
@@ -189,7 +320,7 @@ struct CanvasEvents {
         precondition(model.editableElements == [3] && model.available(.duplicate))
         model.duplicate(columns: 4096, rows: 1, dx: 1, dy: 0)
         try await frame(4099)
-        precondition(!model.scene.truncated)
+        precondition(!model.scene.truncated && model.scene.snapTruncated == true)
         marquee(low, high)
         precondition(model.editableElements.isEmpty && model.error != nil)
         model.error = nil
@@ -223,6 +354,7 @@ struct CanvasEvents {
         precondition(model.vertexTarget?.original.points == [[-2000, -1000], [4000, -1000]])
         precondition(model.vertexTarget?.original.width == 400)
         model.vertexTarget = nil
+        try await testPathHandles()
 
         // A marker on a hidden layer must reveal the geometry and focus it
         // without changing document history or retaining an edit selection.
@@ -260,7 +392,107 @@ struct CanvasEvents {
         precondition(far.coordinates(at: .zero) == [Int.min, Int.max])
         let offscreen = CGRect(x: -200, y: 240, width: 10, height: 10)
         precondition(far.indicator(offscreen) == CGRect(x: 0, y: 95, width: 5, height: 5))
+
+        // A fresh definition becomes the drawing context immediately.
+        // Undoing its creation must not leave the viewport on a missing cell.
+        model.discardDocument()
+        model.open()
+        try await frame(0)
+        model.addCell(name: "WAVEGUIDE")
+        try await frame(0)
+        precondition(model.cell == "WAVEGUIDE" && model.cells.count == 2 && model.canUndo)
+        model.undo()
+        try await frame(0)
+        precondition(model.cell == "TOP" && model.cells["WAVEGUIDE"] == nil && model.canRedo)
+        precondition(!model.hasUnsavedChanges && !model.canPlace)
+        model.redo()
+        try await frame(0)
+        precondition(model.cells["WAVEGUIDE"] != nil && model.canPlace)
+        model.activate("WAVEGUIDE")
+        model.tool = .rectangle
+        mouse(.leftMouseDown, [0, 0])
+        mouse(.leftMouseDragged, [3000, 500])
+        mouse(.leftMouseUp, [3000, 500])
+        try await frame(1)
+        precondition(model.cells["WAVEGUIDE"]?.bounds == [0, 0, 3000, 500])
+        precondition(model.cells["TOP"]?.bounds == nil)
+        model.activate("TOP")
+        model.place(target: "WAVEGUIDE", origin: [1000, -500], angle: 90, mirror: false)
+        try await frame(1)
+        let waveguide = model.scene.items[0]
+        precondition(waveguide.cell == "WAVEGUIDE" && waveguide.instanceElement == 0)
+        precondition(waveguide.localBounds == [0, 0, 3000, 500] && model.cells["TOP"]?.bounds == [500, -500, 1000, 2500])
+
+        // PCell markers are in the parent coordinate system. A descendant
+        // record index must never select a similarly numbered parent shape.
+        model.discardDocument()
+        model.open()
+        try await frame(0)
+        let parameters = RingParameters(layer: [7, 1], radius: 5000, width: 500, gap: 200, length: 16000)
+        model.ringPCell(center: [1000, -500], parameters: parameters)
+        try await frame(5)
+        click(1000, -6200)
+        precondition(model.selection?.instanceElement == 0 && model.editableElements.isEmpty)
+        try await waitFor { model.instanceInfo != nil }
+        let original = model.instanceInfo!
+        precondition(original.pcell == parameters && original.origin == [1000, -500])
+        let parentCamera = model.viewport
+        model.enterInstance()
+        try await frame(5)
+        precondition(model.cell == original.target && model.scene.items.allSatisfy { $0.instanceElement == nil })
+        model.backToParent()
+        try await frame(5)
+        precondition(model.cell == "TOP" && model.viewport == parentCamera)
+
+        model.place(target: original.target, origin: [24000, 1000], angle: 0, mirror: false)
+        try await frame(10)
+        click(24000, -4700)
+        try await waitFor { model.instanceInfo != nil }
+        precondition(model.selection?.instanceElement == 1 && model.instanceInfo?.pcell == parameters)
+        let revised = RingParameters(layer: [7, 1], radius: 5200, width: 600, gap: 300, length: 18000)
+        model.ringPCell(center: [23000, -200], parameters: revised, element: 1)
+        try await frame(10)
+        click(23000, -6300)
+        try await waitFor { model.instanceInfo != nil }
+        precondition(model.instanceInfo?.pcell == revised && model.instanceInfo?.target != original.target)
+        model.removeInstance(element: 1)
+        try await frame(5)
+        click(1000, -6200)
+        try await waitFor { model.instanceInfo != nil }
+        precondition(model.instanceInfo == original)
+        let ringRevision = model.metadata?.revision
+        model.drc(layer: [7, 1], grid: 0, minWidth: 0, minSpace: 0, minArea: 8_100_000)
+        try await waitFor { model.ready && model.report != nil }
+        guard case .drc(let mask, let drc) = model.report,
+              let bus = drc.issues.first(where: { $0.rule == "area" && $0.actual == 8_000_000 }) else {
+            fatalError("Expected a placed bus area marker")
+        }
+        precondition(bus.sources?.isEmpty == false && mask == [7, 1])
+        model.focus(bus, on: mask)
+        precondition(model.highlight == [-7000, -6450, 9000, -5950] && model.cell == "TOP")
+        precondition(model.selection == nil && model.metadata?.revision == ringRevision)
+        // A spacing marker can include a much smaller focus box than the
+        // complete extent of two long waveguides. Use the worker's tight box
+        // to test both camera placement and the live marker highlight.
+        for bottom in [0, 560] {
+            model.apply("Draw waveguide") { engine in
+                try await engine.draw(cell: "TOP", layer: [9, 0], kind: "rectangle",
+                                      points: [[0, bottom], [16000, bottom + 500]])
+            }
+            try await waitFor { model.ready }
+        }
+        model.drc(layer: [9, 0], grid: 0, minWidth: 0, minSpace: 100, minArea: 0)
+        try await waitFor { model.ready && model.report != nil }
+        guard case .drc(let strip, let spacing) = model.report, let marker = spacing.issues.first else {
+            fatalError("Expected one waveguide gap")
+        }
+        let gap = [7970, 500, 8030, 560]
+        precondition(marker.bounds == [0, 0, 16000, 1060] && marker.focus == gap)
+        let fullScale = model.viewport.dbuPerPoint
+        model.focus(marker, on: strip)
+        precondition(model.highlight == gap && model.viewport.dbuPerPoint < fullScale)
+        precondition(model.viewport.world(CGPoint(x: size.width / 2, y: size.height / 2)) == [8000, 530])
         window.close()
-        print("AppKit drawing, drag, marquee, multi-selection, difference, history, path editing, rule markers and navigator passed")
+        print("AppKit drawing, drag, marquee, multi-selection, difference, history, smart snap, handles, cell creation, PCell markers and navigator passed")
     }
 }

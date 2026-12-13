@@ -41,8 +41,13 @@ The 0.6.0 desktop downloads remain read-only.
 The development archives include two exercises in ``examples/workbench``.
 Build six ring resonators from one device, subtract two mask layers and
 inspect local grid, width and spacing issues. For Boolean operations on
-two individual shapes, use ``examples/booleans``. These checks do not
-establish process compliance.
+two individual shapes, use ``examples/booleans``.
+
+In ``examples/precision``, drag a path endpoint to a rectangle midpoint.
+Run a hierarchy check to locate an undersized polygon and a narrow gap
+between parent and child geometry. Create a cell, place it and edit its
+transform. Change one ring's parameters in the six-instance bank, save
+and reopen both formats. These checks do not establish process compliance.
 
 To check the Python additions, install the same branch from source.
 
@@ -239,6 +244,22 @@ of 19.2 µm² and an empty XOR against ``3/0``. Recheck the sources and
 any pre-existing destination records. On ``10/0`` the exercise must locate
 a 3 DBU grid offset, an 80 DBU width and a 60 DBU gap. Verify incomplete
 coverage is visible when records are skipped or results truncated.
+
+**Precision edits.** In ``alignment.oas`` snap the endpoint to
+``(-10000, -5700)``. Verify a single undo restores the 1000 DBU gap.
+Repeat with grid-only mode and test cancellation. Hidden shapes, the
+edited shape and nonintegral midpoints must never supply targets. On
+``10/0``, compare local and placed checks. Only the placed check should
+find the 60 DBU gap and the 160,000 DBU² rectangle. Show both source
+records, six checked shapes and four skipped for spacing.
+
+**Definitions and parameters.** Create a cell and place it twice. Reject
+a duplicate name or a cyclic reference without changing history. Remove
+both references and verify the definition remains available. On the
+six-instance ring bank, change only the first radius and gap. Require a
+new definition for that placement, the original shared by five others
+and an unchanged bus. Read both formats independently. Reopen each in
+the editor, check the saved parameters and reject stale markers.
 
 **Editing acceptance.** Place one subcell twice and rotate one reference.
 Move one direct reference and verify the other stays put. Edit a shared

@@ -1591,3 +1591,107 @@ fn repeated_auto_transforms_do_not_drift_on_odd_sized_bounds() {
     }
     assert_eq!(geometry(&mut engine, 11, "TOP", 0), original);
 }
+
+#[test]
+fn build_hierarchy_from_blank_and_reverse_every_step() {
+    let mut engine = Engine::start();
+    let mut top = blank(&mut engine);
+    for name in ["", "TOP", "bad name", "bad\n", "×"] {
+        engine.failure(json!({"id":2,"op":"add_cell","name":name}), "invalid_edit");
+    }
+    let mut added = engine.report(json!({"id":3,"op":"add_cell","name":"PAD"}));
+    assert_eq!(added["revision"], 1);
+    assert_eq!(added["top_cells"], json!(["PAD", "TOP"]));
+    let mut drawn = engine.report(json!({
+        "id":4,"op":"draw","cell":"PAD","layer":[4,1],"kind":"rectangle","points":[[0,0],[60,30]]
+    }));
+    let place = |cell, target| {
+        json!({
+            "id":5,"op":"place","cell":cell,"target":target,"origin":[100,200],"angle":90,"mirror":true
+        })
+    };
+    let placed = engine.report(place("TOP", "PAD"));
+    assert_eq!(placed["cells"][0]["bounds"], json!([100, 200, 130, 260]));
+    assert_eq!(placed["top_cells"], json!(["TOP"]));
+    engine.failure(place("PAD", "TOP"), "invalid_edit");
+    let query = json!({"id":6,"op":"instance","cell":"TOP","element":0});
+    let info = engine.report(query.clone());
+    assert_eq!(info["target"], "PAD");
+    assert_eq!(info["mirror"], true);
+    assert_eq!(info["pcell"], Value::Null);
+    let report = engine.report(json!({"id":7,"op":"drc","cell":"TOP","layer":[4,1],
+        "grid":0,"min_width":0,"min_space":0,"min_area":2000}));
+    assert_eq!(report["issues"][0]["bounds"], placed["cells"][0]["bounds"]);
+    assert_eq!(report["issues"][0]["actual"], 1800);
+    assert_eq!(report["issues"][0]["sources"], json!(["PAD#0 @0"]));
+    for before in [&mut drawn, &mut added, &mut top] {
+        before["can_redo"] = Value::Bool(true);
+        assert_eq!(engine.report(json!({"id":8,"op":"undo"})), *before);
+    }
+    // A failed edit must not discard the future, even across a cell creation.
+    engine.failure(place("TOP", "PAD"), "invalid_edit");
+    for after in [added, drawn, placed] {
+        assert_eq!(engine.report(json!({"id":9,"op":"redo"})), after);
+    }
+    assert_eq!(engine.report(query), info);
+    let removed = engine.report(json!({"id":10,"op":"remove_instance","cell":"TOP","element":0}));
+    assert_eq!(removed["top_cells"], json!(["PAD", "TOP"]));
+    assert_eq!(removed["cells"][1]["bounds"], json!([0, 0, 60, 30]));
+}
+
+#[test]
+fn creating_a_cell_does_not_capture_an_orphan_oasis_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().canonicalize().unwrap().join("orphan.oas");
+    let mut layout = Layout::new("LIB", 1e-9).unwrap();
+    layout.add_cell("TOP").unwrap();
+    layout.table_properties.push(layouttk::TableProperties {
+        entry: layouttk::TableEntry::CellName("RESERVED".into()),
+        reference: None,
+        properties: vec![Property::gds(4, b"reserved".to_vec())],
+    });
+    layouttk::write(&layout, &file).unwrap();
+    let mut engine = Engine::start();
+    let original = engine.report(json!({"id":1,"op":"open","path":file}));
+    engine.failure(
+        json!({"id":2,"op":"add_cell","name":"RESERVED"}),
+        "invalid_edit",
+    );
+    let copy = file.with_file_name("untouched.oas");
+    assert_eq!(
+        engine.report(json!({"id":3,"op":"save_as","path":copy})),
+        original
+    );
+    assert_eq!(
+        layouttk::read(&file, None).unwrap(),
+        layouttk::read(&copy, None).unwrap()
+    );
+}
+
+#[test]
+fn snap_points_follow_reshape_hide_and_undo() {
+    let mut engine = Engine::start();
+    blank(&mut engine);
+    let a = engine.report(rectangle(2, [[0, 0], [20, 40]]));
+    let frame = |layers: Value| json!({"id":3,"op":"frame","cell":"TOP","window":[-1,-1,44,44],"dbu_per_pixel":1,"layers":layers});
+    let first = engine.report(frame(json!([[1, 0]])));
+    assert_eq!(first["snap_points"].as_array().unwrap().len(), 8);
+    assert_eq!(engine.report(frame(json!([])))["snap_points"], json!([]));
+    // Drag one corner onto an exact point and attempt an invalid second drag.
+    let reshape = |x, y| json!({"id":4,"op":"reshape","cell":"TOP","element":0,"points":[[0,0],[20,0],[x,y],[0,40]]});
+    let b = engine.report(reshape(32, 34));
+    assert_eq!(b["revision"], 2);
+    engine.failure(reshape(20, 0), "invalid_edit");
+    let second = engine.report(frame(json!([[1, 0]])));
+    let points = second["snap_points"].as_array().unwrap();
+    assert!(points.contains(&json!([32, 34, 0, 0])));
+    assert!(points.contains(&json!([26, 17, 0, 1])));
+    assert!(!points.contains(&json!([20, 40, 0, 0])));
+    assert_eq!(
+        engine.report(json!({"id":5,"op":"undo"}))["revision"],
+        a["revision"]
+    );
+    assert_eq!(engine.report(frame(json!([[1, 0]]))), first);
+    assert_eq!(engine.report(json!({"id":6,"op":"redo"})), b);
+    assert_eq!(engine.report(frame(json!([[1, 0]]))), second);
+}

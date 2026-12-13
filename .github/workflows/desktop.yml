@@ -72,6 +72,7 @@ jobs:
           cp tests/fixtures/public_layouts/licenses/{SiEPIC-MIT,SKY130-Apache-2.0}.txt "$out/examples/licenses/"
           python3 desktop/examples/boolean_shapes.py --engine "$out/layouttk.app/Contents/Helpers/layouttk-engine" "$out/examples/booleans"
           python3 desktop/examples/workbench.py --engine "$out/layouttk.app/Contents/Helpers/layouttk-engine" "$out/examples/workbench"
+          python3 desktop/examples/precision.py --engine "$out/layouttk.app/Contents/Helpers/layouttk-engine" "$out/examples/precision"
           ditto -c -k --keepParent "$out" "$out.zip"
           ditto -x -k "$out.zip" "$RUNNER_TEMP/desktop-check"
           app="$RUNNER_TEMP/desktop-check/$PACKAGE/layouttk.app"
@@ -116,7 +117,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Unable to generate the Boolean exercise" }
           python desktop/examples/workbench.py --engine "$out/layouttk-engine.exe" "$out/examples/workbench"
           if ($LASTEXITCODE -ne 0) { throw "Unable to generate the workbench exercises" }
-          foreach ($file in 'examples/workbench/rings.gds', 'examples/workbench/masks.oas', 'examples/booleans/inputs.gds', 'examples/booleans/difference.oas', 'layouttk-engine.exe', 'Layouttk.exe', 'coreclr.dll', 'LICENSE',
+          python desktop/examples/precision.py --engine "$out/layouttk-engine.exe" "$out/examples/precision"
+          if ($LASTEXITCODE -ne 0) { throw "Unable to generate the precision exercises" }
+          foreach ($file in 'examples/precision/ring_bank.oas', 'examples/precision/alignment.gds', 'examples/workbench/rings.gds', 'examples/workbench/masks.oas', 'examples/booleans/inputs.gds', 'examples/booleans/difference.oas', 'layouttk-engine.exe', 'Layouttk.exe', 'coreclr.dll', 'LICENSE',
                    'examples/licenses/SiEPIC-MIT.txt', 'licenses/Microsoft.NETCore.App/LICENSE.TXT',
                    'licenses/Microsoft.WindowsDesktop.App/LICENSE') {
             if (!(Test-Path "$out/$file" -PathType Leaf)) { throw "Missing $file" }
@@ -144,6 +147,7 @@ jobs:
           "$RUNNER_TEMP/interop/bin/python" desktop/engine/tests/interop.py
           "$RUNNER_TEMP/interop/bin/python" desktop/engine/tests/verify_boolean_examples.py "$RUNNER_TEMP/$PACKAGE/examples/booleans"
           "$RUNNER_TEMP/interop/bin/python" desktop/engine/tests/verify_workbench.py "$RUNNER_TEMP/$PACKAGE/examples/workbench"
+          "$RUNNER_TEMP/interop/bin/python" desktop/engine/tests/verify_precision.py "$RUNNER_TEMP/$PACKAGE/examples/precision"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

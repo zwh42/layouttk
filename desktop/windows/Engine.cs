@@ -13,12 +13,16 @@ internal sealed record Layer(uint Number, uint Datatype, string? Name)
     public override string ToString() => $"{Number}/{Datatype}";
 }
 internal sealed record StoredGeometry(string Kind, long[][] Points, uint[] Layer, long? Width);
-internal sealed record Frame(Item[] Items, bool Truncated);
+internal sealed record Frame(Item[] Items, bool Truncated, long[][]? SnapPoints = null, bool SnapTruncated = false);
+internal sealed record RingParameters(uint[] Layer, long Radius, long Width, long Gap, long Length);
+internal sealed record Placement(string Target, long[] Origin, double Angle, bool Mirror,
+    double Magnification, bool Array, RingParameters? Pcell);
 internal sealed record Item(string Kind, uint[] Layer, long[][] Points, string? Text,
     string Cell, int Element, string Path, long[]? LocalBounds, int? InstanceElement,
     bool Editable = false, bool BooleanEligible = false);
-internal sealed record RuleReport(int Checked, int Skipped, bool Truncated, RuleIssue[] Issues);
-internal sealed record RuleIssue(string Rule, int[] Elements, long[] Bounds, ulong Actual, ulong Required);
+internal sealed record RuleReport(int Checked, int Skipped, bool Truncated, RuleIssue[] Issues, string[]? Notes = null);
+internal sealed record RuleIssue(string Rule, int[] Elements, long[] Bounds, ulong Actual, ulong Required,
+    string[]? Sources = null, long[]? Focus = null);
 internal sealed record Check(bool CanWrite, Diagnostic[] Diagnostics);
 internal sealed record Diagnostic(string? Cell, string Field, string Reason);
 internal sealed record Comparison(bool GeometryEqual, bool StoredEqual, bool LibraryPropertiesDiffer,
@@ -92,6 +96,9 @@ internal sealed class Engine : IDisposable
     public Task<Document> New() =>
         Send<Document>(id => new { id, op = "new", cell = "TOP", dbu_nm = 1.0 });
 
+    public Task<Document> AddCell(string name) =>
+        Send<Document>(id => new { id, op = "add_cell", name });
+
     public Task<Document> Draw(string cell, uint[] layer, string kind, long[][] points, long width) =>
         Send<Document>(id => kind == "path"
             ? new { id, op = "draw", cell, layer, kind, points, width }
@@ -133,6 +140,25 @@ internal sealed class Engine : IDisposable
 
     public Task<RuleReport> InspectRules(string cell, uint[] layer, long grid, long minWidth, long minSpace) =>
         Send<RuleReport>(id => new { id, op = "inspect_rules", cell, layer, grid, minWidth, minSpace });
+
+    public Task<RuleReport> Drc(string cell, uint[] layer, long grid, long minWidth, long minSpace, long minArea) =>
+        Send<RuleReport>(id => new { id, op = "drc", cell, layer, grid, minWidth, minSpace, minArea });
+
+    public Task<Placement> Instance(string cell, int element) =>
+        Send<Placement>(id => new { id, op = "instance", cell, element });
+
+    public Task<Document> Place(string cell, string target, long[] origin, double angle, bool mirror, int? element = null) =>
+        Send<Document>(id => element.HasValue
+            ? new { id, op = "place", cell, target, origin, angle, mirror, element }
+            : new { id, op = "place", cell, target, origin, angle, mirror });
+
+    public Task<Document> RemoveInstance(string cell, int element) =>
+        Send<Document>(id => new { id, op = "remove_instance", cell, element });
+
+    public Task<Document> RingPcell(string cell, long[] center, RingParameters parameters, int? element = null) =>
+        Send<Document>(id => element.HasValue
+            ? new { id, op = "ring_pcell", cell, center, parameters, element }
+            : new { id, op = "ring_pcell", cell, center, parameters });
 
     public Task<Document> Move(string cell, int element, long dx, long dy) =>
         Send<Document>(id => new { id, op = "move", cell, element, dx, dy });

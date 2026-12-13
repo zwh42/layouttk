@@ -51,7 +51,9 @@ struct Smoke {
         try await testTransforms(engine: engine)
         try await testLayerBooleans(engine: engine)
         try await testRingAndRules(engine: engine)
-        print("macOS smoke passed: canvas palettes, bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight, comparison, drawing, vertex edits, transforms, arrays, layers, booleans, microring, rule checks, undo/redo and Save As.")
+        try await testSnapPoints(engine: engine)
+        try await testPlacement(engine: engine)
+        print("macOS smoke passed: canvas palettes, bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight, comparison, drawing, vertex edits, transforms, arrays, layers, booleans, snapping, placements, ring PCells, hierarchy checks, undo/redo and Save As.")
     }
 
     static func testCanvasAppearance() {
@@ -428,5 +430,100 @@ struct Smoke {
         precondition(limited.truncated && limited.issues.count == 256)
         let undone = try await engine.undo()
         precondition(undone.revision == drawn.revision)
+    }
+
+    static func testSnapPoints(engine: Engine) async throws {
+        _ = try await engine.newLayout()
+        // A Double cannot preserve the low bit of this odd origin.
+        let x = 9_100_000_000_000_001, y = -x
+        _ = try await engine.draw(cell: "TOP", layer: [1, 0], kind: "path",
+                                  points: [[x, y], [x + 300, y], [x + 300, y + 151]], width: 20)
+        let window = [x - 100, y - 100, x + 500, y + 500]
+        let frame = try await engine.frame(cell: "TOP", window: window, scale: 1)
+        precondition(frame.snapTruncated == false && frame.items.count == 1)
+        // Only the horizontal segment has an integral midpoint. The stroked
+        // outline carries no editable vertices and provides no snap targets.
+        let targets = [[x, y, 0, 0], [x + 300, y, 0, 0], [x + 300, y + 151, 0, 0], [x + 150, y, 0, 1]]
+        precondition(Set(frame.snapPoints ?? []) == Set(targets))
+        let hidden = try await engine.frame(cell: "TOP", window: window, layers: [], scale: 1)
+        precondition(hidden.items.isEmpty && (hidden.snapPoints ?? []).isEmpty)
+    }
+
+    static func testPlacement(engine: Engine) async throws {
+        _ = try await engine.newLayout()
+        let parameters = RingParameters(layer: [7, 1], radius: 5000, width: 500, gap: 200, length: 16000)
+        let inserted = try await engine.ringPCell(cell: "TOP", center: [1000, -500], parameters: parameters)
+        let first = try await engine.instance(cell: "TOP", element: 0)
+        precondition(first.origin == [1000, -500] && first.angle == 0 && !first.mirror && !first.array)
+        precondition(first.magnification == 1 && first.pcell?.layer == [7, 1] && first.pcell?.gap == 200)
+        precondition(inserted.cells.count == 2 && inserted.topCells == ["TOP"])
+        let window = [-10000, -10000, 34000, 10000]
+        let placed = try await engine.frame(cell: "TOP", window: window, scale: 1)
+        precondition(placed.items.count == 5 && (placed.snapPoints ?? []).isEmpty)
+        precondition(placed.items.allSatisfy { $0.instanceElement == 0 && $0.editable != true })
+        let child = try await engine.frame(cell: first.target, window: window, scale: 1)
+        precondition(child.snapPoints?.contains([-8000, -5950, 4, 0]) == true)
+
+        let report = try await engine.drc(cell: "TOP", layer: [7, 1], grid: 0, minWidth: 0,
+                                          minSpace: 0, minArea: 8_100_000)
+        precondition(report.checked == 5 && report.skipped == 0 && !report.truncated)
+        let bus = report.issues.first { $0.rule == "area" && $0.actual == 8_000_000 }!
+        precondition(bus.required == 8_100_000 && bus.bounds == [-7000, -6450, 9000, -5950])
+        precondition(bus.sources?.contains(where: { $0.contains(first.target) }) == true)
+
+        _ = try await engine.place(cell: "TOP", target: first.target, origin: [24000, 1000], angle: 90, mirror: true)
+        let second = try await engine.instance(cell: "TOP", element: 1)
+        precondition(second.origin == [24000, 1000] && second.angle == 90 && second.mirror)
+        precondition(second.target == first.target && !second.array && second.magnification == 1)
+        let rotated = try await engine.frame(cell: "TOP", window: window, scale: 1)
+        // Mirror about X before rotating left sends (x,y) to (y,x).
+        precondition(rotated.items.contains {
+            $0.instanceElement == 1 && $0.points.contains([18050, -7000]) && $0.points.contains([18550, 9000])
+        })
+        let moved = try await engine.place(cell: "TOP", target: first.target, origin: [25000, 0],
+                                           angle: 0, mirror: false, element: 1)
+        let movedInfo = try await engine.instance(cell: "TOP", element: 1)
+        precondition(movedInfo.origin == [25000, 0] && movedInfo.angle == 0 && !movedInfo.mirror)
+        do {
+            _ = try await engine.place(cell: first.target, target: "TOP", origin: [0, 0], angle: 0, mirror: false)
+            fatalError("Accepted a cycle in the placement hierarchy")
+        } catch is EngineError {}
+
+        // Editing one reference to a shared generator must not change its sibling.
+        let changed = RingParameters(layer: [7, 1], radius: 5200, width: 600, gap: 300, length: 18000)
+        let updated = try await engine.ringPCell(cell: "TOP", center: [-500, 250], parameters: changed, element: 0)
+        let edited = try await engine.instance(cell: "TOP", element: 0)
+        let sibling = try await engine.instance(cell: "TOP", element: 1)
+        precondition(edited.target != first.target && edited.origin == [-500, 250])
+        precondition(edited.pcell?.gap == 300 && sibling.target == first.target && sibling.origin == [25000, 0])
+        let before = try await engine.undo()
+        precondition(before.revision == moved.revision)
+        let original = try await engine.instance(cell: "TOP", element: 0)
+        precondition(original.target == first.target && original.pcell?.radius == 5000)
+        let redone = try await engine.redo()
+        precondition(redone.revision == updated.revision)
+        let removed = try await engine.removeInstance(cell: "TOP", element: 1)
+        precondition(removed.cells.contains { $0.name == first.target })
+        let single = try await engine.frame(cell: "TOP", window: window, scale: 1)
+        precondition(single.items.count == 5 && single.items.allSatisfy { $0.instanceElement == 0 })
+        let restored = try await engine.undo()
+        precondition(restored.revision == updated.revision)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let copies = ["oas", "gds"].map { directory.appendingPathComponent("rings." + $0) }
+        for copy in copies { _ = try await engine.saveAs(copy) }
+        for copy in copies {
+            _ = try await engine.open(copy)
+            // Readers can reorder references. Resolve the edited record from
+            // the reopened hierarchy before checking its saved parameters.
+            let frame = try await engine.frame(cell: "TOP", window: window, scale: 1)
+            let element = frame.items.first { $0.cell == edited.target }!.instanceElement!
+            let loaded = try await engine.instance(cell: "TOP", element: element)
+            precondition(loaded.origin == edited.origin && loaded.pcell?.layer == changed.layer)
+            precondition(loaded.pcell?.radius == changed.radius && loaded.pcell?.width == changed.width)
+            precondition(loaded.pcell?.gap == changed.gap && loaded.pcell?.length == changed.length)
+        }
     }
 }

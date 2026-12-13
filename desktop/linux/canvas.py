@@ -115,6 +115,83 @@ class Camera:
         return [max(MIN, x - dx), max(MIN, y - dy), min(MAX, x + dx), min(MAX, y + dy)]
 
 
+SNAP_RADIUS = 9
+HANDLE_HINT = "Drag a vertex   ·   Click a diamond to insert   ·   Delete removes   ·   Esc exits"
+
+
+class SnapIndex:
+    """Bin the engine's exact targets once per frame, in logical screen pixels."""
+
+    def __init__(self, view, points):
+        self.view = view
+        self.buckets = {}
+        for x, y, element, kind in points:
+            u, v = view.screen(x, y)
+            if 0 <= u <= view.width and 0 <= v <= view.height:
+                key = int(u // SNAP_RADIUS), int(v // SNAP_RADIUS)
+                self.buckets.setdefault(key, []).append((u, v, x, y, element, kind))
+
+    def nearest(self, x, y, exclude):
+        best = (SNAP_RADIUS**2, 2)
+        hit = None
+        i, j = int(x // SNAP_RADIUS), int(y // SNAP_RADIUS)
+        for col in (i - 1, i, i + 1):
+            for row in (j - 1, j, j + 1):
+                for u, v, wx, wy, element, kind in self.buckets.get((col, row), ()):
+                    # Kind 0 (vertex) wins a tie with kind 1 (midpoint).
+                    rank = ((x - u) ** 2 + (y - v) ** 2, kind)
+                    if element != exclude and rank < best:
+                        best, hit = rank, ((wx, wy), kind)
+        return hit
+
+
+@dataclass
+class VertexEdit:
+    """The geometry response is immutable. Only the temporary drag target changes."""
+
+    element: int
+    points: tuple
+    width: int | None
+    active: int | None = None
+    hover: tuple | None = None
+    drag: tuple | None = None
+    target: tuple | None = None
+    snap_kind: int | None = None
+
+    def midpoints(self, view):
+        if len(self.points) >= 4096:
+            return
+        edges = len(self.points) - (self.width is not None)
+        for i in range(edges):
+            x, y = self.points[i]
+            u, v = self.points[(i + 1) % len(self.points)]
+            # Inserting a midpoint must never bend an edge by rounding.
+            if (x + u) % 2 or (y + v) % 2:
+                continue
+            if math.hypot(x - u, y - v) >= 24 * view.scale:
+                yield i + 1, ((x + u) // 2, (y + v) // 2)
+
+    def hit(self, view, x, y):
+        best, hit = (8**2, 2), None
+        for insert, points in ((False, enumerate(self.points)), (True, self.midpoints(view))):
+            for index, point in points:
+                u, v = view.screen(*point)
+                rank = ((x - u) ** 2 + (y - v) ** 2, insert)
+                if rank < best:
+                    best, hit = rank, (index, insert, point)
+        return hit
+
+    def replacement(self):
+        points = list(self.points)
+        if self.drag and self.target is not None:
+            index, insert, _ = self.drag
+            if insert:
+                points.insert(index, self.target)
+            else:
+                points[index] = self.target
+        return points
+
+
 def outline(ctx, camera, item):
     pts = item["points"]
     if item["kind"] == "text":
@@ -222,7 +299,7 @@ def draw_grid(ctx, view, nm, palette, grid=1):
 
 
 class Canvas(Gtk.DrawingArea):
-    def __init__(self, refresh, details, cursor, draw=None, translate=None):
+    def __init__(self, refresh, details, cursor, draw=None, translate=None, reshape=None):
         super().__init__(hexpand=True, vexpand=True, focusable=True)
         self.refresh, self.details, self.cursor = refresh, details, cursor
         self.view = Camera(1, 1)
@@ -234,6 +311,11 @@ class Canvas(Gtk.DrawingArea):
         self.bounds = None
         self.submit = draw
         self.translate = translate
+        self.reshape = reshape
+        self.handles = None
+        self.smart_snap = True
+        self.snap_truncated = self.alt = False
+        self.snaps = None
         self.drag_delta = None
         self.tool = "inspect"
         self.expand_labels = False
@@ -276,6 +358,7 @@ class Canvas(Gtk.DrawingArea):
         self.add_controller(wheel)
         keys = Gtk.EventControllerKey.new()
         keys.connect("key-pressed", self._key)
+        keys.connect("key-released", self._release_key)
         self.add_controller(keys)
 
     @property
@@ -295,6 +378,7 @@ class Canvas(Gtk.DrawingArea):
         self.grab_focus()
 
     def clear(self, keep_selection=False):
+        self.handles = None
         self.drag_delta = self.marquee_end = self.marker = None
         self.end = self.start = self.press = None
         self.draft.clear()
@@ -305,10 +389,14 @@ class Canvas(Gtk.DrawingArea):
         self.queue_draw()
 
     def _cursor_shape(self):
+        if self.handles:
+            self.set_cursor_from_name("grab" if self.handles.hover else "default")
+            return
         name = {"inspect": "default", "pan": "grab"}.get(self.tool, "crosshair")
         self.set_cursor_from_name("crosshair" if self.measure else name)
 
     def clear_scene(self):
+        self.set_snaps([], False)
         self.truncated = False
         self.scene = None
         self.items = []
@@ -348,23 +436,109 @@ class Canvas(Gtk.DrawingArea):
             low += 1
         return max(-(-MIN // self.step), min(MAX // self.step, low)) * self.step
 
-    def snapped(self, x, y):
+    def set_snaps(self, points, truncated):
+        self.snaps = SnapIndex(self.view, points) if points else None
+        self.snap_truncated = truncated
+        if self.pointer and not self.press and (self.handles or self.tool in DRAW_TOOLS):
+            self._motion(None, *self.pointer)
+        self.queue_draw()
+
+    def _target(self, x, y, alt=None):
+        bypass = self.alt if alt is None else alt
+        if self.smart_snap and not bypass and self.snaps and self.snaps.view == self.view:
+            target = self.snaps.nearest(x, y, self.handles.element if self.handles else None)
+            if target:
+                return target
+
         def snap(axis, pixels):
             offset = pixels * self.view.scale + self.view.fraction[axis]
             return self._snap(offset, self.view.center[axis])
 
-        return snap(0, x - self.view.width / 2), snap(1, self.view.height / 2 - y)
+        return (snap(0, x - self.view.width / 2), snap(1, self.view.height / 2 - y)), None
+
+    def snapped(self, x, y, alt=None):
+        return self._target(x, y, alt)[0]
+
+    def start_handles(self, element, geometry):
+        # Never read editable points from a simplified frame or stroked outline.
+        self.set_tool("inspect")
+        points = tuple(tuple(p) for p in geometry["points"])
+        self.handles = VertexEdit(element, points, geometry.get("width"))
+        self.details(HANDLE_HINT)
+        self.queue_draw()
+
+    def _commit_handles(self, points):
+        edit = self.handles
+        edit.drag = edit.hover = edit.target = edit.snap_kind = None
+        self.press = None
+        self._cursor_shape()
+        self.queue_draw()
+        if self.reshape and tuple(points) != edit.points:
+            self.reshape(edit.element, [list(point) for point in points], edit.width)
+
+    def _select_handle(self, x, y):
+        edit = self.handles
+        hit = edit.hover = edit.hit(self.view, x, y)
+        edit.drag = edit.target = None
+        if hit is None:
+            edit.active = None
+            self.details(HANDLE_HINT)
+        else:
+            index, insert, point = hit
+            if insert:
+                points = list(edit.points)
+                points.insert(index, point)
+                self._commit_handles(points)
+            else:
+                edit.active = index
+                self.details(
+                    f"Vertex {index + 1} of {len(edit.points)}   ·   {point} DBU   ·   Delete"
+                )
+
+    def _delete_handle(self):
+        edit = self.handles
+        if self.press is not None:
+            return
+        if edit.active is None:
+            self.details("Click a vertex to select it first.")
+            return
+        minimum = 2 if edit.width is not None else 3
+        if len(edit.points) <= minimum:
+            self.details(f"Keep at least {minimum} vertices.")
+            return
+        points = list(edit.points)
+        points.pop(edit.active)
+        self._commit_handles(points)
 
     def _motion(self, controller, x, y):
         self.pointer = x, y
-        drawing = self.tool in DRAW_TOOLS
-        wx, wy = self.snapped(x, y) if drawing else self.view.world(x, y)
-        self.cursor(f"{wx:,}   {wy:,}  DBU")
-        if drawing or (self.start and not self.end):
+        if controller is not None:
+            self.alt = bool(controller.get_current_event_state() & Gdk.ModifierType.ALT_MASK)
+        edit = self.handles
+        kind = None
+        snapping = self.tool in DRAW_TOOLS or (edit and edit.drag and self.dragging)
+        if snapping:
+            point, kind = self._target(x, y)
+            if edit:
+                edit.target, edit.snap_kind = point, kind
+        else:
+            point = self.view.world(x, y)
+            if edit and not self.press:
+                edit.hover = edit.hit(self.view, x, y)
+                if edit.hover:
+                    point = edit.hover[2]
+                self._cursor_shape()
+        prefix = ("Vertex", "Midpoint")[kind] + "   " if kind is not None else ""
+        if snapping and self.smart_snap and not self.alt and self.snap_truncated:
+            prefix = "Partial snap   ·   " + prefix
+        self.cursor(f"{prefix}{point[0]:,}   {point[1]:,}  DBU")
+        if edit or self.tool in DRAW_TOOLS or (self.start and not self.end):
             self.queue_draw()
 
     def _leave(self, controller):
         self.pointer = None
+        if self.handles:
+            self.handles.hover = None
         self.cursor("")
         self.queue_draw()
 
@@ -377,9 +551,16 @@ class Canvas(Gtk.DrawingArea):
         self.press = x, y
         self.dragging = False
         self.middle = drag.get_button() == Gdk.BUTTON_MIDDLE
-        self.extend = bool(drag.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
+        state = drag.get_current_event_state()
+        self.extend = bool(state & Gdk.ModifierType.SHIFT_MASK)
+        self.alt = bool(state & Gdk.ModifierType.ALT_MASK)
         self.drag_delta = self.marquee_end = None
-        if (
+        if self.tool in DRAW_TOOLS:
+            self.press_target = self.snapped(x, y)
+        if self.handles:
+            self.handles.drag = None if self.middle else self.handles.hit(self.view, x, y)
+            self.handles.target = None
+        elif (
             not self.middle
             and not self.extend
             and self.tool == "inspect"
@@ -394,7 +575,10 @@ class Canvas(Gtk.DrawingArea):
         if self.press is None or (not self.dragging and math.hypot(dx, dy) < 3):
             return
         self.dragging = True
-        if self.drag_delta is not None:
+        if self.handles and self.handles.drag:
+            self.set_cursor_from_name("grabbing")
+            self._motion(drag, self.press[0] + dx, self.press[1] + dy)
+        elif self.drag_delta is not None:
             self.set_cursor_from_name("move")
             self.drag_delta = (
                 self._snap(dx * self.origin.scale),
@@ -409,7 +593,7 @@ class Canvas(Gtk.DrawingArea):
             self.queue_draw()
         elif not self.middle and self.tool == "rectangle":
             if not self.draft:
-                self.draft.append(self.snapped(*self.press))
+                self.draft.append(self.press_target)
             self._motion(drag, self.press[0] + dx, self.press[1] + dy)
         else:
             self.set_cursor_from_name("grabbing")
@@ -420,7 +604,13 @@ class Canvas(Gtk.DrawingArea):
             return
         if self.dragging or math.hypot(dx, dy) >= 3:
             self._update(drag, dx, dy)
-            if self.drag_delta is not None:
+            if self.handles and self.handles.drag:
+                if self.origin == self.view:
+                    self._commit_handles(self.handles.replacement())
+                else:
+                    self.clear(keep_selection=True)
+                    self.details("View changed. Start a new vertex edit.")
+            elif self.drag_delta is not None:
                 delta, self.drag_delta = self.drag_delta, None
                 self.queue_draw()
                 if any(delta):
@@ -439,6 +629,9 @@ class Canvas(Gtk.DrawingArea):
                 # The first tap may already have closed the polygon.
                 if self.draft:
                     self.finish()
+            elif self.tool in DRAW_TOOLS:
+                self._vertex(self.press_target)
+                self.queue_draw()
             else:
                 self.click(*self.press, extend=self.extend)
         self.press = None
@@ -446,10 +639,20 @@ class Canvas(Gtk.DrawingArea):
         self._cursor_shape()
 
     def _wheel(self, controller, dx, dy):
-        if self.drag_delta is not None or self.marquee_end is not None:
+        if (
+            self.drag_delta is not None
+            or self.marquee_end is not None
+            or (self.handles and self.handles.drag)
+        ):
             return True
         self.zoom(math.exp(max(-1.5, min(1.5, dy * 0.23))), self.pointer)
         return True
+
+    def _release_key(self, controller, key, keycode, modifiers):
+        if key in (Gdk.KEY_Alt_L, Gdk.KEY_Alt_R):
+            self.alt = False
+            if self.pointer:
+                self._motion(None, *self.pointer)
 
     def _key(self, controller, key, keycode, modifiers):
         steps = {
@@ -458,11 +661,20 @@ class Canvas(Gtk.DrawingArea):
             Gdk.KEY_Up: (0, 1),
             Gdk.KEY_Down: (0, -1),
         }
-        if key in steps:
+        if key in (Gdk.KEY_Alt_L, Gdk.KEY_Alt_R):
+            self.alt = True
+            if self.pointer:
+                self._motion(None, *self.pointer)
+            return False
+        if self.handles and key in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete, Gdk.KEY_BackSpace):
+            self._delete_handle()
+        elif key in steps:
             x, y = steps[key]
             self.move(self.view.moved(x * 64 * self.view.scale, y * 64 * self.view.scale))
         elif key == Gdk.KEY_Escape:
-            if self.drag_delta is not None or self.marquee_end is not None:
+            if self.handles:
+                self.clear(keep_selection=True)
+            elif self.drag_delta is not None or self.marquee_end is not None:
                 self.press = self.drag_delta = self.marquee_end = None
                 self._cursor_shape()
                 self.queue_draw()
@@ -510,7 +722,9 @@ class Canvas(Gtk.DrawingArea):
                 )
 
     def click(self, x, y, extend=False):
-        if self.measure:
+        if self.handles:
+            self._select_handle(x, y)
+        elif self.measure:
             p = self.view.world(x, y)
             if not self.start or self.end:
                 self.start, self.end = p, None
@@ -676,7 +890,9 @@ class Canvas(Gtk.DrawingArea):
             ctx.set_source_surface(image, -old.width / 2, -old.height / 2)
             ctx.paint()
             ctx.restore()
-        if len(self.selection) > 2:
+        if self.handles:
+            self._draw_handles(ctx)
+        elif len(self.selection) > 2:
             self._group_outline(ctx)
         elif self.selection:
             self._highlight(ctx, self.selected, "A")
@@ -818,7 +1034,7 @@ class Canvas(Gtk.DrawingArea):
         ctx.save()
         points = [self.view.screen(*point) for point in self.draft]
         if self.pointer:
-            target = self.snapped(*self.pointer)
+            target, kind = self._target(*self.pointer)
             hover = self.view.screen(*target)
             if not points or hover != points[-1]:
                 points.append(hover)
@@ -850,8 +1066,94 @@ class Canvas(Gtk.DrawingArea):
             ctx.set_dash([])
         for point in points:
             self._handle(ctx, *point)
+        if self.pointer and kind is not None:
+            self._snap_glyph(ctx, hover, kind)
         if self.tool == "rectangle" and self.draft and self.pointer:
             dx, dy = (abs(a - b) for a, b in zip(self.draft[0], target))
             text = f"{dx:,} × {dy:,} DBU"
             self._readout(ctx, text, hover[0] + 12, hover[1] - 12, self.palette.layers[0])
+        ctx.restore()
+
+    def _diamond(self, ctx, x, y, radius):
+        ctx.move_to(x, y - radius)
+        ctx.line_to(x + radius, y)
+        ctx.line_to(x, y + radius)
+        ctx.line_to(x - radius, y)
+        ctx.close_path()
+
+    def _snap_glyph(self, ctx, point, kind):
+        x, y = point
+        if kind == 0:
+            ctx.rectangle(x - 7, y - 7, 14, 14)
+        else:
+            self._diamond(ctx, x, y, 10)
+        ctx.set_line_width(4)
+        ctx.set_source_rgb(*self.palette.background)
+        ctx.stroke_preserve()
+        ctx.set_line_width(2)
+        ctx.set_source_rgb(*self.palette.ink)
+        ctx.stroke()
+
+    def _draw_handles(self, ctx):
+        edit = self.handles
+        violet = self.palette.layers[0]
+        base = self.palette.background
+        points = [self.view.screen(*p) for p in edit.replacement()]
+        ctx.save()
+        ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        ctx.move_to(*points[0])
+        for point in points[1:]:
+            ctx.line_to(*point)
+        if edit.width is None:
+            ctx.close_path()
+        elif edit.target is not None:
+            ctx.set_source_rgba(*violet, 0.22)
+            ctx.set_line_width(
+                min(edit.width / self.view.scale, 4 * max(self.view.width, self.view.height))
+            )
+            ctx.stroke_preserve()
+        ctx.set_source_rgb(*base)
+        ctx.set_line_width(4)
+        ctx.stroke_preserve()
+        ctx.set_source_rgb(*violet)
+        ctx.set_line_width(2)
+        ctx.stroke()
+
+        if edit.target is None:
+            for _, midpoint in edit.midpoints(self.view):
+                x, y = self.view.screen(*midpoint)
+                if -5 <= x <= self.view.width + 5 and -5 <= y <= self.view.height + 5:
+                    self._diamond(ctx, x, y, 4)
+            ctx.set_source_rgb(*base)
+            ctx.fill_preserve()
+            ctx.set_source_rgb(*violet)
+            ctx.set_line_width(1.5)
+            ctx.stroke()
+        for x, y in points:
+            if -6 <= x <= self.view.width + 6 and -6 <= y <= self.view.height + 6:
+                ctx.new_sub_path()
+                ctx.arc(x, y, 4.5, 0, math.tau)
+        ctx.set_source_rgb(*violet)
+        ctx.fill_preserve()
+        ctx.set_line_width(1.5)
+        ctx.set_source_rgb(*base)
+        ctx.stroke()
+
+        if edit.active is not None and edit.target is None:
+            ctx.arc(*points[edit.active], 7, 0, math.tau)
+            ctx.set_line_width(2)
+            ctx.set_source_rgb(*self.palette.ink)
+            ctx.stroke()
+        if edit.target is not None:
+            x, y = self.view.screen(*edit.target)
+            if edit.snap_kind is not None:
+                self._snap_glyph(ctx, (x, y), edit.snap_kind)
+            label = f"{edit.target[0]:,}   {edit.target[1]:,} DBU"
+            self._readout(ctx, label, x + 15, y - 14, violet)
+        elif edit.hover:
+            index, insert, point = edit.hover
+            x, y = self.view.screen(*point)
+            self._snap_glyph(ctx, (x, y), int(insert))
+            label = "Insert" if insert else f"Vertex {index + 1}"
+            self._readout(ctx, label, x + 15, y - 14, violet)
         ctx.restore()

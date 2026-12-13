@@ -31,6 +31,7 @@ public sealed partial class LayoutCanvas
     internal void Choose(Mode tool)
     {
         CancelDraft();
+        ClearHandles();
         Tool = tool;
         first = second = null;
         Cursor = ToolCursor;
@@ -45,20 +46,13 @@ public sealed partial class LayoutCanvas
         InvalidateVisual();
     }
 
-    // Quantize in DBU before conversion to long, including negative coordinates and edge windows.
-    internal World Snap(Point point)
-    {
-        var at = Current.At(point);
-        return new(SnapDbu(at.X), SnapDbu(at.Y));
-    }
-
     private decimal SnapDbu(decimal n) => Math.Clamp(decimal.Round(n / GridStep, MidpointRounding.AwayFromZero),
         long.MinValue / GridStep, long.MaxValue / GridStep) * GridStep;
 
     private void StartVertex(Point point, bool doubleClick)
     {
         if (CanStartDrawing?.Invoke() == false) return;
-        var position = Snap(point);
+        var position = LiveTarget(point).Position;
         if (Tool == Mode.Rectangle)
         {
             vertices.Clear();
@@ -72,7 +66,7 @@ public sealed partial class LayoutCanvas
     private void FinishRectangle(Point end)
     {
         if (vertices.Count != 1) return;
-        var opposite = Snap(end);
+        var opposite = LiveTarget(end).Position;
         if (vertices[0].X == opposite.X || vertices[0].Y == opposite.Y)
         {
             CancelDraft();
@@ -102,7 +96,8 @@ public sealed partial class LayoutCanvas
     private void DrawDraft(DrawingContext dc)
     {
         if (!IsDrawing || !IsMouseOver && vertices.Count == 0) return;
-        var snap = Snap(cursor);
+        var target = LiveTarget(cursor);
+        var snap = target.Position;
         var tip = Current.Screen(snap);
         if (vertices.Count != 0)
         {
@@ -137,7 +132,7 @@ public sealed partial class LayoutCanvas
             foreach (var vertex in vertices)
                 dc.DrawEllipse(Backdrop, palette.Selection, Current.Screen(vertex), 3.5, 3.5);
         }
-        dc.DrawEllipse(palette.Selection.Brush, new Pen(Backdrop, 1), tip, 4, 4);
+        DrawTarget(dc, target);
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)

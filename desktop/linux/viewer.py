@@ -1,6 +1,5 @@
 """GTK 4 shell. The native controls hold UI state only."""
 
-
 import re
 import sys
 from pathlib import Path
@@ -116,9 +115,11 @@ class Navigator(Gtk.Paned):
         self.tree = Gtk.ListView(factory=factory, single_click_activate=True)
         self.tree.connect("activate", self._select)
         self.tree.add_css_class("navigation-sidebar")
+        add_cell = action_button("add-cell", "New Cell (Ctrl+Shift+N)", True)
+        add_cell.add_css_class("flat")
         self.set_start_child(
             box(
-                box(heading("Cells"), self.count),
+                box(heading("Cells"), self.count, add_cell),
                 self.search,
                 scroll(self.tree),
                 vertical=True,
@@ -176,6 +177,22 @@ class Navigator(Gtk.Paned):
         self.search.set_text("")
         self._filter()
         return self.set_layers(report["layers"], reset=True)
+
+    def update_hierarchy(self, report):
+        cells = {row["name"]: row for row in report["cells"]}
+        roots = report["top_cells"] or list(cells)
+        changed = (
+            roots != self.roots
+            or cells.keys() != self.cells.keys()
+            or any(
+                cell["dependencies"] != self.cells[name]["dependencies"]
+                for name, cell in cells.items()
+            )
+        )
+        self.cells, self.roots = cells, roots
+        if changed:
+            self.count.set_text(f"{len(cells):,}")
+            self._filter()
 
     def set_layers(self, layers, reset=False, reveal=None):
         # Preserve existing filters by key even when indices shift on undo.
@@ -312,6 +329,26 @@ class Navigator(Gtk.Paned):
         if self.tree.get_model().get_n_items():
             self._select(self.tree, 0)
 
+    def show_path(self, trail):
+        model = self.tree.get_model()
+        if not model:
+            return
+        start = 0
+        for depth, name in enumerate(trail):
+            for i in range(start, model.get_n_items()):
+                row = model.get_item(i)
+                if row.get_depth() < depth:
+                    break
+                if row.get_depth() == depth and row.get_item().get_string() == name:
+                    if depth == len(trail) - 1:
+                        model.set_selected(i)
+                    else:
+                        row.set_expanded(True)
+                    start = i + 1
+                    break
+            else:
+                return
+
     def _select(self, tree, position):
         name = tree.get_model().get_item(position).get_item().get_string()
         self.activate(name)
@@ -341,6 +378,9 @@ class Viewer(Gtk.ApplicationWindow):
         self.set_size_request(820, 540)
         self.engine = Engine()
         self.path = self.cell = None
+        self.parents = []
+        self.instance_key = self.instance_info = self.instance_token = None
+        self.resume_handles = None
         self.epoch = 0
         self.busy = self.confirming = False
         self.editable = self.dirty = self.can_undo = self.can_redo = False
@@ -356,7 +396,12 @@ class Viewer(Gtk.ApplicationWindow):
         self.inspector = Inspector(self.drawing, self.show_issue, self.close_issues)
         self.nav = Navigator(self.choose_cell, self.layers_changed, self.drawing)
         self.canvas = Canvas(
-            self.refresh, self._detail, self.cursor.set_text, self.draw, self.translate
+            self.refresh,
+            self._detail,
+            self.cursor.set_text,
+            self.draw,
+            self.translate,
+            self.reshape,
         )
         self.overview = Overview(self.canvas)
         viewport = Gtk.Overlay(child=self.canvas, hexpand=True, vexpand=True)
@@ -398,8 +443,17 @@ class Viewer(Gtk.ApplicationWindow):
             always_show_arrow=True,
             tooltip_text="Cell and selection tools",
         )
+        self.snap = action_button(
+            "smart-snap",
+            "Smart Snap (Ctrl+Shift+G) · Hold Alt for grid only",
+            True,
+            "Snap",
+            toggle=True,
+        )
+        self.snap.add_css_class("flat")
         tools = box(
             self.strip,
+            self.snap,
             menu,
             Gtk.Separator(orientation=Gtk.Orientation.VERTICAL),
             action_button("inspector", "Toggle Inspector (Ctrl+I)", True, toggle=True),
@@ -441,6 +495,7 @@ class Viewer(Gtk.ApplicationWindow):
     def _compact_tools(self, *_):
         # The compact strip retains the active label, icons and keyboard hints.
         compact = self.get_width() < 1020
+        self.snap.get_child().get_last_child().set_visible(not compact)
         for widget in self.strip:
             if isinstance(widget, Gtk.ToggleButton):
                 widget.get_child().get_last_child().set_visible(not compact or widget.get_active())
@@ -526,6 +581,21 @@ class Viewer(Gtk.ApplicationWindow):
         action("vertices", self.edit_vertices, "<Control><Shift>e")
         action("boolean", lambda: self.edit_dialog("boolean"), "<Control><Shift>b")
         action("delete", self.delete)
+        action("handles", lambda: self.edit_vertices(True), "<Control><Alt>e")
+        action("smart-snap", self.smart_snap, "<Control><Shift>g", state=True)
+        action("enter-cell", self.enter_cell, "<Control>bracketright")
+        action("back", self.back, "<Control>bracketleft")
+        action(
+            "edit-instance",
+            lambda: workflow(self, "place", instance=self.instance_info),
+            "<Control><Shift>p",
+        )
+        action(
+            "edit-pcell",
+            lambda: workflow(self, "ring_pcell", instance=self.instance_info),
+            "<Control><Shift>c",
+        )
+        action("remove-instance", self.remove_instance)
         for op, _, accelerator in WORKFLOWS:
             action(op.replace("_", "-"), lambda op=op: workflow(self, op), accelerator)
         for op, _, accelerator in TRANSFORMS:
@@ -554,6 +624,9 @@ class Viewer(Gtk.ApplicationWindow):
     def header(self):
         bar = Gtk.HeaderBar(title_widget=box(self.title_label, self.subtitle, vertical=True, gap=1))
         bar.pack_start(action_button("sidebar", "Toggle sidebar (Ctrl+B)", True, toggle=True))
+        self.parent_button = action_button("back", "Back to parent cell (Ctrl+[)", True)
+        self.parent_button.set_visible(False)
+        bar.pack_start(self.parent_button)
         bar.pack_start(action_button("new", "New layout (Ctrl+N)", True))
         bar.pack_start(action_button("open", "Open layout (Ctrl+O)", True, "Open"))
         history = box(
@@ -638,6 +711,7 @@ class Viewer(Gtk.ApplicationWindow):
             "compare",
             "ruler",
             "tool",
+            "smart-snap",
             "fit",
             "sidebar",
             "inspector",
@@ -652,11 +726,35 @@ class Viewer(Gtk.ApplicationWindow):
 
         self._edit_actions()
 
+    def _inspect_instance(self, element):
+        # A delayed reply must never qualify a newly picked record for editing.
+        key = (self.cell, self.revision, element) if element is not None else None
+        if self.instance_key == key:
+            return
+        self.instance_key = key
+        self.instance_info = None
+        token = self.instance_token = object()
+        if key is None:
+            return
+
+        def received(result, error):
+            if token is not self.instance_token:
+                return
+            if error:
+                self._detail(error)
+            else:
+                self.instance_info = result
+                self._edit_actions()
+
+        self.engine.request("instance", received, cell=self.cell, element=element)
+
     def _edit_actions(self):
         item = self.canvas.selected or {}
-        movable = item.get("instance_element") is not None and item["kind"] != "proxy"
         selection = self.canvas.selection
         single = len(selection) == 1
+        self._inspect_instance(item.get("instance_element") if single else None)
+        instance = self.instance_info
+        movable = bool(instance and not instance["array"] and item["kind"] != "proxy")
         geometry = 0 < len(selection) <= 4096 and all(i.get("editable") for i in selection)
         combine = len(selection) == 2 and all(i.get("boolean_eligible") for i in selection)
         available = {
@@ -666,17 +764,33 @@ class Viewer(Gtk.ApplicationWindow):
             "boolean": combine,
             "duplicate": geometry,
             "relayer": geometry,
-            "delete": geometry,
-            "move": single and movable,
+            "delete": geometry and not self.canvas.handles,
+            "move": movable,
+            "handles": geometry and single,
+            "enter-cell": bool(instance),
+            "edit-instance": movable,
+            "edit-pcell": movable and bool(instance.get("pcell")),
+            "remove-instance": movable,
             "set-text": single and item.get("kind") == "text",
         }
-        self.inspector.update_selection(self.cell, self.canvas, available)
+        self.inspector.update_selection(
+            self.cell,
+            self.canvas,
+            available,
+            instance,
+            self.cell is not None and self.cell not in self.nav.roots,
+        )
         for name, enabled in (
             ("save-as", self.cell is not None or self.path is not None),
             *((key, value) for key, value in available.items() if key != "transform"),
             *((op.replace("_", "-"), geometry) for op, _, _ in TRANSFORMS),
             ("layer-boolean", len(self.nav.layer_keys) >= 2),
             ("ring", self.cell is not None),
+            ("ring-pcell", self.cell is not None),
+            ("place", len(self.nav.cells) > 1),
+            ("add-cell", self.cell is not None or self.path is not None),
+            ("back", bool(self.parents)),
+            ("drc", bool(self.nav.layer_keys)),
             ("inspect-rules", bool(self.nav.layer_keys)),
             ("undo", self.can_undo),
             ("redo", self.can_redo),
@@ -785,6 +899,8 @@ class Viewer(Gtk.ApplicationWindow):
                     self.refresh()
                 return
             self.path = path.absolute() if path else None
+            self.parents.clear()
+            self.parent_button.set_visible(False)
             self.saved_revision = 0
             self._history(report)
             self.canvas.nm = report["dbu_nm"]
@@ -881,11 +997,8 @@ class Viewer(Gtk.ApplicationWindow):
     def draw(self, kind, points):
         try:
             layer = self.drawing.target()
-            step = unsigned(self.drawing.step, positive=True)
-            if any(coord % step for point in points for coord in point):
-                raise ValueError(
-                    "The snap grid changed. Start the shape again on the current grid."
-                )
+            # Object snapping may intentionally land between grid lines.
+            unsigned(self.drawing.step, positive=True)
             params = (
                 {"width": unsigned(self.drawing.width, positive=True)} if kind == "path" else {}
             )
@@ -897,6 +1010,7 @@ class Viewer(Gtk.ApplicationWindow):
     def _canvas_key(self, _, key, keycode, modifiers):
         if (
             key in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete)
+            and not self.canvas.handles
             and self.lookup_action("delete").get_enabled()
         ):
             self.delete()
@@ -917,7 +1031,28 @@ class Viewer(Gtk.ApplicationWindow):
             return
         self.edit("translate", cell=self.cell, elements=self._elements(), dx=dx, dy=dy)
 
-    def edit_vertices(self):
+    def smart_snap(self, active):
+        self.canvas.smart_snap = active
+        self.canvas.queue_draw()
+        self.canvas.grab_focus()
+        self._detail(
+            "Snap to vertices and midpoints · Alt for grid only" if active else "Grid snap only"
+        )
+
+    def reshape(self, element, points, width):
+        try:
+            unsigned(self.drawing.step, positive=True)
+        except ValueError as exc:
+            self.error(str(exc))
+            return
+        fields = {"width": width} if width is not None else {}
+        self.edit("reshape", cell=self.cell, element=element, points=points, **fields)
+
+    def edit_vertices(self, handles=False):
+        if handles and self.canvas.handles:
+            self.canvas.clear(keep_selection=True)
+            self.canvas.grab_focus()
+            return
         # Frame points can be simplified, transformed or a stroked outline.
         # Only edit the defining coordinates returned by the worker.
         cell, element = self.cell, self.canvas.selected["element"]
@@ -928,6 +1063,10 @@ class Viewer(Gtk.ApplicationWindow):
             self.refresh()
             if error:
                 self.error(error)
+            elif handles:
+                self.measure(False)
+                self.canvas.start_handles(element, report)
+                self.canvas.grab_focus()
             else:
                 self.edit_dialog("reshape", report)
 
@@ -1128,6 +1267,8 @@ class Viewer(Gtk.ApplicationWindow):
         dialog.present()
 
     def reset_scene(self):
+        self.instance_key = self.instance_info = self.instance_token = None
+        self.resume_handles = None
         self.overview.clear()
         self.close_issues()
         self.canvas.clear_scene()
@@ -1137,7 +1278,7 @@ class Viewer(Gtk.ApplicationWindow):
         self.canvas.marker = None
         self.canvas.queue_draw()
 
-    def inspect_rules(self, **fields):
+    def inspect_rules(self, op="inspect_rules", **fields):
         self._busy(True)
 
         def inspected(result, error):
@@ -1149,10 +1290,13 @@ class Viewer(Gtk.ApplicationWindow):
             self.canvas.clear()
             self.checked_layer = tuple(fields["layer"])
             self.lookup_action("inspector").change_state(GLib.Variant("b", True))
-            self.inspector.show_report(result, self.checked_layer)
-            self._detail("Advisory checks for direct shapes in this cell")
+            self.inspector.show_report(result, self.checked_layer, op)
+            self._detail(
+                "Advisory checks for "
+                + ("placed hierarchy" if op == "drc" else "direct shapes in this cell")
+            )
 
-        self.engine.request("inspect_rules", inspected, **fields)
+        self.engine.request(op, inspected, **fields)
 
     def show_issue(self, issue):
         if self.checked_layer not in self.nav.visible_layers:
@@ -1160,32 +1304,53 @@ class Viewer(Gtk.ApplicationWindow):
             self.nav.filter_layers()
             self.overview.clear()
             self.canvas.clear_scene()
-        left, bottom, right, top = issue["bounds"]
-        pad = max(1, max(right - left, top - bottom, issue["required"]) // 4)
+        focus = issue.get("focus") or issue["bounds"]
+        left, bottom, right, top = focus
+        scale = 1 if issue["rule"] == "area" else issue["required"]
+        pad = max(1, max(right - left, top - bottom, scale) // 4)
         view = self.canvas.view.fit([left - pad, bottom - pad, right + pad, top + pad])
-        self.canvas.marker = tuple(issue["bounds"])
+        self.canvas.marker = tuple(focus)
         self.canvas.move(view)
-        self._detail(f"Advisory marker  ·  {RULES[issue['rule']]}  ·  {issue['actual']} DBU")
+        units = "DBU²" if issue["rule"] == "area" else "DBU"
+        scope = " · ".join(issue.get("sources", []))
+        self._detail(
+            f"{RULES[issue['rule']]}  ·  {issue['actual']} {units}  ·  {scope}".rstrip(" ·")
+        )
 
     def edit(self, op, **fields):
         if self.busy:
             return
         self._busy(True)
 
+        resume = fields["element"] if op == "reshape" and self.canvas.handles else None
+
         def edited(report, error):
             if not error:
                 self._history(report)
-                # Geometry changes may add and remove layers. Retain expansion,
-                # search, unrelated visibility filters and camera.
-                for cell in report["cells"]:
-                    self.nav.cells[cell["name"]] = cell
+                # Refresh the tree only when dependencies changed. PCell undo
+                # can remove the definition currently open in the viewport.
+                self.nav.update_hierarchy(report)
+                self.parents = [entry for entry in self.parents if entry[0] in self.nav.cells]
+                lost_definition = self.cell not in self.nav.cells
+                if lost_definition:
+                    self.cell = (
+                        self.parents.pop()[0] if self.parents else next(iter(self.nav.roots), None)
+                    )
+                if op == "add_cell":
+                    self.cell = fields["name"]
+                    self.parents.clear()
+                    self.nav.search.set_text("")
+                    self.nav._filter()
+                self.show_scope()
                 self.canvas.colors = self.nav.set_layers(
-                    report["layers"], reveal=fields.get("layer")
+                    report["layers"],
+                    reveal=fields.get("layer", fields.get("parameters", {}).get("layer")),
                 )
                 self.settings_changed()
-                self.canvas.bounds = self.nav.cells[self.cell]["bounds"]
+                self.canvas.bounds = self.nav.cells.get(self.cell, {}).get("bounds")
                 self.reset_scene()
-                if op == "ring":
+                self.resume_handles = resume
+                if lost_definition or op in ("ring", "ring_pcell", "place", "add_cell"):
                     self.canvas.fit()
             self._busy(False)
             self.canvas.grab_focus()
@@ -1201,6 +1366,12 @@ class Viewer(Gtk.ApplicationWindow):
                         "boolean": "Boolean operation applied",
                         "draw": "Shape added",
                         "ring": "Ring resonator inserted",
+                        "ring_pcell": "Ring PCell updated"
+                        if "element" in fields
+                        else "Ring PCell inserted",
+                        "place": "Placement updated" if "element" in fields else "Instance placed",
+                        "remove_instance": "Placement removed · Definition retained",
+                        "add_cell": "New cell created",
                         "transform": "Selection transformed",
                         "duplicate": "Copies added",
                         "relayer": "Layer changed",
@@ -1214,12 +1385,45 @@ class Viewer(Gtk.ApplicationWindow):
 
         self.engine.request(op, edited, **fields)
 
-    def choose_cell(self, name):
+    def remove_instance(self):
+        self.edit(
+            "remove_instance", cell=self.cell, element=self.canvas.selected["instance_element"]
+        )
+
+    def enter_cell(self):
+        if self.nav.search.get_text():
+            self.nav.search.set_text("")
+            self.nav._filter()
+        self.parents.append((self.cell, self.canvas.view))
+        self.choose_cell(self.instance_info["target"], nested=True)
+
+    def back(self):
+        parent, view = self.parents.pop()
+        self.choose_cell(parent, nested=True)
+        current = self.canvas.view
+        self.canvas.move(
+            type(view)(current.width, current.height, view.center, view.scale, view.fraction)
+        )
+
+    def show_scope(self):
+        self.parent_button.set_visible(bool(self.parents))
+        if self.cell is None:
+            self.subtitle.set_text("No cells")
+            self.summary.set_text("Empty layout")
+            return
+        trail = [entry[0] for entry in self.parents] + [self.cell]
+        self.nav.show_path(trail)
+        path = "  ›  ".join(trail)
+        self.subtitle.set_text(path)
+        self.subtitle.set_tooltip_text(path)
+
+    def choose_cell(self, name, nested=False):
         if name not in self.nav.cells:
             return
         self.cell = name
-        self.subtitle.set_text(name)
-        self.subtitle.set_tooltip_text(name)
+        if not nested:
+            self.parents.clear()
+        self.show_scope()
         self.canvas.bounds = self.nav.cells[name]["bounds"]
         self.reset_scene()
         self.canvas.fit()
@@ -1248,6 +1452,9 @@ class Viewer(Gtk.ApplicationWindow):
                 return
             items = report["items"]
             self.canvas.truncated = report["truncated"]
+            self.canvas.set_snaps(
+                report.get("snap_points", []), report.get("snap_truncated", False)
+            )
             self.canvas.display(items)
             self.overview.frame()
             text = f"{len(items):,} objects"
@@ -1256,6 +1463,19 @@ class Viewer(Gtk.ApplicationWindow):
             if any(item["kind"] == "proxy" for item in items):
                 text += " · Array preview"
             self.summary.set_text(text)
+            # A successful reshape can normalize the vertex order. Recover the
+            # direct record from the new frame, then reload exact coordinates.
+            element, self.resume_handles = self.resume_handles, None
+            if element is not None and self.canvas.tool == "inspect":
+                for item in items:
+                    if (
+                        item["element"] == element
+                        and item["cell"] == self.cell
+                        and item.get("editable")
+                    ):
+                        self.canvas.selection = [item]
+                        self.edit_vertices(True)
+                        break
 
         fields = {"cell": self.cell, "window": view.window, "dbu_per_pixel": view.scale}
         if len(self.nav.visible_layers) < len(self.canvas.colors):

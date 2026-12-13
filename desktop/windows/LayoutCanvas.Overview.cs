@@ -23,7 +23,7 @@ public sealed partial class LayoutCanvas
         get
         {
             if (overview == null || bounds is not [var left, var bottom, var right, var top] ||
-                ActualWidth < 390 || ActualHeight < 255 || vertices.Count > 0 || movingSelection ||
+                ActualWidth < 390 || ActualHeight < 255 || HasHandles || vertices.Count > 0 || movingSelection ||
                 Tool == Mode.Marquee && down.HasValue || first.HasValue && !second.HasValue)
                 return Rect.Empty;
             bool zoomed = (double)((decimal)right - left) > ActualWidth * scale ||

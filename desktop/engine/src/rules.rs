@@ -8,28 +8,34 @@ const MAX_RECORDS: usize = 1_000_000;
 const MAX_VERTICES: usize = 2_000_000;
 const MAX_PAIRS: usize = 1_000_000;
 const MAX_ISSUES: usize = 256;
-type Bounds = [i64; 4];
+pub(crate) type Bounds = [i64; 4];
 
 #[derive(Serialize)]
-struct Issue {
-    rule: &'static str,
-    elements: Vec<usize>,
-    bounds: Bounds,
-    actual: i64,
-    required: i64,
+pub(crate) struct Issue {
+    pub(crate) rule: &'static str,
+    pub(crate) elements: Vec<usize>,
+    pub(crate) bounds: Bounds,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) focus: Option<Bounds>,
+    pub(crate) actual: i64,
+    pub(crate) required: i64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) sources: Vec<String>,
 }
 
 #[derive(Default, Serialize)]
-struct Report {
+pub(crate) struct Report {
     // A path checked for width but not spacing contributes to BOTH counters.
-    checked: usize,
-    skipped: usize,
-    truncated: bool,
-    issues: Vec<Issue>,
+    pub(crate) checked: usize,
+    pub(crate) skipped: usize,
+    pub(crate) truncated: bool,
+    pub(crate) issues: Vec<Issue>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) notes: Vec<&'static str>,
 }
 
 impl Report {
-    fn push(&mut self, issue: Issue) -> bool {
+    pub(crate) fn push(&mut self, issue: Issue) -> bool {
         if self.issues.len() == MAX_ISSUES {
             self.truncated = true;
             return false;
@@ -39,7 +45,7 @@ impl Report {
     }
 }
 
-fn union(a: Bounds, b: Bounds) -> Bounds {
+pub(crate) fn union(a: Bounds, b: Bounds) -> Bounds {
     [
         a[0].min(b[0]),
         a[1].min(b[1]),
@@ -48,7 +54,7 @@ fn union(a: Bounds, b: Bounds) -> Bounds {
     ]
 }
 
-fn measure(points: &[Point], grid: i64) -> (Bounds, i64) {
+pub(crate) fn measure(points: &[Point], grid: i64) -> (Bounds, i64) {
     let Point { x, y } = points[0];
     let mut bounds = [x, y, x, y];
     let mut off_grid = 0;
@@ -66,7 +72,7 @@ fn measure(points: &[Point], grid: i64) -> (Bounds, i64) {
 
 // Each edge must follow the perimeter in one consistent direction and
 // traverse it exactly once. Accept extra collinear vertices in either winding.
-fn rectangular(points: &[Point], [l, b, r, t]: Bounds) -> bool {
+pub(crate) fn rectangular(points: &[Point], [l, b, r, t]: Bounds) -> bool {
     if points.len() == 4 {
         return layouttk::geometry::axis_aligned_rect(points).is_some();
     }
@@ -94,15 +100,21 @@ fn rectangular(points: &[Point], [l, b, r, t]: Bounds) -> bool {
     perimeter == 2 * (u128::from(r.abs_diff(l)) + u128::from(t.abs_diff(b)))
 }
 
-fn gap(a: Bounds, b: Bounds, axis: usize) -> i128 {
+pub(crate) fn gap(a: Bounds, b: Bounds, axis: usize) -> i128 {
     let low = a[axis].max(b[axis]);
     let high = a[axis + 2].min(b[axis + 2]);
     (i128::from(low) - i128::from(high)).max(0)
 }
 
-fn spacing(rects: &mut [(usize, Bounds)], minimum: i64, report: &mut Report) {
+// For rectangles the box distance is exact. Other shapes use it only as a
+// lower bound before testing their contours. False means the scan stopped.
+pub(crate) fn scan_pairs(
+    rects: &mut [(usize, Bounds)],
+    minimum: i64,
+    mut visit: impl FnMut(usize, usize, Bounds, Bounds, i128) -> bool,
+) -> bool {
     if rects.len() < 2 {
-        return;
+        return true;
     }
     // Sweep along the more dispersed axis so a row or a column of boxes
     // can be rejected cheaply. Bound work even for adversarial overlap.
@@ -121,8 +133,7 @@ fn spacing(rects: &mut [(usize, Bounds)], minimum: i64, report: &mut Report) {
                 break;
             }
             if remaining == 0 {
-                report.truncated = true;
-                return;
+                return false;
             }
             remaining -= 1;
             let second = gap(a, b, 1 - axis);
@@ -132,19 +143,12 @@ fn spacing(rects: &mut [(usize, Bounds)], minimum: i64, report: &mut Report) {
             // Both components are strictly below i64::MAX, so even the sum
             // of squares fits i128. Round down only for the reported value.
             let squared = first * first + second * second;
-            if squared < limit * limit
-                && !report.push(Issue {
-                    rule: "space",
-                    elements: vec![i.min(j), i.max(j)],
-                    bounds: union(a, b),
-                    actual: squared.isqrt() as i64,
-                    required: minimum,
-                })
-            {
-                return;
+            if squared < limit * limit && !visit(i.min(j), i.max(j), a, b, squared) {
+                return false;
             }
         }
     }
+    true
 }
 
 pub fn inspect_rules(
@@ -211,6 +215,8 @@ pub fn inspect_rules(
             && !report.push(Issue {
                 rule: "off_grid",
                 elements: vec![index],
+                sources: vec![],
+                focus: None,
                 bounds,
                 actual: offset,
                 required: grid,
@@ -223,6 +229,8 @@ pub fn inspect_rules(
             && !report.push(Issue {
                 rule: "width",
                 elements: vec![index],
+                sources: vec![],
+                focus: None,
                 bounds,
                 actual: w as i64,
                 required: min_width,
@@ -240,7 +248,20 @@ pub fn inspect_rules(
             "No local material on the selected layer",
         ));
     }
-    spacing(&mut rects, min_space, &mut report);
+    if !scan_pairs(&mut rects, min_space, |i, j, a, b, squared| {
+        let bounds = union(a, b);
+        report.push(Issue {
+            rule: "space",
+            elements: vec![i, j],
+            sources: vec![],
+            focus: None,
+            bounds,
+            actual: squared.isqrt() as i64,
+            required: min_space,
+        })
+    }) {
+        report.truncated = true;
+    }
     Ok(report)
 }
 

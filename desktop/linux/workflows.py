@@ -1,5 +1,6 @@
-"""Small native forms for definition-local operations in the desktop engine."""
+"""Native forms for geometry, placement, and hierarchy checks in the desktop engine."""
 
+import math
 import re
 
 from drawing import OPERATIONS, number_field, unsigned
@@ -12,26 +13,43 @@ TRANSFORMS = {
     "flip_y": "Flip Top to Bottom",
 }
 COMMANDS = {
+    "add_cell": ("New Cell", "Create Cell"),
     "duplicate": ("Duplicate as Array", "Duplicate"),
     "relayer": ("Change Layer", "Move to Layer"),
     "layer_boolean": ("Layer Boolean", "Apply"),
+    "place": ("Place Instance", "Place"),
     "ring": ("Ring Resonator", "Insert Ring"),
+    "ring_pcell": ("Ring PCell", "Insert PCell"),
     "inspect_rules": ("Check Local Geometry", "Run Checks"),
+    "drc": ("Hierarchy DRC", "Run DRC"),
 }
 
 
-def workflow(window, op, operation=None):
+def workflow(window, op, operation=None, instance=None):
     """Capture the current cell and selection before showing a single modal form."""
-    if window.busy or not window.cell:
+    if window.busy or (not window.cell and op != "add_cell"):
         return
-    dialog = WorkflowDialog(window, op, operation)
+    if instance is not None:
+        if instance["array"]:
+            window.error("Choose a single placement. Array members cannot be edited individually.")
+            return
+        if (window.canvas.selected or {}).get("instance_element") is None:
+            window.error("Select a direct instance in this parent cell.")
+            return
+        if op == "ring_pcell" and not instance.get("pcell"):
+            window.error("This instance has no stored ring parameters.")
+            return
+    dialog = WorkflowDialog(window, op, operation, instance)
     window._show_editor(dialog)
 
 
 class WorkflowDialog(Gtk.Window):
-    def __init__(self, window, op, operation):
+    def __init__(self, window, op, operation, instance=None):
         if op == "transform":
             title, action = TRANSFORMS[operation], "Apply"
+        elif instance is not None:
+            title = "Edit Ring PCell" if op == "ring_pcell" else "Edit Instance"
+            action = "Apply"
         else:
             title, action = COMMANDS[op]
         super().__init__(
@@ -39,11 +57,28 @@ class WorkflowDialog(Gtk.Window):
         )
         self.add_css_class("layouttk-workflow")
         self.op, self.operation = op, operation
+        self.instance = instance
         self.cell = window.cell
         self.inputs = {}
         self.layers = list(window.nav.layer_keys)
         self.elements = []
         scope = self.cell
+        if op == "add_cell":
+            scope = "New cell definition"
+            self.cell_names = set(window.nav.cells)
+        if op == "place":
+            self.targets = (
+                [instance["target"]]
+                if instance is not None
+                else [name for name in window.nav.cells if name != self.cell]
+            )
+        if op in ("place", "ring_pcell"):
+            scope = f"Parent   ·   {self.cell}"
+            if instance is not None:
+                self.element = window.canvas.selected["instance_element"]
+                scope += f"   ·   Placement #{self.element}"
+        if op == "drc":
+            scope += "   ·   Placed hierarchy"
         if op in ("transform", "duplicate", "relayer"):
             self.elements = window._elements()
             count = len(self.elements)
@@ -95,6 +130,11 @@ class WorkflowDialog(Gtk.Window):
         if op == "layer_boolean" and len(self.layers) < 2:
             submit.set_sensitive(False)
             self.note.set_text("Draw polygons on two separate layers before combining layers.")
+        if op == "place" and not self.targets:
+            submit.set_sensitive(False)
+            self.note.set_text(
+                "This layout needs a second cell definition before you can place it."
+            )
         footer.append(cancel)
         footer.append(submit)
         content.append(footer)
@@ -104,7 +144,7 @@ class WorkflowDialog(Gtk.Window):
         keys = Gtk.EventControllerKey.new()
         keys.connect("key-pressed", self._key)
         self.add_controller(keys)
-        first = next(iter(self.inputs.values()))
+        first = next(field for field in self.inputs.values() if field.get_sensitive())
         first.grab_focus()
         if isinstance(first, Gtk.Entry):
             first.select_region(0, -1)
@@ -140,8 +180,92 @@ class WorkflowDialog(Gtk.Window):
     def _layer(self, label):
         self._numbers(("layer", label, self.target[0]), ("datatype", "Datatype", self.target[1]))
 
+    def _placement(self):
+        source = self.instance
+        if source is None:
+            hint = "Place an existing child cell. Every use of this parent will include it."
+        else:
+            hint = (
+                "Edit this reference in every use of the parent. The child definition and "
+                f"magnification ({source['magnification']}×) stay unchanged."
+            )
+        self.note.set_text(hint)
+        choice = Gtk.DropDown.new_from_strings(self.targets)
+
+        # A long definition name must not expand the dialog beyond the screen.
+        def setup(_, row):
+            row.set_child(
+                Gtk.Label(
+                    xalign=0,
+                    ellipsize=Pango.EllipsizeMode.MIDDLE,
+                    max_width_chars=36,
+                    single_line_mode=True,
+                )
+            )
+
+        def bind(_, row):
+            name = row.get_item().get_string()
+            row.get_child().set_text(name)
+            row.get_child().set_tooltip_text(name)
+
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", setup)
+        factory.connect("bind", bind)
+        choice.set_factory(factory)
+        choice.set_enable_search(len(self.targets) > 8)
+        choice.set_sensitive(source is None and bool(self.targets))
+        self._field("target", "Child definition", choice, span=2)
+        self.row += 1
+        x, y = source["origin"] if source else (0, 0)
+        self._numbers(("x", "Origin X (DBU)", x), ("y", "Origin Y (DBU)", y))
+        angle = number_field("Counterclockwise angle in degrees", source["angle"] if source else 0)
+        angle.set_input_purpose(Gtk.InputPurpose.NUMBER)
+        angle.set_activates_default(True)
+        self._field("angle", "Rotation (° CCW)", angle)
+        mirror = Gtk.CheckButton(
+            label="Across X axis", active=source["mirror"] if source else False
+        )
+        self._field("mirror", "Mirror before rotation", mirror, column=1)
+
+    def _ring(self):
+        # Parameter edits use the worker's stored values, never inferred contours.
+        if self.instance is not None:
+            self.note.set_text(
+                "Update only this ring placement in the parent. Other references keep their "
+                "original definition. Dimensions are in DBU."
+            )
+            x, y = self.instance["origin"]
+            values = self.instance["pcell"]
+            self.target = values["layer"]
+        else:
+            self.note.set_text(
+                "Place a child cell with a ring and straight bus. Its parameters stay editable. "
+                "All dimensions are in DBU."
+                if self.op == "ring_pcell"
+                else "Insert a ring and a straight bus below it as filled polygons. "
+                "Both use the same width. All dimensions are in DBU."
+            )
+            x = y = 0
+            values = {"radius": 5000, "width": 500, "gap": 200, "length": 16000}
+        self._numbers(("x", "Center X", x), ("y", "Center Y", y))
+        self._numbers(
+            ("radius", "Centerline radius", values["radius"]),
+            ("width", "Width (even)", values["width"]),
+        )
+        self._numbers(
+            ("gap", "Edge-to-edge gap", values["gap"]),
+            ("length", "Bus length (even)", values["length"]),
+        )
+        self._layer("Output layer")
+
     def _fields(self, canvas):
-        if self.op == "transform":
+        if self.op == "add_cell":
+            self.note.set_text(
+                "Create an empty definition. Use Place Instance to add it to a parent cell."
+            )
+            name = Gtk.Entry(placeholder_text="PAD", activates_default=True, hexpand=True)
+            self._field("name", "Cell name", name, span=2)
+        elif self.op == "transform":
             hint = (
                 "Leave both fields blank for the center of the selection bounds. "
                 "Paths use their centerlines."
@@ -187,22 +311,24 @@ class WorkflowDialog(Gtk.Window):
                 keys = set(self.layers)
                 self.target = next((i, 0) for i in range(1, len(keys) + 2) if (i, 0) not in keys)
             self._layer("Output layer")
-        elif self.op == "ring":
+        elif self.op == "place":
+            self._placement()
+        elif self.op in ("ring", "ring_pcell"):
+            self._ring()
+        elif self.op in ("inspect_rules", "drc"):
             self.note.set_text(
-                "Insert a ring and a straight bus below it as filled polygons. "
-                "Both use the same width. All dimensions are in DBU."
-            )
-            self._numbers(("x", "Center X", 0), ("y", "Center Y", 0))
-            self._numbers(("radius", "Centerline radius", 5000), ("width", "Width (even)", 500))
-            self._numbers(("gap", "Edge-to-edge gap", 200), ("length", "Bus length (even)", 16000))
-            self._layer("Output layer")
-        elif self.op == "inspect_rules":
-            self.note.set_text(
-                "Advisory checks on direct shapes in this cell. Width covers rectangles "
+                "Advisory checks on this cell and its placed descendants. Set a rule to zero "
+                "to skip it. Review skipped shapes and incomplete results."
+                if self.op == "drc"
+                else "Advisory checks on direct shapes in this cell. Width covers rectangles "
                 "and paths. Spacing covers rectangles only. Set a rule to zero to skip it."
             )
             self._layer("Layer")
-            self._numbers(("grid", "Grid step (DBU)", canvas.step if canvas.step > 1 else 10))
+            grid = ("grid", "Grid step (DBU)", canvas.step if canvas.step > 1 else 10)
+            if self.op == "drc":
+                self._numbers(grid, ("min_area", "Min. area (DBU²)", 500))
+            else:
+                self._numbers(grid)
             self._numbers(
                 ("min_width", "Min. width (DBU)", canvas.path_width),
                 ("min_space", "Min. spacing (DBU)", canvas.path_width),
@@ -232,7 +358,16 @@ class WorkflowDialog(Gtk.Window):
         self._reject(key, f"{field.get_tooltip_text()} needs {kind} 64-bit integer.")
 
     def _parameters(self):
+        if self.op == "add_cell":
+            name = self.inputs["name"].get_text()
+            if not re.fullmatch("[!-~]+", name):
+                self._reject("name", "Use printable ASCII characters without spaces.")
+            if name in self.cell_names:
+                self._reject("name", "A cell with this name already exists.")
+            return {"name": name}
         params = {"cell": self.cell}
+        if self.instance is not None:
+            params["element"] = self.element
         if self.op in ("transform", "duplicate", "relayer"):
             if not 1 <= len(self.elements) <= 4096:
                 raise ValueError("Select between 1 and 4,096 direct shapes.")
@@ -269,7 +404,22 @@ class WorkflowDialog(Gtk.Window):
             if index >= len(OPERATIONS):
                 self._reject("operation", "Choose a Boolean operation.")
             params["operation"] = OPERATIONS[index][0]
-        elif self.op == "ring":
+        elif self.op == "place":
+            index = self.inputs["target"].get_selected()
+            if index >= len(self.targets):
+                self._reject("target", "Choose a child definition.")
+            angle = self.inputs["angle"].get_text().strip()
+            if not re.fullmatch(
+                r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", angle
+            ) or not math.isfinite(float(angle)):
+                self._reject("angle", "Enter a finite rotation in degrees.")
+            params.update(
+                target=self.targets[index],
+                origin=(self._integer("x"), self._integer("y")),
+                angle=float(angle),
+                mirror=self.inputs["mirror"].get_active(),
+            )
+        elif self.op in ("ring", "ring_pcell"):
             params["center"] = (self._integer("x"), self._integer("y"))
             for key in ("radius", "width", "gap", "length"):
                 params[key] = self._integer(key, 1)
@@ -281,10 +431,17 @@ class WorkflowDialog(Gtk.Window):
             required = 2 * params["radius"] + params["width"]
             if params["length"] < required:
                 self._reject("length", f"Bus length must be at least {required:,} DBU.")
-        elif self.op == "inspect_rules":
-            for key in ("grid", "min_width", "min_space"):
+            if self.op == "ring_pcell":
+                params["parameters"] = {
+                    key: params.pop(key) for key in ("layer", "radius", "width", "gap", "length")
+                }
+        elif self.op in ("inspect_rules", "drc"):
+            rules = ("grid", "min_width", "min_space")
+            if self.op == "drc":
+                rules += ("min_area",)
+            for key in rules:
                 params[key] = self._integer(key, 0)
-            if not any(params[key] for key in ("grid", "min_width", "min_space")):
+            if not any(params[key] for key in rules):
                 self._reject("grid", "Enable at least one rule with a positive value.")
         return params
 
@@ -299,7 +456,9 @@ class WorkflowDialog(Gtk.Window):
             return
         window = self.get_transient_for()
         self.close()
-        if self.op == "inspect_rules":
+        if self.op == "drc":
+            window.inspect_rules(op="drc", **params)
+        elif self.op == "inspect_rules":
             window.inspect_rules(**params)
         else:
             window.edit(self.op, **params)

@@ -14,6 +14,7 @@ public sealed partial class LayoutCanvas
 
     private void SelectionUpdated()
     {
+        if (handles != null && !MatchesSelection(handles.Cell, handles.Element)) ClearHandles();
         SelectionChanged?.Invoke(selection.FirstOrDefault()?.Item);
         InvalidateVisual();
     }

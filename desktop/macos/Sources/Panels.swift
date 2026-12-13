@@ -46,8 +46,19 @@ struct Sidebar: View {
                     Label("Cells", systemImage: "list.bullet.indent").font(.headline)
                     Spacer()
                     Text("\(model.cells.count)").foregroundStyle(.secondary).monospacedDigit()
+                    Button("New Cell…", systemImage: "plus") { model.instanceCommand = .newCell }
+                        .buttonStyle(.plain).labelStyle(.iconOnly).help("New Cell (⇧⌘N)")
+                        .disabled(!model.canInsert)
                 }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
                 search("Find a cell", query: $filter, target: .cell)
+                if let parent = model.parents.last {
+                    Button { model.backToParent() } label: {
+                        Label(parent.cell, systemImage: "chevron.backward")
+                            .lineLimit(1).truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonStyle(.link).help("Back to Parent").padding(.horizontal, 16)
+                        .disabled(!model.ready)
+                }
                 List(hierarchy, selection: Binding<String?>(
                     get: { model.cell }, set: { if let name = $0 { model.activate(name) } }
                 )) { row in
@@ -104,6 +115,9 @@ struct Sidebar: View {
         .background(Color(nsColor: chrome.panel))
         .onChange(of: focus) { _, value in model.searchFocused = value != nil }
         .onChange(of: model.documentID) { _, _ in filter = ""; layerQuery = "" }
+        .onChange(of: model.cell) { _, cell in
+            if !cell.localizedCaseInsensitiveContains(filter) { filter = "" }
+        }
     }
 
     private func search(_ title: LocalizedStringKey, query: Binding<String>, target: Search) -> some View {
@@ -245,14 +259,20 @@ struct Inspector: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if let item = model.selection, item.editable == true {
+                if let handles = model.handles {
+                    HandleInspector(model: model, target: handles)
+                } else if let item = model.selection, item.editable == true {
                     GeometryInspector(model: model, first: item)
+                } else if let element = model.selection?.instanceElement {
+                    InstanceInspector(model: model, element: element)
                 }
                 if let report = model.report {
                     InspectorSection(title: String(localized: "Report"), icon: "list.bullet.clipboard") {
                         switch report {
                         case let .rules(layer, result):
-                            RulesView(model: model, layer: layer, report: result)
+                            RulesView(model: model, layer: layer, report: result, placed: false)
+                        case let .drc(layer, result):
+                            RulesView(model: model, layer: layer, report: result, placed: true)
                         case let .check(format, result):
                             (format == "gds" ? Text("GDSII Preflight") : Text("OASIS Preflight")).font(.headline)
                             Label(result.canWrite ? String(localized: "Encodable") : String(localized: "Cannot encode"),
@@ -327,8 +347,15 @@ struct Inspector: View {
                 if model.selection == nil && model.report == nil {
                     InspectorSection(title: String(localized: "Layout Tools"), icon: "wrench.and.screwdriver") {
                         VStack(spacing: 0) {
+                            InspectorAction("Place Instance…", "plus.square.on.square", shortcut: "⇧⌘P") {
+                                model.instanceCommand = .place
+                            }.disabled(!model.canPlace)
+                            InspectorAction("Insert Ring PCell…", "circle.dotted", shortcut: "⇧⌘I") {
+                                model.instanceCommand = .insertPCell
+                            }.disabled(!model.canInsert)
                             InspectorAction(model: model, command: .ring)
                             InspectorAction(model: model, command: .layerBoolean)
+                            InspectorAction(model: model, command: .drc)
                             InspectorAction(model: model, command: .rules)
                             InspectorAction("Compare…", "rectangle.on.rectangle", shortcut: "⇧⌘D") {
                                 model.chooseFile(compare: true)
@@ -373,17 +400,36 @@ private struct RulesView: View {
     let model: Workspace
     let layer: [Int]
     let report: RuleReport
+    let placed: Bool
 
     var body: some View {
-        Text("Local rule check").fontWeight(.medium)
+        (placed ? Text("Hierarchy DRC") : Text("Local rule check")).fontWeight(.medium)
+        LabeledContent("Cell", value: model.cell)
         LabeledContent("Layer", value: layer.map(String.init).joined(separator: "/"))
         LabeledContent("Checked", value: String(report.checked))
         LabeledContent("Skipped in part or in full", value: String(report.skipped))
         if report.truncated {
             Label("Report truncated", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
         }
-        Text("Advisory checks for this cell only. A shape can be checked by one rule and skipped by another.")
+        if report.skipped > 0 || report.checked == 0 || report.truncated {
+            Label("Incomplete coverage", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+        }
+        (placed ? Text("Checks placed geometry in this cell and its descendants. Advisory only.")
+                : Text("Advisory checks for this cell only. A shape can be checked by one rule and skipped by another."))
             .font(.callout).foregroundStyle(.secondary)
+        if let notes = report.notes, !notes.isEmpty {
+            DisclosureGroup("Coverage Details") {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(notes, id: \.self) { note in
+                        Text(NSLocalizedString(note, comment: "Rule coverage"))
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }.padding(.top, 6)
+            }
+        }
+        if placed && !report.issues.isEmpty {
+            Text("Source cell #record @occurrence").font(.caption).foregroundStyle(.secondary)
+        }
         if report.issues.isEmpty {
             Text("No issues reported for the checks performed.").fontWeight(.medium)
         }
@@ -392,9 +438,16 @@ private struct RulesView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(issue.title).fontWeight(.medium)
-                        Text("Records \(issue.elements.map(String.init).joined(separator: ", "))")
+                        if placed, let sources = issue.sources {
+                            Text(sources.joined(separator: "\n")).font(.caption.monospaced())
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if !placed {
+                            Text("Records \(issue.elements.map(String.init).joined(separator: ", "))")
+                        }
                         if issue.rule == "off_grid" {
                             Text("Offset \(String(issue.actual)) · Grid \(String(issue.required)) DBU")
+                        } else if issue.rule == "area" {
+                            Text("\(String(issue.actual)) < \(String(issue.required)) DBU²")
                         } else {
                             Text("\(String(issue.actual)) < \(String(issue.required)) DBU")
                         }

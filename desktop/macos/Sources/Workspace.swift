@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 enum Report {
     case rules([Int], RuleReport)
+    case drc([Int], RuleReport)
     case check(String, Preflight)
     case comparison(String, Comparison)
 }
@@ -29,6 +30,19 @@ final class Workspace {
     var marquee: [[Int]] = []
     private(set) var previousMask: Set<[Int]>?
     var workbenchCommand: WorkbenchCommand?
+    var instanceCommand: InstanceCommand?
+    var instanceInfo: InstanceInfo?
+    var instanceReadError: String?
+    var parents = [ParentView]()
+    var smartSnap = true {
+        didSet { if !smartSnap { snapTarget = nil } }
+    }
+    var snapTarget: SnapTarget?
+    var handles: VertexTarget?
+    var hoveredHandle: HandleKey?
+    var focusedHandle: HandleKey?
+    var draggingHandle = false
+    var handlePreview: [Int]?
     var activeLayer = [1, 0]
     var snapStep = 1
     var pathWidth = 100
@@ -42,7 +56,7 @@ final class Workspace {
     var labels = true
     var tool = Tool.inspect {
         didSet {
-            if tool.selects && oldValue.selects { marquee = [] }
+            if tool.selects && oldValue.selects { marquee = []; endHandles() }
             else { clearSelection() }
         }
     }
@@ -53,7 +67,7 @@ final class Workspace {
     var editTarget: EditTarget?
     var vertexTarget: VertexTarget?
     var vertexError: String?
-    var editingShape: Bool { editTarget != nil || vertexTarget != nil || workbenchCommand != nil }
+    var editingShape: Bool { editTarget != nil || vertexTarget != nil || workbenchCommand != nil || instanceCommand != nil }
     var searchFocused = false
     private(set) var writing = false
     private var savedCopy: (revision: UInt64, url: URL)?
@@ -63,12 +77,12 @@ final class Workspace {
     }
     var hasUnsavedChanges: Bool { metadata?.dirty == true && copyURL == nil }
     var title: String { file?.lastPathComponent ?? (metadata == nil ? "layouttk" : String(localized: "Untitled")) }
-    private var idle: Bool { metadata != nil && loading == nil && editTarget == nil && workbenchCommand == nil }
+    private var idle: Bool { metadata != nil && loading == nil && editTarget == nil && workbenchCommand == nil && instanceCommand == nil }
     var ready: Bool { idle && vertexTarget == nil }
     var canUndo: Bool { ready && metadata?.canUndo == true }
     var canRedo: Bool { ready && metadata?.canRedo == true }
     var moveTarget: EditTarget? {
-        guard ready, let item = selection, item.kind != "proxy", let element = item.instanceElement else { return nil }
+        guard ready, instanceInfo?.array != true, let item = selection, item.kind != "proxy", let element = item.instanceElement else { return nil }
         return .instance(parent: cell, element: element)
     }
     var labelTarget: EditTarget? {
@@ -84,7 +98,7 @@ final class Workspace {
     }
 
     var layerOrder: [[Int]: Int] = [:]
-    private var engine: Engine?
+    private(set) var engine: Engine?
     private var epoch = 0
     var documentID: Int { epoch }
     private var frameRunning = false
@@ -198,6 +212,7 @@ final class Workspace {
         layerOrder = [:]
         visible = []
         previousMask = nil
+        parents = []
         expanded = []
         cell = ""
         report = nil
@@ -237,7 +252,7 @@ final class Workspace {
 
     // Load definition coordinates from the engine. Preview points may be
     // simplified outlines or expanded path strokes and must never be edited.
-    func requestVertices() {
+    func requestVertices(onCanvas: Bool = false) {
         guard editableElements.count == 1, let element = editableElements.first, let engine else { return }
         let token = epoch, root = cell
         loading = String(localized: "Reading vertices…")
@@ -245,9 +260,18 @@ final class Workspace {
             defer { if token == epoch { loading = nil } }
             do {
                 let geometry = try await engine.geometry(cell: root, element: element)
-                guard token == epoch, cell == root, selection?.element == element else { return }
+                guard token == epoch, cell == root, selection?.element == element,
+                      selection?.editable == true, selectedItems.count == 1 else { return }
                 vertexError = nil
-                vertexTarget = VertexTarget(cell: root, element: element, original: geometry)
+                let target = VertexTarget(cell: root, element: element, original: geometry)
+                if onCanvas {
+                    tool = .inspect
+                    handles = target
+                    inspector = true
+                } else {
+                    endHandles()
+                    vertexTarget = target
+                }
             } catch {
                 if token == epoch { self.error = error.localizedDescription }
             }
@@ -263,6 +287,7 @@ final class Workspace {
     }
 
     func apply(_ message: String, copyTo: URL? = nil, reveal: [Int]? = nil, reshaping: Bool = false, fitAfter: Bool = false,
+               focusNewCell: String? = nil, continueHandles: Bool = false,
                run: @escaping (Engine) async throws -> Inventory) {
         guard idle, (vertexTarget != nil) == reshaping, let engine else { return }
         writing = true
@@ -297,10 +322,33 @@ final class Workspace {
                     layerOrder = next
                     autoFit = false
                     cells = Dictionary(uniqueKeysWithValues: info.cells.map { ($0.name, $0) })
+                    let disappearing = cells[cell] == nil
+                    if let focusNewCell, cells[focusNewCell] != nil {
+                        parents.append(ParentView(cell: cell, viewport: viewport))
+                        cell = focusNewCell
+                    } else if disappearing {
+                        cell = parents.last(where: { cells[$0.cell] != nil })?.cell
+                            ?? info.topCells.first ?? info.cells.first?.name ?? ""
+                        parents = []
+                    }
                     report = nil
-                    clearSelection()
+                    if continueHandles, let target = handles {
+                        // Keep handle mode across independent undoable drags. Always
+                        // reload centerlines or vertices from the committed record.
+                        do {
+                            let fresh = try await engine.geometry(cell: target.cell, element: target.element)
+                            if handles?.element == target.element, cell == target.cell {
+                                hoveredHandle = nil
+                                focusedHandle = nil
+                                handles = VertexTarget(cell: target.cell, element: target.element, original: fresh)
+                            } else { clearSelection() }
+                        } catch {
+                            clearSelection()
+                            self.error = error.localizedDescription
+                        }
+                    } else { clearSelection() }
                     replaceScene(Frame(items: [], truncated: false))
-                    if fitAfter { fit() }
+                    if fitAfter || disappearing || focusNewCell != nil { fit() }
                 }
             } catch {
                 if reshaping { vertexError = error.localizedDescription }
@@ -309,8 +357,9 @@ final class Workspace {
         }
     }
 
-    func activate(_ name: String) {
+    func activate(_ name: String, retainParents: Bool = false) {
         guard cells[name] != nil else { return }
+        if !retainParents { parents = [] }
         cell = name
         report = nil
         cursor = nil
@@ -366,6 +415,8 @@ final class Workspace {
         } else { previousMask = nil }
         guard layers != visible else { return }
         visible = layers
+        endHandles()
+        instanceInfo = nil
         selectedItems = []
         marquee = []
         highlight = nil
@@ -377,6 +428,9 @@ final class Workspace {
     }
 
     func clearSelection() {
+        endHandles()
+        instanceInfo = nil
+        instanceReadError = nil
         highlight = nil
         selectedItems = []
         marquee = []
@@ -416,6 +470,12 @@ final class Workspace {
     }
 
     private func replaceScene(_ next: Frame) {
+        snapTarget = nil
+        if let handles, let item = next.items.first(where: {
+            $0.editable == true && $0.cell == handles.cell && $0.element == handles.element
+        }) {
+            selection = item
+        }
         scene = next
         frameVersion &+= 1
     }

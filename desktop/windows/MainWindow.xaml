@@ -14,12 +14,12 @@
         <SolidColorBrush x:Key="AccentTone" Color="#6D3DE1"/>
         <SolidColorBrush x:Key="AccentSoft" Color="#EEE9FF"/>
         <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF"/>
-        <Style x:Key="Mode" TargetType="RadioButton">
+        <Style x:Key="Mode" TargetType="ToggleButton">
             <Setter Property="Foreground" Value="{DynamicResource ToolInk}"/>
             <Setter Property="Margin" Value="1,2"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
+                    <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Plate" Background="Transparent" CornerRadius="6"
                                 BorderThickness="1" BorderBrush="Transparent" Padding="8,6">
                             <StackPanel Orientation="Horizontal">
@@ -85,6 +85,8 @@
         <Menu x:Name="Commands" Background="{DynamicResource PanelTone}" Padding="7,3">
             <MenuItem Header="_File">
                 <MenuItem x:Name="NewButton" Header="_New layout" Click="NewClicked" InputGestureText="Ctrl+N"/>
+                <MenuItem Header="New _Cell…" Click="NewCellClicked" InputGestureText="Ctrl+Shift+N"
+                          IsEnabled="{Binding IsEnabled, ElementName=Analysis}"/>
                 <MenuItem x:Name="OpenButton" Header="_Open…" Click="OpenClicked" InputGestureText="Ctrl+O"/>
                 <MenuItem x:Name="Example" Header="Open _example" Click="ExampleClicked"/>
                 <Separator/>
@@ -101,6 +103,8 @@
                 <MenuItem Header="Delete" Click="DeleteClicked" InputGestureText="Del" IsEnabled="{Binding IsEnabled, ElementName=ShapeActions}"/>
             </MenuItem>
             <MenuItem x:Name="Tools" Header="_View" IsEnabled="False">
+                <MenuItem Header="Back to previous cell" InputGestureText="Alt+Left" Click="BackClicked"
+                          IsEnabled="{Binding IsEnabled, ElementName=BackButton}"/>
                 <MenuItem Header="Fit cell" Click="FitClicked" InputGestureText="F"/>
                 <MenuItem Header="Zoom in" Click="ZoomIn" InputGestureText="+"/>
                 <MenuItem Header="Zoom out" Click="ZoomOut" InputGestureText="−"/>
@@ -110,9 +114,11 @@
                 <MenuItem Header="Show all layers" Click="ShowAll"/>
             </MenuItem>
             <MenuItem x:Name="Analysis" Header="_Tools" IsEnabled="False">
+                <MenuItem Header="_Place instance…" Click="PlaceClicked" InputGestureText="Ctrl+I"/>
                 <MenuItem Header="_Ring resonator…" Click="RingClicked"/>
                 <MenuItem Header="Layer _Boolean…" Click="LayerBooleanClicked"/>
                 <Separator/>
+                <MenuItem Header="Run _DRC…" Click="DrcClicked" InputGestureText="Ctrl+Shift+D"/>
                 <MenuItem Header="_Inspect rules…" Click="RulesClicked"/>
                 <MenuItem Header="_Compare…" Click="CompareClicked"/>
                 <MenuItem Header="Preflight GDSII" Tag="0" Click="PreflightClicked"/>
@@ -166,6 +172,9 @@
                                  ToolTip="Mark two points to measure distance (M). Escape clears the ruler."/>
                 </StackPanel>
                 <Separator/>
+                <ToggleButton x:Name="SmartSnap" Style="{StaticResource Mode}" Content="Snap"
+                              IsChecked="True" Click="SnapClicked" Tag="M2,3 V10 A7,7 0 0 0 16,10 V3 H12 V10 A3,3 0 0 1 6,10 V3 Z M2,7 H6 M12,7 H16"
+                              AutomationProperties.Name="Smart snap" ToolTip="Smart snap (S). Hold Alt for grid only."/>
                 <Button Content="Fit" Click="FitClicked" ToolTip="Fit the active cell (F)" Padding="10,5"/>
                 <Button Content="−" Click="ZoomOut" ToolTip="Zoom out (−)" AutomationProperties.Name="Zoom out" Padding="8,5"/>
                 <Button Content="+" Click="ZoomIn" ToolTip="Zoom in (+)" AutomationProperties.Name="Zoom in" Padding="8,5"/>
@@ -202,7 +211,16 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <DockPanel Margin="2,12,2,8">
+                    <Button x:Name="BackButton" IsEnabled="False" Click="BackClicked" Margin="0,0,7,0" Padding="5,3"
+                            AutomationProperties.Name="Back to previous cell" ToolTip="Back to previous cell (Alt+Left)">
+                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.6" StrokeLineJoin="Round" Data="M7,1 L1,7 7,13 M1,7 H14"/>
+                    </Button>
                     <TextBlock Text="Cells" Style="{StaticResource Heading}"/>
+                    <Button DockPanel.Dock="Right" Padding="5,3" Margin="7,0,0,0" Click="NewCellClicked"
+                            ToolTip="New cell (Ctrl+Shift+N)" AutomationProperties.Name="New cell">
+                        <Path Stroke="{DynamicResource AccentTone}" StrokeThickness="1.6" Data="M1,7 H13 M7,1 V13"/>
+                    </Button>
                     <TextBlock x:Name="CellCount" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
                 </DockPanel>
                 <TextBox Grid.Row="1" x:Name="CellSearch" AutomationProperties.Name="Find a cell"
@@ -285,6 +303,8 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Margin="8,12,10,12">
                     <TextBlock Text="Document" Style="{StaticResource Heading}"/>
+                    <TextBlock x:Name="EditScope" Style="{StaticResource Detail}" Foreground="{DynamicResource AccentTone}"
+                               AutomationProperties.LiveSetting="Polite" FontWeight="SemiBold"/>
                     <TextBlock x:Name="FileInfo" Style="{StaticResource Detail}"/>
                     <TextBlock x:Name="EditStatus" Style="{StaticResource Detail}" FontWeight="SemiBold"
                                AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
@@ -304,12 +324,36 @@
                         </UniformGrid>
                         <Button x:Name="RelayerButton" Click="RelayerClicked" ToolTip="Move the selection to the output layer"/>
                     </StackPanel>
+                    <Button x:Name="HandlesButton" Visibility="Collapsed" Margin="0,8,0,0" Click="HandlesClicked"
+                            ToolTip="Drag polygon vertices or path joints using the stored geometry (E)"
+                            Background="{DynamicResource AccentSoft}" Foreground="{DynamicResource AccentTone}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Stroke="{DynamicResource AccentTone}" StrokeThickness="1.5"
+                                  Data="M1,11 H5 V15 H1 Z M7,2 H11 V6 H7 Z M13,11 H17 V15 H13 Z M4,11 L8,6 M10,6 L14,11"/>
+                            <TextBlock x:Name="HandlesTitle" Text="Edit on canvas" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="HandlesHelp" Visibility="Collapsed" Style="{StaticResource Detail}"
+                               Text="Drag a vertex to move it or a diamond to insert. Click a vertex and press Delete to remove it. Escape cancels."/>
                     <Button x:Name="VertexButton" Visibility="Collapsed" Content="Edit Vertices…"
                             HorizontalAlignment="Stretch" Margin="0,6,0,0" Click="VerticesClicked"
                             ToolTip="Edit original polygon vertices or path centerline and width in DBU"/>
-                    <Button x:Name="MoveButton" Visibility="Collapsed" Content="Move instance…"
-                            HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="MoveClicked"
-                            ToolTip="Move the direct reference in the viewed cell by an exact DBU offset"/>
+                    <StackPanel x:Name="InstancePanel" Visibility="Collapsed">
+                        <Separator Margin="0,13"/>
+                        <TextBlock Text="Direct instance" Style="{StaticResource Heading}"/>
+                        <TextBlock x:Name="InstanceInfo" Style="{StaticResource Detail}" AutomationProperties.LiveSetting="Polite"/>
+                        <Button x:Name="EditRingButton" Visibility="Collapsed" Content="Edit ring…" Click="EditRingClicked"
+                                Margin="0,9,0,0" ToolTip="Change parameters for this reference only"
+                                Background="{DynamicResource AccentSoft}" Foreground="{DynamicResource AccentTone}"/>
+                        <Button x:Name="InstanceButton" Content="Edit instance…" Click="EditInstanceClicked" Margin="0,6,0,0"
+                                ToolTip="Change the direct placement in the displayed cell"/>
+                        <Button x:Name="MoveButton" Visibility="Collapsed" Content="Move instance…"
+                                Margin="0,6,0,0" Click="MoveClicked" ToolTip="Move by an exact DBU offset"/>
+                        <Button x:Name="RemoveButton" Content="Remove instance…" Click="RemoveClicked" Margin="0,6,0,0"
+                                ToolTip="Remove this placement and keep its definition"/>
+                        <Button x:Name="EnterButton" Content="Enter definition" Margin="0,6,0,0" Click="EnterClicked"
+                                ToolTip="Edit the target definition shared by all placements"/>
+                    </StackPanel>
                     <Button x:Name="LabelButton" Visibility="Collapsed" Content="Edit label…"
                             HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="LabelClicked"
                             ToolTip="Change this label in every instance of its defining cell"/>
@@ -329,7 +373,14 @@
                     </StackPanel>
                     <Separator Margin="0,15"/>
                     <TextBlock Text="Create" Style="{StaticResource Heading}"/>
-                    <Button Margin="0,9,0,0" Click="RingClicked" ToolTip="Create a ring resonator and straight bus in the active cell">
+                    <Button Margin="0,9,0,0" Click="PlaceClicked" ToolTip="Place an existing cell by origin and orientation (Ctrl+I)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Stroke="{DynamicResource AccentTone}" StrokeThickness="1.5"
+                                  Data="M3,1 H17 V15 H3 Z M1,10 V17 H8 M7,5 H13 V11 H7 Z"/>
+                            <TextBlock Margin="8,0,0,0" Text="Place instance…"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Margin="0,6,0,0" Click="RingClicked" ToolTip="Create a ring resonator and straight bus in the active cell">
                         <StackPanel Orientation="Horizontal">
                             <Path Stroke="{DynamicResource AccentTone}" StrokeThickness="2"
                                   Data="M3,7 A6,6 0 1 0 15,7 A6,6 0 1 0 3,7 M0,16 H18"/>
@@ -350,7 +401,8 @@
                 <ScrollViewer x:Name="CheckScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Margin="8,12,10,12">
                     <TextBlock Text="Active cell" Style="{StaticResource Heading}"/>
-                    <Button Content="Inspect rules…" Click="RulesClicked" Margin="0,9,0,5"
+                    <Button Content="Run DRC…" Click="DrcClicked" Margin="0,9,0,5" ToolTip="Advisory checks on the placed hierarchy (Ctrl+Shift+D)"/>
+                    <Button Content="Inspect rules…" Click="RulesClicked" Margin="0,0,0,5"
                             ToolTip="Advisory grid, width and spacing checks on one local layer"/>
                     <Button Content="Compare…" Click="CompareClicked" ToolTip="Compare this cell and its descendants to another file"/>
                     <TextBlock Text="Document" Style="{StaticResource Heading}" Margin="0,16,0,9"/>

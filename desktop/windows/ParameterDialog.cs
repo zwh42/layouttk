@@ -82,6 +82,36 @@ internal sealed class ParameterDialog : Window
         return Read;
     }
 
+    internal Func<string> CellName(string initial)
+    {
+        var field = new TextBox { Text = initial, FontFamily = new FontFamily("Consolas") };
+        Add("Cell name", field);
+        inputs.Add(field);
+        Check(() => field.Text.Length == 0 || field.Text.Any(c => c < '!' || c > '~')
+            ? "Use printable ASCII characters without spaces." : null);
+        field.TextChanged += (_, _) => Validate();
+        return () => field.Text;
+    }
+
+    internal Func<double> Angle(double initial)
+    {
+        var input = new TextBox { Text = initial.ToString("R", CultureInfo.InvariantCulture),
+            TextAlignment = TextAlignment.Right, FontFamily = new FontFamily("Consolas") };
+        Add("Angle (° CCW)", input);
+        inputs.Add(input);
+        Check(() => double.TryParse(input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) &&
+            double.IsFinite(n) ? null : "Enter a finite angle using a decimal point.");
+        input.TextChanged += (_, _) => Validate();
+        return () => double.Parse(input.Text, NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+
+    internal Func<bool> Mirror(bool initial)
+    {
+        var input = new CheckBox { Content = "Mirror across X before rotation", IsChecked = initial, Margin = new(0, 8, 0, 0) };
+        fields.Children.Add(input);
+        return () => input.IsChecked == true;
+    }
+
     internal Func<T> Choice<T>(string label, T[] choices, int selected = 0) where T : notnull
     {
         var input = new ComboBox { ItemsSource = choices, SelectedIndex = selected, IsTextSearchEnabled = true };

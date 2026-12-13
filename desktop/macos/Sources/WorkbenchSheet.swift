@@ -3,6 +3,8 @@ import SwiftUI
 // Keep command parameters outside the document until Apply. A rejected or
 // cancelled form never changes the active layer, the selection or its history.
 struct WorkbenchSheet: View {
+    @Environment(\.colorScheme) private var sheetScheme
+    private var accent: Color { Color(nsColor: CanvasAppearance.system.palette(for: sheetScheme).accent) }
     let model: Workspace
     let command: WorkbenchCommand
     @State private var transform = ShapeTransform.left
@@ -20,6 +22,7 @@ struct WorkbenchSheet: View {
     @State private var grid = "10"
     @State private var minWidth = "100"
     @State private var minSpace = "100"
+    @State private var minArea = "500"
     @State private var operation = BooleanOperation.union
     @State private var left: [Int]
     @State private var right: [Int]
@@ -81,9 +84,10 @@ struct WorkbenchSheet: View {
                   r > w / 2, l > 0, l.isMultiple(of: 2), r <= (l - w) / 2 else {
                 return String(localized: "Use integer DBU, a positive gap, even positive width and length, radius > width / 2 and length ≥ 2 × radius + width.")
             }
-        case .rules:
+        case .rules, .drc:
             guard let g = Int(grid), let w = Int(minWidth), let s = Int(minSpace),
-                  min(g, w, s) >= 0, max(g, w, s) > 0 else {
+                  let area = Int(command == .drc ? minArea : "0"),
+                  min(g, w, s, area) >= 0, max(g, w, s, area) > 0 else {
                 return String(localized: "Enter nonnegative integer DBU and enable at least one rule.")
             }
         }
@@ -108,9 +112,11 @@ struct WorkbenchSheet: View {
             guard let destination, let cx = Int(x), let cy = Int(y), let r = Int(radius),
                   let w = Int(width), let g = Int(gap), let l = Int(length) else { return }
             model.ring(layer: destination, center: [cx, cy], radius: r, width: w, gap: g, length: l)
-        case .rules:
+        case .rules, .drc:
             guard let g = Int(grid), let w = Int(minWidth), let s = Int(minSpace) else { return }
-            model.inspectRules(layer: left, grid: g, minWidth: w, minSpace: s)
+            if command == .drc, let area = Int(minArea) {
+                model.drc(layer: left, grid: g, minWidth: w, minSpace: s, minArea: area)
+            } else { model.inspectRules(layer: left, grid: g, minWidth: w, minSpace: s) }
         }
     }
 
@@ -118,9 +124,9 @@ struct WorkbenchSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
                 if command == .ring {
-                    RingGlyph().frame(width: 18, height: 18).foregroundStyle(.tint)
+                    RingGlyph().frame(width: 18, height: 18).foregroundStyle(accent)
                 } else {
-                    Image(systemName: command.symbol).font(.title2).foregroundStyle(.tint)
+                    Image(systemName: command.symbol).font(.title2).foregroundStyle(accent)
                 }
                 Text(String(command.title.dropLast())).font(.title3.bold())
                 Spacer()
@@ -139,7 +145,7 @@ struct WorkbenchSheet: View {
             HStack(spacing: 10) {
                 Spacer()
                 Button("Cancel", role: .cancel) { model.workbenchCommand = nil }.keyboardShortcut(.cancelAction)
-                Button(command == .rules ? String(localized: "Check") : String(localized: "Apply")) { submit() }
+                Button(command == .rules || command == .drc ? String(localized: "Check") : String(localized: "Apply")) { submit() }
                     .disabled(warning != nil).keyboardShortcut(.defaultAction)
             }
         }
@@ -181,14 +187,19 @@ struct WorkbenchSheet: View {
             pair("Radius", $radius, "Width", $width)
             pair("Gap", $gap, "Bus length", $length)
             note("Radius is measured to the centerline. The ring and straight bus share one width. Gap is edge to edge. The result is polygon geometry only.")
-        case .rules:
+        case .rules, .drc:
             source("Layer", $left)
             VStack(spacing: 10) {
                 rule("Grid", $grid)
                 rule("Minimum width", $minWidth)
                 rule("Minimum spacing", $minSpace)
+                if command == .drc { rule("Minimum area", $minArea, unit: "DBU²") }
             }
-            note("Zero disables a rule. Checks local polygon vertices and path joints against the grid, widths of rectangles and paths, and spacing between axis-aligned rectangles. Advisory only.")
+            if command == .drc {
+                note("Checks the displayed cell and its placed descendants. Zero disables a rule. This advisory report cannot replace foundry verification.")
+            } else {
+                note("Zero disables a rule. Checks local polygon vertices and path joints against the grid, widths of rectangles and paths, and spacing between axis-aligned rectangles. Advisory only.")
+            }
         }
     }
 
@@ -221,13 +232,13 @@ struct WorkbenchSheet: View {
         }
     }
 
-    private func rule(_ title: LocalizedStringKey, _ value: Binding<String>) -> some View {
+    private func rule(_ title: LocalizedStringKey, _ value: Binding<String>, unit: String = "DBU") -> some View {
         HStack {
             Text(title)
             Spacer()
             TextField(title, text: value).labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit()
                 .frame(width: 150)
-            Text("DBU").foregroundStyle(.secondary)
+            Text(unit).foregroundStyle(.secondary).frame(width: 38, alignment: .leading)
         }
     }
 
@@ -236,7 +247,7 @@ struct WorkbenchSheet: View {
     }
 }
 
-private struct RingDiagram: View {
+struct RingDiagram: View {
     let radius, width, gap, length: Int?
     @Environment(\.colorScheme) private var scheme
     var body: some View {

@@ -1,11 +1,15 @@
 //! Single-document desktop worker. The owning window controls its lifetime.
 mod document;
 mod drawing;
+mod drc;
 mod editor;
+mod instances;
 mod layers;
+mod pcell;
 mod ring;
 mod rules;
 mod shapes;
+mod snap;
 
 use document::{compare, preflight, read_layout};
 use editor::{Edit, Editor};
@@ -35,6 +39,9 @@ enum Command {
     New {
         cell: String,
         dbu_nm: f64,
+    },
+    AddCell {
+        name: String,
     },
     Draw {
         cell: String,
@@ -93,6 +100,36 @@ enum Command {
         width: i64,
         gap: i64,
         length: i64,
+    },
+    Instance {
+        cell: String,
+        element: usize,
+    },
+    Place {
+        cell: String,
+        element: Option<usize>,
+        target: String,
+        origin: [i64; 2],
+        angle: f64,
+        mirror: bool,
+    },
+    RemoveInstance {
+        cell: String,
+        element: usize,
+    },
+    RingPcell {
+        cell: String,
+        element: Option<usize>,
+        center: [i64; 2],
+        parameters: pcell::Parameters,
+    },
+    Drc {
+        cell: String,
+        layer: [u32; 2],
+        grid: i64,
+        min_width: i64,
+        min_space: i64,
+        min_area: i64,
     },
     InspectRules {
         cell: String,
@@ -253,6 +290,7 @@ impl Session {
         match request.command {
             Command::Open { path } => self.replace_document(id, Editor::open(&path)?),
             Command::New { cell, dbu_nm } => self.replace_document(id, Editor::new(cell, dbu_nm)?),
+            Command::AddCell { name } => self.current()?.add_cell(id, name),
             Command::Draw {
                 cell,
                 layer,
@@ -351,6 +389,51 @@ impl Session {
                     layers::boolean(editor.scene().cell(&cell)?, left, right, &operation, layer)?;
                 editor.shapes(id, &cell, Action::AppendMany(shapes))
             }
+            Command::Instance { cell, element } => {
+                let editor = self.current()?;
+                let parent = editor.definition(&cell)?;
+                success(
+                    id,
+                    instances::inspect(editor.scene().layout(), parent, element)?,
+                )
+            }
+            Command::Place {
+                cell,
+                element,
+                target,
+                origin,
+                angle,
+                mirror,
+            } => self.current()?.placement(id, &cell, |layout, parent| {
+                instances::prepare(layout, parent, element, &target, origin, angle, mirror)
+            }),
+            Command::RemoveInstance { cell, element } => {
+                self.current()?.placement(id, &cell, |layout, parent| {
+                    instances::remove(layout, parent, element).map(Some)
+                })
+            }
+            Command::RingPcell {
+                cell,
+                element,
+                center,
+                parameters,
+            } => self
+                .current()?
+                .ring_pcell(id, &cell, element, center, parameters),
+            Command::Drc {
+                cell,
+                layer,
+                grid,
+                min_width,
+                min_space,
+                min_area,
+            } => {
+                let layout = self.current()?.scene().layout();
+                success(
+                    id,
+                    drc::check(layout, &cell, layer, grid, min_width, min_space, min_area)?,
+                )
+            }
             Command::InspectRules {
                 cell,
                 layer,
@@ -414,7 +497,7 @@ impl Session {
                 let scene = self.current()?.scene();
                 let items =
                     scene.render(&cell, window, layers.as_ref(), dbu_per_pixel, MAX_ITEMS)?;
-                success(id, document::frame_report(scene, &cell, items)?)
+                success(id, document::frame_report(scene, &cell, items, window)?)
             }
             Command::Check { to } => success(id, preflight(self.current()?.scene().layout(), &to)?),
             Command::Compare { path, cell } => success(

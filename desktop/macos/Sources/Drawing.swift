@@ -117,6 +117,7 @@ extension Workspace {
             }
         } else { selection = item }
         if selection != nil { inspector = true }
+        readInstance()
     }
 
     func selectBox(extending: Bool) {
@@ -139,6 +140,7 @@ extension Workspace {
             found.append(item)
         }
         highlight = nil
+        instanceInfo = nil
         selectedItems = prior + found.sorted { $0.element < $1.element }
         if selection != nil { inspector = true }
     }
@@ -148,7 +150,7 @@ extension Workspace {
     }
 
     var editableElements: [Int] {
-        guard ready, !selectedItems.isEmpty,
+        guard ready, handles == nil, !selectedItems.isEmpty,
               selectedItems.allSatisfy({ $0.editable == true && $0.cell == cell && visible.contains($0.layer) })
         else { return [] }
         return selectedItems.map(\.element)

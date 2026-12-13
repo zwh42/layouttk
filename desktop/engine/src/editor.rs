@@ -3,7 +3,7 @@
 
 use crate::document::{FILE_LIMIT, OpenReport, base, open_report, read_layout};
 use crate::shapes::{Action, Delta};
-use crate::{Failure, MAX_HISTORY_BYTES, Result, success};
+use crate::{Failure, MAX_HISTORY_BYTES, Result, instances, pcell, success};
 use layouttk::hierarchy::scene::SceneIndex;
 use layouttk::{Element, Format, Layout, Point, TableEntry};
 use serde::Serialize;
@@ -20,8 +20,11 @@ pub enum Edit {
 }
 
 enum Change {
+    AddCell(String),
     Record { element: usize, edit: RecordEdit },
     Shapes(Delta),
+    Placement(instances::Patch),
+    Pcell(pcell::Patch),
 }
 
 enum RecordEdit {
@@ -49,16 +52,41 @@ impl Patch {
                 edit: RecordEdit::Label { before, after, .. },
                 ..
             } => before.len() + after.len(),
+            Change::AddCell(name) => name.len(),
             Change::Record { .. } => 0,
             Change::Shapes(delta) => delta.bytes(),
+            Change::Placement(patch) => patch.bytes(),
+            Change::Pcell(patch) => patch.bytes(),
         }
     }
 
     fn apply(&self, layout: &mut Layout, undo: bool) -> Result<()> {
-        let records = &mut layout.cells[self.cell].elements;
         let (record, edit) = match &self.change {
-            Change::Shapes(delta) => return delta.apply(records, undo),
-            Change::Record { element, edit } => (records[*element].unadorned_mut(), edit),
+            Change::AddCell(name) => {
+                if undo {
+                    // Edits to, or references into, this new cell appear later
+                    // in history. They must already have been reversed.
+                    if layout.cells.len() != self.cell + 1
+                        || layout.cells[self.cell].name != *name
+                        || !layout.cells[self.cell].elements.is_empty()
+                    {
+                        return Err(Failure::new("invalid_edit", "Stale cell creation history"));
+                    }
+                    layout.cells.pop();
+                } else {
+                    layout.add_cell(name.as_str())?;
+                }
+                return Ok(());
+            }
+            Change::Placement(patch) => return patch.apply(layout, self.cell, undo),
+            Change::Pcell(patch) => return patch.apply(layout, self.cell, undo),
+            Change::Shapes(delta) => {
+                return delta.apply(&mut layout.cells[self.cell].elements, undo);
+            }
+            Change::Record { element, edit } => (
+                layout.cells[self.cell].elements[*element].unadorned_mut(),
+                edit,
+            ),
         };
         let base = match record {
             Element::Repeated { element, .. } => element.as_mut(),
@@ -168,13 +196,18 @@ pub struct Editor {
 }
 
 impl Editor {
-    pub fn new(cell: String, dbu_nm: f64) -> Result<Self> {
+    fn validate_name(cell: &str) -> Result<()> {
         if cell.is_empty() || !cell.bytes().all(|c| c.is_ascii_graphic()) {
             return Err(Failure::new(
                 "invalid_edit",
                 "A cell name requires printable ASCII without spaces",
             ));
         }
+        Ok(())
+    }
+
+    pub fn new(cell: String, dbu_nm: f64) -> Result<Self> {
+        Self::validate_name(&cell)?;
         let mut layout =
             Layout::new("LAYOUTTK", dbu_nm * 1e-9).map_err(|e| Failure::new("invalid_edit", e))?;
         layout.add_cell(cell)?;
@@ -288,7 +321,7 @@ impl Editor {
         )
     }
 
-    fn definition(&self, name: &str) -> Result<usize> {
+    pub fn definition(&self, name: &str) -> Result<usize> {
         self.scene
             .layout()
             .cells
@@ -309,6 +342,51 @@ impl Editor {
             return self.inventory(id);
         };
         self.apply(id, cell, Change::Shapes(delta))
+    }
+
+    pub fn add_cell(&mut self, id: i64, name: String) -> Result<Vec<u8>> {
+        Self::validate_name(&name)?;
+        let layout = self.scene.layout();
+        // Layout::add_cell adopts matching orphan CELLNAME annotations. Avoid
+        // transferring third-party data into a newly drawn definition.
+        if layout.cells.iter().any(|c| c.name == name)
+            || layout
+                .table_properties
+                .iter()
+                .any(|t| matches!(&t.entry, TableEntry::CellName(n) if n == &name))
+        {
+            return Err(Failure::new("invalid_edit", "Choose an unused cell name"));
+        }
+        self.apply(id, layout.cells.len(), Change::AddCell(name))
+    }
+
+    pub fn placement(
+        &mut self,
+        id: i64,
+        name: &str,
+        prepare: impl FnOnce(&Layout, usize) -> Result<Option<instances::Patch>>,
+    ) -> Result<Vec<u8>> {
+        let parent = self.definition(name)?;
+        let Some(patch) = prepare(self.scene.layout(), parent)? else {
+            return self.inventory(id);
+        };
+        self.apply(id, parent, Change::Placement(patch))
+    }
+
+    pub fn ring_pcell(
+        &mut self,
+        id: i64,
+        name: &str,
+        element: Option<usize>,
+        center: [i64; 2],
+        parameters: pcell::Parameters,
+    ) -> Result<Vec<u8>> {
+        let parent = self.definition(name)?;
+        let Some(patch) = pcell::prepare(self.scene.layout(), parent, element, center, parameters)?
+        else {
+            return self.inventory(id);
+        };
+        self.apply(id, parent, Change::Pcell(patch))
     }
 
     fn apply(&mut self, id: i64, cell: usize, change: Change) -> Result<Vec<u8>> {

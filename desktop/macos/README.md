@@ -45,6 +45,23 @@ Search the layer list by number, datatype or name. The eye toggles one layer. Th
 
 Rule checks are advisory. A shape may be checked by one rule and skipped by another. Check the skipped count and truncation notice before interpreting the results. Foundry verification still requires the applicable process deck.
 
+## Edit vertices on the canvas
+
+Select one direct polygon or path, then choose **Edit on Canvas** (⇧⌘E). Drag a circle to move a vertex or a diamond to insert one. Zoom in to reveal midpoint handles on short edges. Each release commits a separate undo step and refreshes the handles for the next edit. Click a circle and press Delete to remove the vertex. Escape exits handle mode and cancels an unfinished drag. Undo exits handle mode and reverses one edit. The path handles follow its centerline and preserve the original width.
+
+**Smart Snap** (⇧⌘G) starts enabled. When drawing or dragging a handle, the square marker identifies a vertex and the diamond marks an integer midpoint. Within nine screen points the closest visible target wins, with vertices preferred at equal distances. The shape being reshaped is excluded. Hold Option to use only the grid. Dense views can show **Partial snap targets**. Zoom in or hide layers to narrow the visible set.
+
+## Cells, references and parameterized rings
+
+1. Choose **New Cell…** (⇧⌘N) beside **Cells**, enter a unique printable ASCII name without spaces and draw in the new definition. Use **Back to Parent** (⌘[) to return to your previous view.
+2. Choose **Place Instance…** (⇧⌘P). Pick the target definition, enter the origin in DBU and set the counterclockwise angle in degrees. Reflection across X occurs before rotation.
+3. Select a placed shape to inspect its direct parent reference. **Edit Instance…** changes that placement's transform. **Remove Instance…** removes the reference while retaining its definition. Arrays are read-only. **Enter Cell** (⌘]) opens the referenced definition. Changes there affect all its placements.
+4. Choose **Insert Ring PCell…** (⇧⌘I) for a parameterized ring in a child cell. Use **Edit Ring PCell…** on a recognized instance to change its parameters independently. Other references retain their own settings. **Insert Ring…** (⌥⌘R) still creates ordinary polygons in the displayed cell.
+
+## Inspect a hierarchy
+
+Use **Run DRC…** (⇧⌘K) to inspect placed geometry on one layer throughout the displayed cell and its descendants. Thresholds are in DBU, with area in DBU². Zero disables an individual rule. Click a marker to reveal the layer and zoom to the bounds. Each marker gives the source cell, its record number and the occurrence index in the placed view. Check the coverage details for skipped geometry and calculation limits. These checks are advisory and cover a subset of manufacturing rules.
+
 ## Shortcuts
 
 | Action | Keys |

@@ -125,11 +125,16 @@ public sealed partial class LayoutCanvas : FrameworkElement
     {
         CancelDraft();
         ClearFrame();
+        UpdateBounds(newBounds);
+        if (fit) Fit();
+    }
+
+    private void UpdateBounds(long[]? newBounds)
+    {
         bounds = newBounds;
         overview = OverviewView(newBounds);
         bookmark = null;
         first = second = null;
-        if (fit) Fit();
     }
 
     internal void Fit(long[]? location = null)
@@ -155,7 +160,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
 
     private void Refresh()
     {
-        if (movingSelection || Tool == Mode.Marquee && down.HasValue) CancelGesture();
+        if (movingSelection || handleDrag != null || Tool == Mode.Marquee && down.HasValue) CancelGesture();
         center = new(Math.Clamp(center.X, long.MinValue, long.MaxValue),
             Math.Clamp(center.Y, long.MinValue, long.MaxValue));
         InvalidateVisual();
@@ -167,7 +172,9 @@ public sealed partial class LayoutCanvas : FrameworkElement
 
     internal void ClearFrame()
     {
-        if (movingSelection || Tool == Mode.Marquee && down.HasValue) CancelGesture();
+        if (movingSelection || handleDrag != null || Tool == Mode.Marquee && down.HasValue) CancelGesture();
+        ClearHandles();
+        targets.Clear();
         drawing = null;
         overviewContours = null;
         lastFrame = null;
@@ -219,6 +226,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
             }
             shapes.Add(new Shape(geometry, item));
         }
+        IndexTargets(frame, view);
         CacheOverview(frame, view);
         RestoreSelection();
         InvalidateVisual();
@@ -264,11 +272,12 @@ public sealed partial class LayoutCanvas : FrameworkElement
         {
             dc.PushTransform(DrawingTransform());
             dc.DrawDrawing(drawing);
-            foreach (var shape in selection)
-            {
-                dc.DrawGeometry(null, palette.Halo, shape.Geometry);
-                dc.DrawGeometry(null, palette.Selection, shape.Geometry);
-            }
+            if (!HasHandles)
+                foreach (var shape in selection)
+                {
+                    dc.DrawGeometry(null, palette.Halo, shape.Geometry);
+                    dc.DrawGeometry(null, palette.Selection, shape.Geometry);
+                }
             dc.Pop();
             if (selection.Count == 2)
             {
@@ -289,6 +298,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
         }
         DrawMarquee(dc);
         DrawGhost(dc);
+        DrawHandles(dc);
         DrawDraft(dc);
         if (bookmark is [var x1, var y1, var x2, var y2])
         {
@@ -380,16 +390,15 @@ public sealed partial class LayoutCanvas : FrameworkElement
             }
             else MoveGesture(cursor);
         }
-        if (IsDrawing || first.HasValue && !second.HasValue) InvalidateVisual();
+        if (IsDrawing || HasHandles || first.HasValue && !second.HasValue) InvalidateVisual();
         if (!IsMouseCaptured && OverviewBounds.Contains(cursor))
         {
             Cursor = Cursors.Hand;
             StatusChanged?.Invoke("Overview · Click to recenter");
             return;
         }
-        Cursor = ToolCursor;
-        World at = IsDrawing ? Snap(cursor) : Current.At(cursor);
-        StatusChanged?.Invoke($"X  {at.X:0}    Y  {at.Y:0}  DBU");
+        Cursor = handleDrag != null || HandleAt(cursor) != null ? Cursors.SizeAll : ToolCursor;
+        ReportPointer();
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -414,7 +423,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (movingSelection || Tool == Mode.Marquee && down.HasValue) { e.Handled = true; return; }
+        if (movingSelection || handleDrag != null || Tool == Mode.Marquee && down.HasValue) { e.Handled = true; return; }
         switch (e.Key)
         {
             case Key.Left: center = Current.At(Middle - new Vector(48, 0)); break;

@@ -80,9 +80,10 @@ To make a portable Linux archive for the build machine’s architecture, run
 
 Use Ctrl+O to open, Ctrl+F to find a cell, Ctrl+0 to fit, Ctrl+M to toggle
 the ruler and Ctrl+Shift+O to compare. The header menu offers conversion checks.
-In overviews with more than 20 labels, Linux shows selectable anchors by default.
-Zoom in or turn on **Show Dense Labels** in that menu to see text. Overlapping
-labels may still be hidden.
+In development builds, Linux shows selectable anchors in place of text
+when a frame contains more than 20 labels and the canvas is at most 3×
+the fitted magnification. Zoom in further or turn on **Show Dense Labels**
+in the header menu to see text. Overlapping labels may still be hidden.
 
 Choose a canvas appearance (development builds)
 -----------------------------------------------
@@ -119,8 +120,9 @@ Press Command+N on macOS or Ctrl+N on Windows or Linux to start an empty
 ``TOP`` at 1 nm per DBU. New shapes belong to the displayed cell. If you
 open a reused cell for editing, all its placements reflect the change.
 Set a layer number and datatype, such as ``1/0``. You can enter a new pair.
-The snap step defaults to 1 DBU. Changing it affects drawing coordinates
-and leaves the physical size of a DBU unchanged.
+The grid step defaults to 1 DBU. Changing it affects drawing coordinates
+and leaves the physical size of a DBU unchanged. To use just the grid,
+hold Option on macOS or Alt on Windows or Linux.
 
 * **macOS** uses Command+1 for Inspect, Command+2 for Measure, Command+3
   for Pan, Command+4 for Rectangle, Command+5 for Polygon and Command+6
@@ -148,7 +150,7 @@ Select shapes by click or box
 
 Use Inspect or Select to pick the first shape. Shift-click to add or remove
 other shapes. Pick A before B when the order matters. To isolate a layer,
-click its viewfinder icon on macOS or its eye button on Windows or Linux.
+click its viewfinder icon on macOS or Linux, or its eye button on Windows.
 Restore the previous visibility before selecting across layers. Switching
 documents, cells or layer visibility clears the selection.
 
@@ -176,6 +178,54 @@ Windows or Ctrl+T on Linux. With the canvas focused, Delete removes the
 selection. These actions apply to nonrepeated rectangles, polygons and
 paths stored directly in this cell. For a placed instance or a shared
 label, use the separate commands below.
+
+Snap to a vertex or midpoint
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Smart Snap** is on by default for new shapes and for dragging a vertex
+on the canvas. Within 9 screen pixels, the nearest eligible vertex or
+midpoint wins, with a vertex preferred on a tie. If no target is close,
+the grid applies. A target can be off grid. Hold Option on macOS or Alt
+on Windows or Linux to ignore objects and keep the grid.
+
+Targets come from visible, nonrepeated polygons and path centerlines
+stored directly in the current cell. Only midpoints with integer X and Y
+coordinates qualify. A path has no closing segment. Placed children,
+preview outlines and the shape being reshaped supply no targets.
+A frame can supply at most 8192 targets and examine 65,536 vertices.
+If the frame or target list is incomplete, zoom in or hide unrelated
+layers. Check the stored coordinates after the edit.
+
+Edit a vertex on the canvas
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Select one local polygon, rectangle or positive-width path. Choose
+**Edit on Canvas**. Drag a vertex or path centerline point, then release
+to submit one edit. The handles stay available for another edit. Press
+Escape to cancel a drag or leave handle editing. To remove a
+vertex, click it and press Delete while the handles are active. The
+result must still be a valid polygon or path.
+
+* **macOS** uses Shift+Command+E for handles and Shift+Command+G to
+  toggle Smart Snap. Drag a diamond to insert a vertex.
+* **Windows** uses E for handles and S to toggle Smart Snap with the
+  canvas focused. Drag a hollow diamond to insert a vertex.
+* **Linux** uses Ctrl+Alt+E for handles and Ctrl+Shift+G to toggle
+  Smart Snap. Click a midpoint to insert a vertex.
+
+Close a 1 µm gap
+~~~~~~~~~~~~~~~~~~
+
+Open ``examples/precision/alignment.oas`` or ``alignment.gds`` from a
+development archive, or `generate the precision exercises`_ from source.
+Display ``TOP`` at 1 nm per DBU. Isolate ``1/0`` and zoom in on the left
+feed. Pick the path near ``(-13000, -5700)`` and
+turn on the handles. Drag its right endpoint from ``(-11000, -5700)``
+toward the middle of the rectangle's left edge. With Smart Snap on,
+release at the midpoint ``(-10000, -5700)``. Leave handle mode and
+select the path if needed. Open the numeric vertex
+editor to confirm the new endpoint and the unchanged width of 500 DBU.
+One undo should restore the 1000 DBU gap.
 
 Edit exact vertices
 ~~~~~~~~~~~~~~~~~~~
@@ -228,7 +278,9 @@ Where to find the commands
 Build the six devices
 ~~~~~~~~~~~~~~~~~~~~~
 
-#. Start a new ``TOP`` at 1 nm per DBU. Insert a ring on ``1/0`` centered at
+#. Start a new ``TOP`` at 1 nm per DBU. Insert a flat ring with **Insert Ring**
+   on macOS, **Ring resonator** with **Flat polygons** on Windows or
+   **Ring Resonator** on Linux. Set the layer to ``1/0`` and the center to
    ``(0, 0)`` with centerline radius 5000, width 500, edge gap 200 and bus
    length 16000, all in DBU. The bottom of the ring is at y = −5250.
    The horizontal bus below it spans x = −8000 to 8000 and y = −5950 to
@@ -274,6 +326,102 @@ adjacent integer with the same parity as the other coordinate.
 For example, ``(0.5, 1)`` uses ``(1, 1)``. Supply an integer pivot to
 control the axis explicitly. Transforms and layer changes preserve
 properties and path styles.
+
+Place a cell and edit one microring (development builds)
+----------------------------------------------------------
+
+A cell definition stores geometry. Placing it creates a reference in a
+parent cell. Several references can share the same definition while
+having their own origins, rotations and mirror settings. A parametric
+cell (PCell) also stores the dimensions used to generate its geometry.
+
+Instance and PCell commands
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* **macOS** uses Shift+Command+P for **Place Instance** and Shift+Command+I
+  for **Insert Ring PCell**. Select a placement in the inspector to edit
+  or remove it. Command+] enters the cell and Command+[ returns to the parent.
+* **Windows** uses Ctrl+I for **Place instance** in **Tools**. To create a
+  ring PCell, choose **Ring resonator** and **Parametric cell**. Use
+  **Selection** to edit or remove an instance or enter its definition.
+  Alt+Left goes back.
+* **Linux** uses Ctrl+Alt+P to place a cell, Ctrl+Shift+P to edit a placement,
+  Ctrl+Alt+C to insert a ring PCell and Ctrl+Shift+C to edit its parameters.
+  Ctrl+] enters the cell and Ctrl+[ goes back. Remove an instance from
+  **Tools** or the inspector.
+
+Create your own definition
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Start a new layout. Choose **New Cell** with Shift+Command+N on macOS
+or Ctrl+Shift+N on Windows or Linux. Enter ``PAD``. Use a unique, nonempty
+name with printable ASCII characters and no spaces.
+Draw a rectangle in ``PAD``, then select ``TOP`` in the cell list. The
+parent is still empty. Choose **Place Instance**, select ``PAD`` and
+set the origin to ``(0, 0)``. Fit the view. Now the rectangle is visible
+in ``TOP`` through a reference. Save a new copy before changing files.
+
+Place a seventh ring
+~~~~~~~~~~~~~~~~~~~~~
+
+Open ``examples/precision/ring_bank.oas`` or ``ring_bank.gds`` at ``TOP``.
+Each of the six rings references the same definition, ``LTK_RING_1``.
+These are six individual placements. The upper row is mirrored. In the
+earlier ``workbench/rings.oas`` exercise, each ring was five flat polygons.
+
+#. In ``TOP`` use **Place Instance** to place ``LTK_RING_1`` at
+   ``(80000, 0)`` DBU with 90° rotation and no mirror. Fit the cell.
+   The new bus should be vertical, centered at ``(85700, 0)``.
+#. Pick that bus, then edit the placement. Keep the origin and set the angle
+   to 0°. The bus should now be horizontal at y = −5700. Use
+   **Remove Instance** to return to the original six devices. The definition stays
+   available even when its final placement is removed.
+#. Enter the lower-left device to inspect its definition. Return to ``TOP``
+   before editing a single placement. Geometry edits inside the definition
+   affect every placement using it.
+
+The origin is absolute in the displayed parent's integer DBU. Mirroring
+reflects the child's local Y coordinates across the X axis before rotation.
+Angles are degrees counterclockwise. New references use magnification 1.
+Editing a placement preserves its target, magnification and properties.
+The target must exist, and adding the reference must not create a cycle.
+These commands apply to direct single placements. Array references and
+their members cannot be edited or removed this way.
+
+Change only one coupling gap
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+#. With ``TOP`` displayed, pick the lower-left bus at ``(0, -5700)`` and
+   choose **Edit Ring PCell** (**Edit ring** on Windows). Keep the center
+   at ``(0, 0)``, layer ``1/0``, width 500 and length 16000. Change the
+   centerline radius from 5000 to 4800 and the edge gap from 200 to 400.
+   All dimensions are in DBU.
+#. Check that the bus stays at y = −5700 and the ring's lower edge moves
+   from y = −5250 to −5050. The other five gaps should remain 200 nm.
+#. Save new GDSII and OASIS copies. Open each and select the modified bus.
+   Verify that the parameter editor still reports a 400 DBU gap. Select a
+   neighboring device and check for 200 DBU.
+
+A ring PCell uses the same dimension limits as a flat ring. It stores
+the generated geometry and a versioned layouttk property in the child
+definition. Parameter changes create a separate
+definition when the original is shared. An unshared definition can be
+regenerated in place. Moving just the center preserves the shared child.
+Editing generated polygons by hand or stripping properties can disable
+parameter editing. Recognition requires the marker and matching geometry.
+This is a layouttk convention for these rings. Other tools can read the
+ordinary polygons and references without supporting the parameter editor.
+
+Generate the precision exercises
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With a release build of the engine and Python 3.11+, run the following
+at the repository root with a new output directory. It contains both
+file formats for the ring bank and alignment exercises.
+
+.. code-block:: sh
+
+   python3 desktop/examples/precision.py work/precision
 
 Combine two rectangles and verify the result
 ---------------------------------------------
@@ -428,6 +576,63 @@ report as incomplete.
 The limits are 1,000,000 scanned records, 2,000,000 vertices, 1,000,000
 candidate rectangle pairs and 256 issues. Use the foundry's rule deck
 and signoff flow for fabrication decisions.
+
+Check clearance across a cell boundary (development builds)
+-------------------------------------------------------------
+
+Open ``examples/precision/alignment.oas`` or ``alignment.gds`` at ``TOP``.
+On ``10/0``, a rectangle stored in the parent sits beside a bus inside a
+ring instance. The gap is only visible to a check that visits both cells.
+
+#. Run the local check on ``10/0`` with minimum spacing 100, grid 0 and
+   minimum width 0. It sees one direct rectangle and reports no issues.
+#. Choose **Run DRC** with Shift+Command+K on macOS, Ctrl+Shift+D on Windows
+   or Ctrl+Alt+K on Linux. Keep those settings and set minimum area to
+   200000 DBU². Area uses square DBU. The other three rules use DBU.
+   Zero disables a rule. Enable at least one rule.
+#. Select the area marker. The rectangle spans ``(8060, -5900)`` to
+   ``(8460, -5500)``. Its area is 400 × 400 = 160,000 DBU².
+#. Select the spacing marker. The bus ends at x = 8000. The clearance
+   is 8060 − 8000 = 60 DBU. The view centers on the gap between the
+   nearest edges. The two sources are ``LTK_RING_1#4 @4``
+   and ``TOP#3 @5``. Marker coordinates use the displayed root. In the
+   second source, 3 is a record index in ``TOP`` and 5 is the placed
+   shape's index in the selected layer's traversal. Both start at zero.
+
+Expect six checked and four skipped shapes. The four ring quadrants
+support area, but their sloped edges exclude them from spacing. The two
+counts overlap. Review the markers and the coverage, even when there
+are no reported violations.
+
+What the hierarchy check covers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Run DRC** visits one layer and datatype in the displayed cell and its
+descendants, including transformations and repetitions. It uses placed
+geometry even when that layer is hidden. An empty layer is an error.
+
+* **Grid** checks placed polygon vertices and path centerline points.
+  **Width** checks the short side of axis-aligned rectangles or the full
+  declared path width after placement, respecting absolute widths.
+* **Area** checks individual simple polygons, including diagonal edges.
+  **Spacing** checks pairs of simple polygons whose edges all follow the
+  X or Y axis. It uses the shortest Euclidean distance, including between
+  diagonal corners. Contact, overlap and containment count as zero.
+  Shapes are never merged and a notch in one contour is outside scope.
+  Only the reported area and distance are rounded down.
+* Native circles are skipped. Paths have no area or spacing checks.
+  Nonrectangular polygons must be simple and span at most 2⁴¹ DBU on
+  each axis for area or spacing. A shape counts as checked for any
+  applicable rule and skipped for any unsupported enabled rule.
+
+Traversal fails beyond 100,000 reference or repetition expansions,
+100,000 placed shapes, 1,000,000 placed vertices or 2,000,000 record
+visits. Only material on the requested layer and references leading to
+it expand. Marker source names are limited to 4096 bytes.
+The report can be truncated after 256 markers, 1,000,000
+candidate pairs or 16,777,216 edge-pair tests for polygon simplicity
+and spacing. Zero checked, any skipped or truncation means incomplete
+coverage. Use the foundry's process-specific checks for signoff.
 
 Inspect a photonic circuit
 --------------------------
