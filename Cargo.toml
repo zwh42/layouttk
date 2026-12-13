@@ -27,7 +27,7 @@ cli = ["dep:clap", "maintenance"]
 python = ["dep:pyo3", "maintenance"]
 
 [dependencies]
-num-bigint = "0.4"
+num-bigint = "0.5"
 num-integer = "0.1"
 num-traits = "0.2"
 sha1 = "0.11"
