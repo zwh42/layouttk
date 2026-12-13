@@ -2,6 +2,9 @@
 mod document;
 mod drawing;
 mod editor;
+mod layers;
+mod ring;
+mod rules;
 mod shapes;
 
 use document::{compare, preflight, read_layout};
@@ -55,6 +58,48 @@ enum Command {
         elements: Vec<usize>,
         dx: i64,
         dy: i64,
+    },
+    Transform {
+        cell: String,
+        elements: Vec<usize>,
+        operation: String,
+        pivot: Option<[i64; 2]>,
+    },
+    Duplicate {
+        cell: String,
+        elements: Vec<usize>,
+        columns: u32,
+        rows: u32,
+        dx: i64,
+        dy: i64,
+    },
+    Relayer {
+        cell: String,
+        elements: Vec<usize>,
+        layer: [u32; 2],
+    },
+    LayerBoolean {
+        cell: String,
+        left: [u32; 2],
+        right: [u32; 2],
+        operation: String,
+        layer: [u32; 2],
+    },
+    Ring {
+        cell: String,
+        layer: [u32; 2],
+        center: [i64; 2],
+        radius: i64,
+        width: i64,
+        gap: i64,
+        length: i64,
+    },
+    InspectRules {
+        cell: String,
+        layer: [u32; 2],
+        grid: i64,
+        min_width: i64,
+        min_space: i64,
     },
     Delete {
         cell: String,
@@ -242,6 +287,83 @@ impl Session {
             } => self
                 .current()?
                 .shapes(id, &cell, Action::Translate { elements, dx, dy }),
+            Command::Transform {
+                cell,
+                elements,
+                operation,
+                pivot,
+            } => self.current()?.shapes(
+                id,
+                &cell,
+                Action::Transform {
+                    elements,
+                    operation,
+                    pivot,
+                },
+            ),
+            Command::Duplicate {
+                cell,
+                elements,
+                columns,
+                rows,
+                dx,
+                dy,
+            } => self.current()?.shapes(
+                id,
+                &cell,
+                Action::Duplicate {
+                    elements,
+                    columns,
+                    rows,
+                    dx,
+                    dy,
+                },
+            ),
+            Command::Relayer {
+                cell,
+                elements,
+                layer,
+            } => self
+                .current()?
+                .shapes(id, &cell, Action::Relayer { elements, layer }),
+            Command::Ring {
+                cell,
+                layer,
+                center,
+                radius,
+                width,
+                gap,
+                length,
+            } => self.current()?.shapes(
+                id,
+                &cell,
+                Action::AppendMany(ring::ring(layer, center, radius, width, gap, length)?),
+            ),
+            Command::LayerBoolean {
+                cell,
+                left,
+                right,
+                operation,
+                layer,
+            } => {
+                let editor = self.current()?;
+                let shapes =
+                    layers::boolean(editor.scene().cell(&cell)?, left, right, &operation, layer)?;
+                editor.shapes(id, &cell, Action::AppendMany(shapes))
+            }
+            Command::InspectRules {
+                cell,
+                layer,
+                grid,
+                min_width,
+                min_space,
+            } => {
+                let definition = self.current()?.scene().cell(&cell)?;
+                success(
+                    id,
+                    rules::inspect_rules(definition, layer, grid, min_width, min_space)?,
+                )
+            }
             Command::Delete { cell, elements } => {
                 self.current()?.shapes(id, &cell, Action::Delete(elements))
             }

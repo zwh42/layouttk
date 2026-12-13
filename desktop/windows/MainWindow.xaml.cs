@@ -41,6 +41,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        CellSearch.TextChanged += FilterCells;
+        LayerSearch.TextChanged += FilterLayers;
         Canvas.ViewChanged += QueueFrame;
         Canvas.StatusChanged += s => Pointer.Text = s;
         Canvas.SelectionChanged += Inspect;
@@ -170,9 +172,7 @@ public partial class MainWindow : Window
     {
         if (busy || closing) return false;
         busy = true;
-        DrawingTools.IsEnabled = NewButton.IsEnabled = OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = false;
-        Workspace.IsEnabled = Analysis.IsEnabled = Tools.IsEnabled = false;
-        History.IsEnabled = SaveButton.IsEnabled = false;
+        Commands.IsEnabled = DrawingTools.IsEnabled = Workspace.IsEnabled = Welcome.IsEnabled = false;
         refresh.Stop();
         revision++;
         Status.Text = label;
@@ -187,11 +187,8 @@ public partial class MainWindow : Window
         finally
         {
             busy = false;
-            NewButton.IsEnabled = OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = true;
-            Workspace.IsEnabled = true;
-            DrawingTools.IsEnabled = active != null;
-            Analysis.IsEnabled = Tools.IsEnabled = SaveButton.IsEnabled = active != null;
-            History.IsEnabled = true;
+            Commands.IsEnabled = Workspace.IsEnabled = Welcome.IsEnabled = true;
+            DrawingTools.IsEnabled = Analysis.IsEnabled = Tools.IsEnabled = SaveButton.IsEnabled = active != null;
             if (!closing) QueueFrame();
         }
     }
@@ -307,6 +304,7 @@ public partial class MainWindow : Window
     private void LoadDocument(string file, Document doc)
     {
         active = null;
+        CurrentCell.Text = "";
         sourcePath = file;
         copiedRevision = null;
         copiedPath = null;
@@ -319,9 +317,15 @@ public partial class MainWindow : Window
         Canvas.ClearFrame();
         Pointer.Text = Scale.Text = "";
         layers = [];
+        savedMask = null;
+        RestoreMask.Visibility = Visibility.Collapsed;
+        CellSearch.Clear();
+        LayerSearch.Clear();
+        SelectionTab.IsSelected = true;
         RefreshLayers(doc);
         SetLayer(layers.FirstOrDefault()?.Pair ?? [1, 0]);
         cells = doc.Cells.ToDictionary(c => c.Name);
+        CellCount.Text = $"{cells.Count:N0}";
         Cells.Items.Clear();
         parent.Clear();
         foreach (string name in doc.TopCells)
@@ -367,25 +371,12 @@ public partial class MainWindow : Window
 
     private void Jump(Location location)
     {
-        var path = new Stack<string>();
-        for (string? name = location.Cell; name != null; name = parent[name]) path.Push(name);
-        var items = Cells.Items;
-        while (path.TryPop(out var name))
-        {
-            var node = items.Cast<TreeViewItem>().First(n => (string)n.Tag == name);
-            if (path.Count == 0)
-            {
-                active = cells[name];
-                Canvas.Reset(active.Bounds);
-                node.IsSelected = true;
-                node.BringIntoView();
-                Canvas.Fit(location.Bounds);
-                return;
-            }
-            Expand(node);
-            node.IsExpanded = true;
-            items = node.Items;
-        }
+        CellSearch.Clear();
+        active = cells[location.Cell];
+        CurrentCell.ToolTip = CurrentCell.Text = active.Name;
+        Canvas.Reset(active.Bounds);
+        SelectNode(active.Name);
+        Canvas.Fit(location.Bounds);
     }
 
     private void TreeSelection(object sender, RoutedPropertyChangedEventArgs<object> e)
@@ -397,19 +388,22 @@ public partial class MainWindow : Window
     private void SelectCell(Cell cell)
     {
         active = cell;
+        CurrentCell.ToolTip = CurrentCell.Text = cell.Name;
         Canvas.Reset(cell.Bounds);
         ResetReport();
     }
 
     private void ResetReport()
     {
-        ReportTitle.Text = "Checks";
-        Report.Text = "Compare this cell with another layout or preflight the document for conversion.";
+        ReportTitle.Text = "Results";
+        Report.Text = "Inspect the active layer, compare the cell or preflight the full document.";
         Locations.Children.Clear();
     }
 
     private void Inspect(Item? item)
     {
+        if (!busy && item != null && (selected == null || item.Cell != selected.Cell ||
+            item.Element != selected.Element || item.Path != selected.Path)) SelectionTab.IsSelected = true;
         selected = item;
         InspectGeometry(item);
         MoveButton.Visibility = item is { InstanceElement: not null, Kind: not "proxy" }
@@ -418,7 +412,16 @@ public partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         if (item == null)
         {
-            Selection.Text = "Click a shape to see its cell and instance path.";
+            Selection.Text = "Click a shape to inspect it. Use Shift+click or Marquee to select multiple shapes.";
+            return;
+        }
+        var selectedItems = Canvas.Selection;
+        if (selectedItems.Length > 2)
+        {
+            int count = selectedItems.Select(i => (i.Layer[0], i.Layer[1])).Distinct().Count();
+            Selection.Text = $"{selectedItems.Length:N0} shapes · {count:N0} layer{(count == 1 ? "" : "s")}\n" +
+                $"{item.Cell} · all instances\n" + string.Join(", ", selectedItems.Take(8).Select(i => $"#{i.Element}")) +
+                (selectedItems.Length > 8 ? "…" : "");
             return;
         }
         if (Canvas.Secondary is Item other)
@@ -469,7 +472,7 @@ public partial class MainWindow : Window
             Canvas.Present(frame, view);
             string detail = frame.Truncated ? "   View truncated · zoom in" :
                 frame.Items.Any(i => i.Kind == "proxy") ? "   Array outlines · zoom in" : "";
-            Status.Text = $"{active.Name}   ·   {frame.Items.Length:N0} visible items{detail}";
+            Status.Text = $"{frame.Items.Length:N0} visible items{detail}";
             Status.ToolTip = Status.Text;
         }
         catch (Exception error)
@@ -495,6 +498,8 @@ public partial class MainWindow : Window
 
     private void Reveal(bool show)
     {
+        savedMask = null;
+        RestoreMask.Visibility = Visibility.Collapsed;
         foreach (var layer in layers) layer.Shown = show;
         Layers.Items.Refresh();
         Canvas.ClearFrame();
@@ -516,13 +521,27 @@ public partial class MainWindow : Window
         else if (active == null) return;
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
             SaveClicked(sender, e);
-        else if (Keyboard.FocusedElement is TextBox)
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F)
+            FindCell(sender, e);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.L)
+            FindLayer(sender, e);
+        else if (Keyboard.FocusedElement is TextBox input)
         {
+            if (input == CellSearch && e.Key == Key.Enter && CellMatches.Items.Count > 0)
+            {
+                CellMatches.SelectedIndex = 0;
+                Canvas.Focus();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.Escape && (input == CellSearch || input == LayerSearch)) input.Clear();
             if (e.Key is not (Key.Enter or Key.Escape)) return;
             if (e.Key == Key.Escape) SetTool(Mode.Select);
             else Canvas.Focus();
         }
         else if (Keyboard.FocusedElement is ComboBox { IsDropDownOpen: true }) return;
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.D)
+            DuplicateClicked(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z)
             UndoClicked(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Y)
@@ -536,11 +555,12 @@ public partial class MainWindow : Window
             case Key.M: SetTool(Canvas.Tool == Mode.Measure ? Mode.Select : Mode.Measure); break;
             case Key.V: case Key.Escape: SetTool(Mode.Select); break;
             case Key.H: SetTool(Mode.Pan); break;
+            case Key.B: SetTool(Mode.Marquee); break;
             case Key.R: SetTool(Mode.Rectangle); break;
             case Key.P: SetTool(Mode.Polygon); break;
             case Key.L: SetTool(Mode.Path); break;
             case Key.Delete:
-                if (Canvas.Tool != Mode.Select || e.IsRepeat) return;
+                if (Canvas.Tool is not (Mode.Select or Mode.Marquee) || e.IsRepeat) return;
                 DeleteClicked(sender, e);
                 break;
             default: return;
@@ -550,10 +570,12 @@ public partial class MainWindow : Window
 
     private async void PreflightClicked(object sender, RoutedEventArgs e)
     {
+        if (sender is MenuItem { Tag: string index }) Target.SelectedIndex = int.Parse(index);
         string target = Target.SelectedIndex == 0 ? "gds" : "oas";
         await Run("Checking conversion…", async () =>
         {
             var result = await engine.Preflight(target);
+            ShowChecks();
             ReportTitle.Text = $"{(target == "gds" ? "GDSII" : "OASIS")} preflight";
             Locations.Children.Clear();
             string summary = result.CanWrite ? "Can encode this document." : "Conversion blocked.";
@@ -569,6 +591,7 @@ public partial class MainWindow : Window
         await Run("Comparing layouts…", async () =>
         {
             var diff = await engine.Compare(file, active.Name);
+            ShowChecks();
             ReportTitle.Text = "Comparison";
             Locations.Children.Clear();
             string Summary(bool match) => match ? "same" : "different";

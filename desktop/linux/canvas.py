@@ -40,9 +40,12 @@ LIGHT = Palette(
     0.28,
     tuple(map(rgb, ("6D3DE1", "00786E", "925700", "315FA8", "B02F5D", "5A7025", "8E4D91"))),
 )
+SELECTION_LIMIT = 4096
+SELECT_TOOLS = ("inspect", "marquee")
 DRAW_TOOLS = ("rectangle", "polygon", "path")
 HINTS = {
-    "inspect": "Select an object   ·   Shift-click to add a second",
+    "inspect": "Select an object   ·   Shift-click to add or remove   ·   Drag empty space to pan",
+    "marquee": "Drag around editable shapes   ·   Shift adds to the selection   ·   Esc cancels",
     "pan": "Drag to pan   ·   Scroll to zoom",
     "measure": "Click two points to measure",
     "rectangle": "Drag a rectangle or click opposite corners   ·   Esc cancels",
@@ -125,7 +128,7 @@ def outline(ctx, camera, item):
         ctx.close_path()
 
 
-def draw_items(ctx, camera, items, colors, palette):
+def draw_items(ctx, camera, items, colors, palette, labels=True, expand=False):
     ctx.set_line_join(cairo.LINE_JOIN_ROUND)
     ctx.set_line_width(1)
     ctx.set_font_size(12)
@@ -145,8 +148,10 @@ def draw_items(ctx, camera, items, colors, palette):
             ctx.set_source_rgb(*rgb)
             ctx.arc(x, y, 1.75, 0, math.tau)
             ctx.fill()
+            if not labels:
+                continue
             label = item["text"].replace("\x00", "�")
-            if len(label) > 24:
+            if not expand and len(label) > 24:
                 label = label[:23] + "…"
             width = ctx.text_extents(label).width
             slots = {
@@ -231,14 +236,18 @@ class Canvas(Gtk.DrawingArea):
         self.translate = translate
         self.drag_delta = None
         self.tool = "inspect"
+        self.expand_labels = False
         self.measure = False
         self.step = 1
         self.path_width = 100
         self.draw_color = None
         self.draft = []
-        self.secondary = self.press = None
+        self.selection = []
+        self.truncated = False
+        self.marker = self.marquee_end = None
+        self.press = None
         self.press_count = 0
-        self.start = self.end = self.pointer = self.selected = None
+        self.start = self.end = self.pointer = None
         self.fitted = True
         self.connect("resize", self._resize)
         self.set_draw_func(self._draw)
@@ -269,17 +278,29 @@ class Canvas(Gtk.DrawingArea):
         keys.connect("key-pressed", self._key)
         self.add_controller(keys)
 
+    @property
+    def selected(self):
+        return self.selection[0] if self.selection else None
+
+    @property
+    def secondary(self):
+        return self.selection[1] if len(self.selection) > 1 else None
+
     def set_tool(self, name):
+        # Box-select, then switch to Inspect to move the same objects.
+        retain = self.tool in SELECT_TOOLS and name in SELECT_TOOLS
         self.tool = name
         self.measure = name == "measure"
-        self.clear()
+        self.clear(keep_selection=retain)
         self.grab_focus()
 
-    def clear(self):
-        self.drag_delta = None
-        self.end = self.start = self.selected = self.secondary = self.press = None
+    def clear(self, keep_selection=False):
+        self.drag_delta = self.marquee_end = self.marker = None
+        self.end = self.start = self.press = None
         self.draft.clear()
-        self.details(HINTS["measure" if self.measure else self.tool])
+        if not keep_selection:
+            self.selection.clear()
+        self._selection_changed()
         self._cursor_shape()
         self.queue_draw()
 
@@ -288,6 +309,7 @@ class Canvas(Gtk.DrawingArea):
         self.set_cursor_from_name("crosshair" if self.measure else name)
 
     def clear_scene(self):
+        self.truncated = False
         self.scene = None
         self.items = []
         self.clear()
@@ -356,17 +378,17 @@ class Canvas(Gtk.DrawingArea):
         self.dragging = False
         self.middle = drag.get_button() == Gdk.BUTTON_MIDDLE
         self.extend = bool(drag.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
-        self.drag_delta = None
+        self.drag_delta = self.marquee_end = None
         if (
             not self.middle
             and not self.extend
             and self.tool == "inspect"
-            and self.selected
+            and self.selection
             and self.translate
+            and all(item.get("editable") for item in self.selection)
+            and self._hit(x, y, self.selection)
         ):
-            shapes = [item for item in (self.selected, self.secondary) if item]
-            if all(item.get("editable") for item in shapes) and self._hit(x, y, shapes):
-                self.drag_delta = (0, 0)
+            self.drag_delta = (0, 0)
 
     def _update(self, drag, dx, dy):
         if self.press is None or (not self.dragging and math.hypot(dx, dy) < 3):
@@ -377,6 +399,12 @@ class Canvas(Gtk.DrawingArea):
             self.drag_delta = (
                 self._snap(dx * self.origin.scale),
                 self._snap(-dy * self.origin.scale),
+            )
+            self.queue_draw()
+        elif not self.middle and self.tool == "marquee":
+            self.marquee_end = (
+                max(0, min(self.view.width, self.press[0] + dx)),
+                max(0, min(self.view.height, self.press[1] + dy)),
             )
             self.queue_draw()
         elif not self.middle and self.tool == "rectangle":
@@ -397,6 +425,13 @@ class Canvas(Gtk.DrawingArea):
                 self.queue_draw()
                 if any(delta):
                     self.translate(*delta)
+            elif self.marquee_end is not None:
+                end, self.marquee_end = self.marquee_end, None
+                if self.origin != self.view:
+                    self.details("View changed. Drag a new selection box.")
+                    self.queue_draw()
+                else:
+                    self.marquee(self.view.world(*self.press), self.view.world(*end), self.extend)
             elif not self.middle and self.tool == "rectangle":
                 self.click(self.press[0] + dx, self.press[1] + dy)
         elif not self.middle:
@@ -411,7 +446,7 @@ class Canvas(Gtk.DrawingArea):
         self._cursor_shape()
 
     def _wheel(self, controller, dx, dy):
-        if self.drag_delta is not None:
+        if self.drag_delta is not None or self.marquee_end is not None:
             return True
         self.zoom(math.exp(max(-1.5, min(1.5, dy * 0.23))), self.pointer)
         return True
@@ -427,8 +462,8 @@ class Canvas(Gtk.DrawingArea):
             x, y = steps[key]
             self.move(self.view.moved(x * 64 * self.view.scale, y * 64 * self.view.scale))
         elif key == Gdk.KEY_Escape:
-            if self.drag_delta is not None:
-                self.press = self.drag_delta = None
+            if self.drag_delta is not None or self.marquee_end is not None:
+                self.press = self.drag_delta = self.marquee_end = None
                 self._cursor_shape()
                 self.queue_draw()
             else:
@@ -488,30 +523,97 @@ class Canvas(Gtk.DrawingArea):
                 )
         elif self.tool in DRAW_TOOLS:
             self._vertex(self.snapped(x, y))
-        elif self.tool == "inspect":
+        elif self.tool in SELECT_TOOLS:
             self._pick(x, y, extend)
         self.queue_draw()
 
-    def _hit(self, x, y, items, first=None):
+    @staticmethod
+    def _identity(item):
+        # Frame refreshes replace object instances. Include the placement path
+        # so inspecting two instances of the same definition remains possible.
+        return item["cell"], item["element"], item["path"]
+
+    def _hit(self, x, y, items, chosen=None):
         ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_A8, 1, 1))
         ctx.set_line_width(6)
+        latest = -1
+        fallback = None
         for item in reversed(items):
-            # Shift-click can pick a second object underneath the first, even
-            # after a viewport refresh returned a new copy of its frame item.
-            if first and all(item[k] == first[k] for k in ("cell", "element", "path")):
-                continue
             outline(ctx, self.view, item)
             if ctx.in_fill(x, y) or ctx.in_stroke(x, y):
-                return item
+                index = chosen.get(self._identity(item)) if chosen else None
+                if index is None:
+                    return item
+                # Shift can reach an object underneath the selected ones. If
+                # all hits are selected, drop the most recent hit first.
+                if index > latest:
+                    latest, fallback = index, item
             ctx.new_path()
-        return None
+        return fallback
 
     def _pick(self, x, y, extend):
-        first = self.selected if extend else None
-        hit = self._hit(x, y, self.items, first)
-        self.selected, self.secondary = (first, hit) if first else (hit, None)
-        if not self.selected:
-            self.details(HINTS["inspect"])
+        chosen = (
+            {self._identity(item): i for i, item in enumerate(self.selection)} if extend else {}
+        )
+        hit = self._hit(x, y, self.items, chosen)
+        if not extend:
+            self.selection.clear()
+        if hit:
+            key = self._identity(hit)
+            if key in chosen:
+                self.selection.pop(chosen[key])
+            elif len(self.selection) >= SELECTION_LIMIT:
+                self.details("Selection limit reached (4,096). Remove a shape to add another.")
+                return
+            else:
+                self.selection.append(hit)
+        self._selection_changed()
+
+    def marquee(self, start, end, extend=False):
+        """Select complete local bounds in a DBU box, never a reduced preview contour."""
+        self.queue_draw()
+        if self.truncated:
+            self.details("Partial frame. Zoom in or hide layers before using Marquee.")
+            return
+        if self.scene and self.scene[0] != self.view:
+            self.details("Waiting for the current frame. Drag a new box when the view is ready.")
+            return
+        left, right = sorted((start[0], end[0]))
+        bottom, top = sorted((start[1], end[1]))
+        xmin, ymin, xmax, ymax = self.view.window
+        left, right = max(left, xmin), min(right, xmax)
+        bottom, top = max(bottom, ymin), min(top, ymax)
+        # Preserve Shift-click order for the existing operands. Newly enclosed
+        # shapes follow in stable element order independent of layer stacking.
+        keep = self.selection if extend else []
+        seen = {self._identity(item) for item in keep}
+        enclosed = []
+        for item in self.items:
+            if not item.get("editable") or not item.get("local_bounds"):
+                continue
+            x0, y0, x1, y1 = item["local_bounds"]
+            if left <= x0 and bottom <= y0 and x1 <= right and y1 <= top:
+                key = self._identity(item)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if len(seen) > SELECTION_LIMIT:
+                    self.details("Over 4,096 objects. Drag a smaller box or hide layers.")
+                    return
+                enclosed.append(item)
+        self.selection = keep + sorted(enclosed, key=lambda item: item["element"])
+        self._selection_changed()
+
+    def _selection_changed(self):
+        if not self.selection:
+            self.details(HINTS["measure" if self.measure else self.tool])
+            return
+        if len(self.selection) > 2:
+            count = len(self.selection)
+            layers = len({tuple(item["layer"]) for item in self.selection})
+            hint = "Shift-drag to add" if self.tool == "marquee" else "Shift-click to add or remove"
+            layer_count = "1 layer" if layers == 1 else f"{layers:,} layers"
+            self.details(f"{count:,} selected   ·   {layer_count}   ·   {hint}")
             return
 
         def title(item):
@@ -543,7 +645,20 @@ class Canvas(Gtk.DrawingArea):
         w, h = self.view.width * ratio, self.view.height * ratio
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
         surface.set_device_scale(ratio, ratio)
-        draw_items(cairo.Context(surface), self.view, self.items, self.colors, self.palette)
+        dense = (
+            not self.expand_labels
+            and self.view.scale >= self.view.fit(self.bounds).scale / 3
+            and sum(i["kind"] == "text" for i in self.items) > 20
+        )
+        draw_items(
+            cairo.Context(surface),
+            self.view,
+            self.items,
+            self.colors,
+            self.palette,
+            labels=not dense,
+            expand=self.expand_labels,
+        )
         self.scene = self.view, surface
         self.queue_draw()
 
@@ -561,25 +676,24 @@ class Canvas(Gtk.DrawingArea):
             ctx.set_source_surface(image, -old.width / 2, -old.height / 2)
             ctx.paint()
             ctx.restore()
-        if self.selected:
+        if len(self.selection) > 2:
+            self._group_outline(ctx)
+        elif self.selection:
             self._highlight(ctx, self.selected, "A")
-        if self.secondary:
-            self._highlight(ctx, self.secondary, "B")
+            if self.secondary:
+                self._highlight(ctx, self.secondary, "B")
+        if self.marker is not None:
+            x0, y0, x1, y1 = self.marker
+            self._box(ctx, self.view.screen(x0, y0), self.view.screen(x1, y1), diagnostic=True)
+        if self.marquee_end is not None:
+            self._box(ctx, self.press, self.marquee_end)
         if self.drag_delta is not None and self.dragging:
             dx, dy = self.drag_delta
             u, v = dx / self.view.scale, -dy / self.view.scale
             violet = self.palette.layers[0]
             ctx.save()
             ctx.translate(u, v)
-            ctx.set_dash([6, 3])
-            ctx.set_line_width(2)
-            for item in (self.selected, self.secondary):
-                if item:
-                    outline(ctx, self.view, item)
-                    ctx.set_source_rgba(*violet, 0.28)
-                    ctx.fill_preserve()
-                    ctx.set_source_rgb(*violet)
-                    ctx.stroke()
+            self._group_outline(ctx, ghost=True)
             ctx.restore()
             self._readout(
                 ctx,
@@ -604,6 +718,44 @@ class Canvas(Gtk.DrawingArea):
             text = distance(math.hypot(world[0] - self.start[0], world[1] - self.start[1]), self.nm)
             x, y = (a[0] + b[0]) / 2 + 8, (a[1] + b[1]) / 2 - 10
             self._readout(ctx, text, x, y, self.palette.accent)
+
+    def _group_outline(self, ctx, ghost=False):
+        ctx.save()
+        violet = self.palette.layers[0]
+        if ghost:
+            ctx.set_dash([6, 3])
+        ctx.set_line_width(2)
+        ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        for item in self.selection:
+            outline(ctx, self.view, item)
+            ctx.set_source_rgba(*violet, 0.28 if ghost else 0.17)
+            ctx.fill_preserve()
+            ctx.set_source_rgb(*violet)
+            ctx.stroke()
+        ctx.restore()
+
+    def _box(self, ctx, a, b, diagnostic=False):
+        x0, x1 = sorted((a[0], b[0]))
+        y0, y1 = sorted((a[1], b[1]))
+        if diagnostic:
+            color = rgb("FF7898" if self.palette is DARK else "BF2758")
+            # Leave a halo even for a point or zero-width spacing marker.
+            x0, y0, x1, y1 = x0 - 5, y0 - 5, x1 + 5, y1 + 5
+        else:
+            color = self.palette.layers[0]
+        ctx.save()
+        ctx.rectangle(x0, y0, x1 - x0, y1 - y0)
+        ctx.set_source_rgba(*color, 0.09)
+        ctx.fill_preserve()
+        ctx.set_line_width(4)
+        ctx.set_source_rgb(*self.palette.background)
+        ctx.stroke_preserve()
+        if not diagnostic:
+            ctx.set_dash([5, 3])
+        ctx.set_line_width(2)
+        ctx.set_source_rgb(*color)
+        ctx.stroke()
+        ctx.restore()
 
     def _readout(self, ctx, text, x, y, color):
         ctx.set_font_size(13)

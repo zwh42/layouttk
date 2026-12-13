@@ -3,6 +3,14 @@ import SwiftUI
 enum CanvasAppearance: String {
     case system, light, dark
 
+    var preferredScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
     func palette(for system: ColorScheme) -> CanvasPalette {
         switch self {
         case .system: system == .dark ? .dark : .light

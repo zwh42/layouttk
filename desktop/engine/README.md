@@ -80,6 +80,40 @@ All shape edits target the named **cell definition**. They change every placemen
 
 New and reshaped polygons and Boolean inputs must be simple, without self-crossing, self-contact, or a repeated closing point. Paths may cross. Both paths and polygons reject zero-length segments and adjacent edges that double back.
 
+### Transform, duplicate and change layers
+
+Marquee selection is a client gesture. Only select visible, editable records fully enclosed by their local bounds. Reject incomplete frames and oversized selections. Send the record indices, never screen points or simplified display contours. The engine validates all selected records against the current definition before committing one reversible edit.
+
+This example creates three independent copies of a rectangle, rotates the four records as a group and moves the two records from the original second row to another layer.
+
+```json
+{"id":20,"op":"new","cell":"TOP","dbu_nm":1.0}
+{"id":21,"op":"draw","cell":"TOP","layer":[1,0],"kind":"rectangle","points":[[0,0],[600,300]]}
+{"id":22,"op":"duplicate","cell":"TOP","elements":[0],"columns":2,"rows":2,"dx":1000,"dy":800}
+{"id":23,"op":"transform","cell":"TOP","elements":[0,1,2,3],"operation":"rotate_ccw","pivot":[800,550]}
+{"id":24,"op":"relayer","cell":"TOP","elements":[2,3],"layer":[2,0]}
+```
+
+- `duplicate` includes the original at row and column zero. Copies are appended in row-major order, then original record order. Each copy is translated by `[column × dx, row × dy]`. Pitches are signed and must be nonzero on each repeated axis. Specify 2–4,096 grid positions and at most 4,096 added records. Each new shape is independently editable, with the source properties and path styles.
+- `transform` accepts `rotate_ccw` or `rotate_cw` for quarter turns, `flip_x` for left/right reflection and `flip_y` for up/down reflection. Omit the integer DBU `pivot` to use the center of the joint bounds of polygon vertices and path centerlines. Reflections use the exact center. Rotations also use the exact center if both coordinates are integral or both fall on half units. With a mixed center, the half-unit coordinate goes to the neighboring integer matching the other coordinate's parity. This keeps every point on the DBU grid and avoids drift after four turns.
+- `relayer` changes the layer and datatype together. Transforms and layer changes preserve record positions, path widths, end styles and attached properties. A coordinate overflow or invalid member rejects the entire edit.
+
+### Layer operations, photonic geometry and local checks
+
+```json
+{"id":25,"op":"layer_boolean","cell":"TOP","left":[1,0],"right":[2,0],"operation":"union","layer":[3,0]}
+{"id":26,"op":"ring","cell":"TOP","layer":[7,0],"center":[25000,0],"radius":5000,"width":500,"gap":200,"length":16000}
+{"id":27,"op":"inspect_rules","cell":"TOP","layer":[1,0],"grid":10,"min_width":400,"min_space":100}
+```
+
+- `layer_boolean` operates on all direct material on two distinct source layers in the specified definition, independent of visibility. Each polygon is filled independently, including nested and oppositely wound records. The operation names match `boolean`. Both inputs must contain simple, nonrepeated polygons. A path, native circle or repeated shape on either input rejects the operation with a record location. Text and placements are ignored. Sources and their properties stay intact. Append plain result polygons to a third distinct layer, preserving existing contents. An empty result leaves history unchanged.
+- `ring` draws a circular waveguide and a straight horizontal bus below it on a common layer. Specify centerline radius, shared width, edge-to-edge gap and bus length in DBU. Both width and length must be positive and even. The radius must exceed half the width, the gap must be positive, and the bus must span the outer diameter. The sampler targets 0.25 DBU chord error before rounding. Four filled sectors and one bus rectangle form a single undo step. This provides geometry only, with no process definition or port labels.
+- `inspect_rules` is read-only. Supply nonnegative thresholds in integer DBU. Zero disables an individual rule. At least one rule must be active. Only the selected layer in the named definition is checked. Text and references are ignored, native circles and compact repetitions are skipped. Grid checks inspect polygon vertices and path centerline points. Width checks use a rectangle's shorter dimension or the stored path width. Spacing checks compare pairs of axis-aligned rectangle records before merging. Touching or overlapping boxes have zero clearance. The exact squared Euclidean distance determines a violation and the reported gap is rounded down to whole DBU.
+
+For request 27, the report contains two width markers. A marker carries `rule` (`off_grid`, `width` or `space`), source `elements`, cell-local `bounds`, `actual` and `required`. Grid markers report the largest coordinate deviation from the nearest grid line, with the grid step as `required`. Bounds cover the marked polygon, path centerline or both rectangles. Invalidate markers after editing or switching cells.
+
+`checked` counts records that received at least one check. `skipped` counts records with at least one unsupported enabled check, so a path may count in both totals. A missing layer or one without local material fails explicitly. Show partial coverage when `skipped` is positive, `truncated` is true or `checked` is zero. These local diagnostics do not certify process compliance.
+
 ### move, set_text, undo and redo
 
 The following example assumes the selected root `TOP` contains a reference at index 2 and its child `PAD` has a label at index 1.
@@ -118,7 +152,9 @@ The report shares the CLI's `verify` fields, including separate `stored_equal` a
 
 A request including LF is limited to 1 MiB. Oversized lines are drained before the next request. Report JSON is capped at 32 MiB before the terminating LF. Error messages are capped at 8192 UTF-8 bytes before JSON escaping. Each input and saved copy is limited to 512 MiB. The decoder separately enforces the library's default 512 MiB retained OASIS data budget. Larger layouts can be filtered or clipped with the CLI before inspection. These file and decoder limits do not cap process memory.
 
-A single `translate` or `delete` accepts up to 4,096 records. Drawing, vertex queries, reshaping and Boolean operations allow up to 4,096 vertices per input record, including the original and replacement for a reshape. New shapes, replacement vertices and the combined Boolean inputs must span at most 2⁴¹ DBU along each axis. For a Boolean operation, the product of the two edge counts must be at most 1,048,576. The result is limited to 100,000 vertices before and after fracture.
+A selection for translation, deletion, transformation, copying or changing layers accepts 1–4,096 distinct editable records. Drawing, vertex queries, reshaping and Boolean operations allow up to 4,096 vertices per input record, including the original and replacement for a reshape. New shapes, replacement vertices and the combined Boolean inputs must span at most 2⁴¹ DBU along each axis. For a two-record Boolean operation, the product of the two edge counts must be at most 1,048,576. The result is limited to 100,000 vertices before and after fracture.
+
+A layer operation accepts up to 4,096 polygons with at most 65,536 vertices in total. For each pair of polygons whose bounds intersect, the engine charges the product of their edge counts, including pairs on the same layer. The total cannot exceed 8,388,608. Ring sectors have the same 4,096-vertex limit as other editable polygons. Local checks report `truncated` when they cannot finish within one million stored records, two million vertices, one million candidate pairs or 256 markers.
 
 Undo and redo share a history of at most 100 edits and an estimated 8 MiB of retained edit data. This includes label bytes, changed vertex lists, selection indices and inserted or removed records with their properties. A single edit that exceeds the budget fails with `history_limit`. Older changes are evicted first. If the opening revision is no longer reachable, undoing all retained edits still leaves `dirty` true. History entries retain only changed fields, while applying an edit, undo or redo temporarily requires both the existing model and the candidate with their spatial indices.
 

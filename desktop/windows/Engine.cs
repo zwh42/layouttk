@@ -17,6 +17,8 @@ internal sealed record Frame(Item[] Items, bool Truncated);
 internal sealed record Item(string Kind, uint[] Layer, long[][] Points, string? Text,
     string Cell, int Element, string Path, long[]? LocalBounds, int? InstanceElement,
     bool Editable = false, bool BooleanEligible = false);
+internal sealed record RuleReport(int Checked, int Skipped, bool Truncated, RuleIssue[] Issues);
+internal sealed record RuleIssue(string Rule, int[] Elements, long[] Bounds, ulong Actual, ulong Required);
 internal sealed record Check(bool CanWrite, Diagnostic[] Diagnostics);
 internal sealed record Diagnostic(string? Cell, string Field, string Reason);
 internal sealed record Comparison(bool GeometryEqual, bool StoredEqual, bool LibraryPropertiesDiffer,
@@ -111,6 +113,26 @@ internal sealed class Engine : IDisposable
 
     public Task<Document> Boolean(string cell, int[] elements, string operation, uint[] layer, bool keepOriginals) =>
         Send<Document>(id => new { id, op = "boolean", cell, elements, operation, layer, keepOriginals });
+
+    public Task<Document> Transform(string cell, int[] elements, string operation, long[]? pivot = null) =>
+        Send<Document>(id => pivot == null
+            ? new { id, op = "transform", cell, elements, operation }
+            : new { id, op = "transform", cell, elements, operation, pivot });
+
+    public Task<Document> Duplicate(string cell, int[] elements, int columns, int rows, long dx, long dy) =>
+        Send<Document>(id => new { id, op = "duplicate", cell, elements, columns, rows, dx, dy });
+
+    public Task<Document> Relayer(string cell, int[] elements, uint[] layer) =>
+        Send<Document>(id => new { id, op = "relayer", cell, elements, layer });
+
+    public Task<Document> LayerBoolean(string cell, uint[] left, uint[] right, string operation, uint[] layer) =>
+        Send<Document>(id => new { id, op = "layer_boolean", cell, left, right, operation, layer });
+
+    public Task<Document> Ring(string cell, uint[] layer, long[] center, long radius, long width, long gap, long length) =>
+        Send<Document>(id => new { id, op = "ring", cell, layer, center, radius, width, gap, length });
+
+    public Task<RuleReport> InspectRules(string cell, uint[] layer, long grid, long minWidth, long minSpace) =>
+        Send<RuleReport>(id => new { id, op = "inspect_rules", cell, layer, grid, minWidth, minSpace });
 
     public Task<Document> Move(string cell, int element, long dx, long dy) =>
         Send<Document>(id => new { id, op = "move", cell, element, dx, dy });

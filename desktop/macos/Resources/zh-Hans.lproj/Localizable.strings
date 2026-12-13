@@ -242,3 +242,97 @@
 "select a direct reference to move" = "请选择要移动的直属引用。";
 "label requires ASCII without NUL" = "标签必须为 ASCII 文字，不能含有 NUL 字符。";
 "new label would acquire OASIS TEXTSTRING annotations" = "新标签会意外继承 OASIS TEXTSTRING 注释，无法修改。";
+
+/* Workbench and navigation */
+"Marquee" = "框选";
+"%lld selected" = "已选 %lld 个对象";
+"%lld selected · All placements of this cell will change." = "已选 %lld 个图形。此单元的所有实例都会更新。";
+"Click to select · Drag to pan" = "点按选择，拖移平移视图";
+"Drag selection to move · Shift-click to toggle" = "拖移所选图形，按住 Shift 点按可切换选择";
+"Enclose shapes · Hold Shift to add" = "框住完整图形，按住 Shift 可追加选择";
+"This view is incomplete. Zoom in or hide layers before using Marquee." = "当前视图不完整。请放大或隐藏部分图层后再框选。";
+"Select at most 4,096 shapes. Use a smaller box or hide layers." = "最多可选择 4096 个图形。请缩小选框或隐藏部分图层。";
+"Find layer or datatype" = "查找图层或数据类型";
+"Visible layers" = "可见图层";
+"Layer visibility" = "图层可见性";
+"Hide All Layers" = "隐藏所有图层";
+"Restore Visibility" = "恢复原可见图层";
+"No matching layers" = "没有匹配的图层";
+"Show layer" = "显示图层";
+"Hide layer" = "隐藏图层";
+"View Options" = "视图选项";
+"Show Navigator" = "显示导航图";
+"Overview" = "导航图";
+"Drag to navigate the cell" = "拖移以浏览单元";
+"Partial overview" = "部分概览";
+"Cell bounds only" = "仅显示单元边界";
+"Layout Tools" = "版图工具";
+"Review" = "审查";
+"Check rules, compare or preflight" = "检查规则、比较版图或预检格式转换";
+
+/* Geometry and layer commands */
+"Transform" = "变换";
+"Transform…" = "变换…";
+"Transform with a custom pivot" = "指定中心点进行变换";
+"Transforming selection…" = "正在变换所选图形…";
+"Rotate 90° left" = "逆时针旋转 90°";
+"Rotate 90° right" = "顺时针旋转 90°";
+"Flip horizontally" = "左右翻转";
+"Flip vertically" = "上下翻转";
+"Custom pivot" = "自定中心点";
+"Pivot X" = "中心点 X";
+"Pivot Y" = "中心点 Y";
+"Enter a whole DBU for each coordinate." = "各坐标均须为整数 DBU。";
+"Uses the shared center of polygon vertices and path centerlines. Rotations adjust the pivot when needed to keep coordinates on whole DBU." = "默认取所有多边形顶点和路径中心线的共同包围盒中心。旋转时如有需要会微调中心点，以保证坐标为整数 DBU。";
+"Duplicate…" = "阵列复制…";
+"Duplicating selection…" = "正在复制所选图形…";
+"Columns" = "列数";
+"Rows" = "行数";
+"X pitch" = "X 间距";
+"Y pitch" = "Y 间距";
+"Use 2–4,096 positions, with at most 4,096 new shapes." = "阵列应有 2 至 4096 个位置，新增图形不超过 4096 个。";
+"Use a nonzero signed DBU pitch on each repeated axis." = "重复方向的间距必须为非零整数 DBU，可为负值。";
+"Counts include the original. Each copy is independent. Use a negative pitch to extend left or down." = "行列数包含原图形，每份副本均可独立编辑。使用负间距可向左或向下延伸。";
+"Change Layer…" = "更改图层…";
+"Changing layer…" = "正在更改图层…";
+"Only the selected shapes move to the destination layer. Existing geometry remains in place." = "仅移动所选图形到目标图层，目标图层中的原有图形保持不变。";
+"Choose three different layer and datatype pairs." = "两个输入和输出须使用三个不同的图层与数据类型组合。";
+"Enter a nonnegative layer and datatype." = "图层号和数据类型须为非负整数。";
+"All selected shapes are already on this layer." = "所选图形都已位于此图层。";
+"Layer Boolean…" = "图层布尔运算…";
+"Combining layers…" = "正在执行图层布尔运算…";
+"Layer A" = "图层 A";
+"Layer B" = "图层 B";
+"Combines all direct polygons on A and B in this cell, including hidden layers. Appends to the result layer and keeps both sources. Text and instances are ignored." = "对当前单元内直属图层 A、B 的所有多边形做运算，包含隐藏图层。结果追加到目标图层，保留两个输入。忽略文字和实例。";
+
+/* Photonics */
+"Ring" = "微环";
+"Insert Ring…" = "插入微环…";
+"Inserting ring…" = "正在插入微环…";
+"Center X" = "圆心 X";
+"Center Y" = "圆心 Y";
+"Radius" = "半径";
+"Gap" = "耦合间隙";
+"Bus length" = "总线波导长度";
+"Radius is measured to the centerline. The ring and straight bus share one width. Gap is edge to edge. The result is polygon geometry only." = "半径量至中心线。微环和直总线波导等宽，间隙量取两者相邻边缘的距离。只生成多边形几何。";
+"Use integer DBU, a positive gap, even positive width and length, radius > width / 2 and length ≥ 2 × radius + width." = "请输入整数 DBU。间隙须为正，宽度和长度须为正偶数，半径大于半宽，长度不小于直径与宽度之和。";
+
+/* Local advisory checks */
+"Check Rules…" = "检查规则…";
+"Check" = "检查";
+"Local rule check" = "局部规则检查";
+"Checking local geometry…" = "正在检查本单元的几何…";
+"Report" = "报告";
+"Report truncated" = "报告已截断";
+"Checked" = "已检查";
+"Skipped in part or in full" = "部分或全部跳过";
+"Advisory checks for this cell only. A shape can be checked by one rule and skipped by another." = "仅检查当前单元，结果供参考。同一图形可能接受了部分检查，其余规则被跳过。";
+"Enter nonnegative integer DBU and enable at least one rule." = "请输入非负整数 DBU，并启用至少一项规则。";
+"Zero disables a rule. Checks local polygon vertices and path joints against the grid, widths of rectangles and paths, and spacing between axis-aligned rectangles. Advisory only." = "填写 0 可关闭对应规则。检查本单元多边形顶点和路径节点的网格对齐、矩形与路径的宽度，以及轴对齐矩形之间的间距。结果仅供参考。";
+"No issues reported for the checks performed." = "已执行的检查未报告问题。";
+"Off grid" = "偏离网格";
+"Minimum spacing" = "最小间距";
+"Minimum width" = "最小宽度";
+"Offset %@ · Grid %@ DBU" = "偏差 %@ · 网格 %@ DBU";
+"Records %@" = "记录编号 %@";
+"Zoom to issue" = "缩放至问题位置";

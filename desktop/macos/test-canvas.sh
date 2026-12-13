@@ -4,6 +4,6 @@ cd "$(dirname "$0")/../.."
 test -x target/desktop/layouttk.app/Contents/Helpers/layouttk-engine || bash desktop/macos/build.sh
 src=desktop/macos/Sources
 swiftc -swift-version 6 -warnings-as-errors -target "$(uname -m)-apple-macosx15.0" \
-    "$src"/{Viewport,Engine,Workspace,Drawing,Editing,CanvasAppearance,LayoutCanvas}.swift \
+    "$src"/{Viewport,Engine,Workspace,Drawing,Workbench,Editing,CanvasAppearance,LayoutCanvas,OverviewNavigator}.swift \
     desktop/macos/Tests/CanvasEvents.swift -o target/desktop/canvas-events
 target/desktop/canvas-events

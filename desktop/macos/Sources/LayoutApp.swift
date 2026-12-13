@@ -13,10 +13,12 @@ final class LayoutDelegate: NSObject, NSApplicationDelegate {
 struct LayoutApp: App {
     @NSApplicationDelegateAdaptor(LayoutDelegate.self) private var delegate
     @State private var model = Workspace()
+    @AppStorage("showNavigator") private var showNavigator = true
     @AppStorage("canvasAppearance") private var appearance: CanvasAppearance = .light
     var body: some Scene {
         Window("layouttk", id: "main") {
             WorkspaceView(model: model, appearance: $appearance)
+                .preferredColorScheme(appearance.preferredScheme)
                 .frame(minWidth: 780, minHeight: 510)
                 .onAppear { delegate.workspace = model }
                 .windowDismissBehavior(model.writing ? .disabled : .automatic)
@@ -65,6 +67,7 @@ struct LayoutApp: App {
                 Button("Zoom In") { model.zoom(1.5) }.keyboardShortcut("=")
                 Button("Zoom Out") { model.zoom(1 / 1.5) }.keyboardShortcut("-")
                 CanvasAppearanceMenu(appearance: $appearance)
+                Toggle("Show Navigator", isOn: $showNavigator)
                 Toggle("Show Grid", isOn: $model.grid).keyboardShortcut("g")
                 Toggle("Show Labels", isOn: $model.labels).keyboardShortcut("l")
                 Toggle("Show Inspector", isOn: $model.inspector).keyboardShortcut("i", modifiers: [.command, .option])
@@ -74,6 +77,13 @@ struct LayoutApp: App {
                     Button(tool.title) { model.tool = tool }.keyboardShortcut(KeyEquivalent(Character(tool.shortcut)))
                 }
                 Divider()
+                CommandButton(model: model, command: .ring).keyboardShortcut("r", modifiers: [.command, .option])
+                CommandButton(model: model, command: .layerBoolean).keyboardShortcut("b", modifiers: [.command, .option])
+                CommandButton(model: model, command: .rules).keyboardShortcut("k", modifiers: [.command, .option])
+                Divider()
+                CommandButton(model: model, command: .duplicate).keyboardShortcut("d")
+                CommandButton(model: model, command: .transform).keyboardShortcut("t", modifiers: [.command, .shift])
+                CommandButton(model: model, command: .relayer).keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Move Selection…") { model.editTarget = model.translateTarget }
                     .disabled(model.translateTarget == nil)
                 Button("Delete Selection") { model.deleteSelection() }.disabled(model.editableElements.isEmpty)
@@ -92,6 +102,7 @@ struct LayoutApp: App {
 struct WorkspaceView: View {
     @Bindable var model: Workspace
     @Binding var appearance: CanvasAppearance
+    @AppStorage("showNavigator") private var showNavigator = true
     @Environment(\.colorScheme) private var systemScheme
 
     var body: some View {
@@ -104,6 +115,10 @@ struct WorkspaceView: View {
                 Divider()
                 LayoutCanvas(workspace: model, palette: palette)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .overlay(alignment: .topTrailing) {
+                        if showNavigator { OverviewNavigator(model: model, palette: palette) }
+                    }
                     .overlay(alignment: .top) { messages }
                     .overlay { if model.metadata == nil && model.loading == nil { emptyView } }
                     .environment(\.colorScheme, palette.scheme)
@@ -111,12 +126,16 @@ struct WorkspaceView: View {
                 StatusBar(model: model)
             }
             .navigationTitle(model.title)
+            .navigationSubtitle(model.cell)
             .toolbar { tools }
             .inspector(isPresented: $model.inspector) {
-                Inspector(model: model).inspectorColumnWidth(min: 230, ideal: 270, max: 460)
+                Inspector(model: model).inspectorColumnWidth(min: 248, ideal: 280, max: 460)
             }
         }
         .tint(Color(nsColor: CanvasAppearance.system.palette(for: systemScheme).accent))
+        .sheet(item: $model.workbenchCommand) { command in
+            WorkbenchSheet(model: model, command: command)
+        }
         .sheet(item: $model.vertexTarget) { target in
             VertexEditor(model: model, target: target)
         }
@@ -184,24 +203,25 @@ struct WorkspaceView: View {
                 .disabled(!model.canRedo).help("Redo (⇧⌘Z)")
         }
         ToolbarItemGroup {
-            Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom(1 / 1.5) }.help("Zoom Out (⌘−)")
-            Button("Zoom In", systemImage: "plus.magnifyingglass") { model.zoom(1.5) }.help("Zoom In (⌘=)")
             Button("Fit Cell", systemImage: "arrow.up.left.and.arrow.down.right") { model.fit() }.help("Fit Cell (⌘0)")
-        }
-        ToolbarItemGroup {
-            Button("Compare…", systemImage: "rectangle.on.rectangle") {
-                model.chooseFile(compare: true)
-            }.help("Compare with Layout (⇧⌘D)").disabled(!model.ready)
-            Menu("Options", systemImage: "ellipsis.circle") {
-                Button("Preflight GDSII") { model.check("gds") }
-                Button("Preflight OASIS") { model.check("oas") }
+            Menu("View Options", systemImage: "magnifyingglass") {
+                Button("Zoom In", systemImage: "plus.magnifyingglass") { model.zoom(1.5) }
+                Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom(1 / 1.5) }
                 Divider()
-                CanvasAppearanceMenu(appearance: $appearance)
                 Toggle("Grid", isOn: $model.grid)
                 Toggle("Labels", isOn: $model.labels)
+                Toggle("Show Navigator", isOn: $showNavigator)
+                CanvasAppearanceMenu(appearance: $appearance)
+            }.accessibilityLabel("View Options").help("View Options")
+        }
+        ToolbarItemGroup {
+            Menu("Review", systemImage: "checklist") {
+                CommandButton(model: model, command: .rules)
+                Button("Compare…", systemImage: "rectangle.on.rectangle") { model.chooseFile(compare: true) }
                 Divider()
-                Button("Open Photonics Example") { if let url = model.example { model.open(url) } }
-            }.help("Conversion and View Options")
+                Button("Preflight GDSII") { model.check("gds") }
+                Button("Preflight OASIS") { model.check("oas") }
+            }.accessibilityLabel("Review").help("Check rules, compare or preflight").disabled(!model.ready)
             Button("Inspector", systemImage: "sidebar.right") { model.inspector.toggle() }.help("Toggle Inspector (⌥⌘I)")
         }
     }
@@ -209,36 +229,50 @@ struct WorkspaceView: View {
 
 struct StatusBar: View {
     let model: Workspace
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: model.tool.icon)
-            if model.tool == .measure {
-                if let line = model.measurement {
-                    Text(distanceString(line.length * model.dbuNm)).fontWeight(.semibold)
-                    Text("ΔX \(distanceString(line.dx * model.dbuNm))   ΔY \(distanceString(line.dy * model.dbuNm))")
-                } else { Text("Select two points · Hold Shift to constrain") }
-            } else if model.tool == .rectangle {
-                Text("Drag to draw a rectangle")
-            } else if model.tool.draws {
-                Text("Click vertices · Double-click or Return to finish · Esc to cancel")
-            } else if model.tool == .pan {
-                Text("Drag to pan")
-            } else {
-                Text(model.cell).lineLimit(1).truncationMode(.middle)
+    @Environment(\.colorScheme) private var scheme
+    private var chrome: CanvasPalette { CanvasAppearance.system.palette(for: scheme) }
+
+    private var hint: String {
+        switch model.tool {
+        case .measure:
+            if let line = model.measurement {
+                return String(localized: "ΔX \(distanceString(line.dx * model.dbuNm))   ΔY \(distanceString(line.dy * model.dbuNm))")
             }
+            return String(localized: "Select two points · Hold Shift to constrain")
+        case .rectangle: return String(localized: "Drag to draw a rectangle")
+        case .polygon, .path: return String(localized: "Click vertices · Double-click or Return to finish · Esc to cancel")
+        case .marquee: return String(localized: "Enclose shapes · Hold Shift to add")
+        case .pan: return String(localized: "Drag to pan")
+        case .inspect:
+            if model.selection?.editable == true { return String(localized: "Drag selection to move · Shift-click to toggle") }
+            return String(localized: "Click to select · Drag to pan")
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: model.tool.icon).foregroundStyle(Color(nsColor: chrome.accent))
+                .help(model.tool.title).accessibilityLabel(model.tool.title)
+            if let line = model.measurement {
+                Text(distanceString(line.length * model.dbuNm)).fontWeight(.semibold)
+            } else if !model.selectedItems.isEmpty {
+                Text("\(model.selectedItems.count) selected").fontWeight(.medium)
+            }
+            Text(hint).help(hint).layoutPriority(-2)
+            Spacer(minLength: 0)
             if model.hasUnsavedChanges {
                 Label("Edited", systemImage: "pencil")
             } else if let url = model.copyURL {
                 Label("Saved \(url.lastPathComponent)", systemImage: "checkmark.circle")
-                    .lineLimit(1).truncationMode(.middle).help(url.path)
+                    .truncationMode(.middle).help(url.path).layoutPriority(-1)
             }
-            Spacer()
             if let cursor = model.cursor {
-                Text("X \(String(cursor[0]))   Y \(String(cursor[1])) DBU").lineLimit(1)
+                Text("X \(String(cursor[0]))   Y \(String(cursor[1])) DBU").layoutPriority(1)
             }
             Divider().frame(height: 13)
             Text("\(distanceString(model.dbuNm))/DBU")
-        }.lineLimit(1).foregroundStyle(.secondary).font(.callout).monospacedDigit()
-            .padding(.horizontal, 16).frame(height: 32)
+        }
+        .lineLimit(1).foregroundStyle(Color(nsColor: chrome.secondary)).font(.callout).monospacedDigit()
+        .padding(.horizontal, 14).frame(height: 32).background(Color(nsColor: chrome.panel))
     }
 }

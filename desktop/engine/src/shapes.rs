@@ -1,13 +1,35 @@
 //! Reversible edits to a single cell definition. Selection order matters to A − B.
 //! Only the splice log is sorted, so undo restores every original record index.
+mod transforms;
+
 use crate::document::{boolean_eligible, is_editable};
 use crate::{Failure, MAX_HISTORY_BYTES, Result, drawing};
-use layouttk::{Element, Point, PropertyValue};
+use layouttk::{Element, Layer, Point, PropertyValue};
 use serde::Serialize;
 use std::mem::size_of_val;
+use transforms::Motion;
+
+const MAX_SELECTION: usize = 4096;
 
 pub enum Action {
     Append(Element),
+    AppendMany(Vec<Element>),
+    Transform {
+        elements: Vec<usize>,
+        operation: String,
+        pivot: Option<[i64; 2]>,
+    },
+    Duplicate {
+        elements: Vec<usize>,
+        columns: u32,
+        rows: u32,
+        dx: i64,
+        dy: i64,
+    },
+    Relayer {
+        elements: Vec<usize>,
+        layer: [u32; 2],
+    },
     Reshape {
         element: usize,
         points: Vec<[i64; 2]>,
@@ -33,10 +55,13 @@ pub enum Delta {
         before: Contour,
         after: Contour,
     },
-    Translate {
+    Transform {
         elements: Vec<usize>,
-        dx: i64,
-        dy: i64,
+        motion: Motion,
+    },
+    Relayer {
+        changes: Vec<(usize, Layer)>,
+        target: Layer,
     },
     Splice {
         removed: Vec<(usize, Element)>,
@@ -167,7 +192,7 @@ fn payload_bytes(record: &Element, cloned: bool) -> usize {
 }
 
 fn selection(records: &[Element], mut elements: Vec<usize>) -> Result<Vec<usize>> {
-    if !(1..=4096).contains(&elements.len()) {
+    if !(1..=MAX_SELECTION).contains(&elements.len()) {
         return Err(invalid("Select 1 to 4096 local shapes"));
     }
     elements.sort_unstable();
@@ -188,6 +213,44 @@ impl Action {
     pub fn prepare(self, records: &[Element]) -> Result<Option<Delta>> {
         let (indices, appended) = match self {
             Self::Append(shape) => (vec![], vec![shape]),
+            Self::AppendMany(shapes) => {
+                if shapes.iter().any(|e| !is_editable(e)) {
+                    return Err(invalid("Expected local polygons or paths"));
+                }
+                (vec![], shapes)
+            }
+            Self::Transform {
+                elements,
+                operation,
+                pivot,
+            } => {
+                return transforms::transform(
+                    records,
+                    selection(records, elements)?,
+                    &operation,
+                    pivot,
+                );
+            }
+            Self::Duplicate {
+                elements,
+                columns,
+                rows,
+                dx,
+                dy,
+            } => {
+                let elements = selection(records, elements)?;
+                (
+                    vec![],
+                    transforms::duplicate(records, &elements, columns, rows, dx, dy)?,
+                )
+            }
+            Self::Relayer { elements, layer } => {
+                return Ok(transforms::relayer(
+                    records,
+                    selection(records, elements)?,
+                    layer,
+                ));
+            }
             Self::Reshape {
                 element,
                 points,
@@ -215,7 +278,8 @@ impl Action {
             }
             Self::Translate { elements, dx, dy } => {
                 let elements = selection(records, elements)?;
-                return Ok(((dx, dy) != (0, 0)).then_some(Delta::Translate { elements, dx, dy }));
+                let motion = Motion::Translate(dx.into(), dy.into());
+                return Ok(((dx, dy) != (0, 0)).then_some(Delta::Transform { elements, motion }));
             }
             Self::Delete(elements) => (selection(records, elements)?, vec![]),
             Self::Boolean {
@@ -236,13 +300,13 @@ impl Action {
                 let result = drawing::boolean(&records[a], &records[b], &operation, layer)?;
                 if keep_originals {
                     indices.clear();
-                    if result.is_empty() {
-                        return Ok(None);
-                    }
                 }
                 (indices, result)
             }
         };
+        if indices.is_empty() && appended.is_empty() {
+            return Ok(None);
+        }
         let bytes = indices.len() * size_of::<(usize, Element)>()
             + appended.capacity() * size_of::<Element>()
             + indices
@@ -278,7 +342,8 @@ impl Delta {
             Self::Reshape { before, after, .. } => {
                 (before.points.capacity() + after.points.capacity()) * size_of::<Point>()
             }
-            Self::Translate { elements, .. } => elements.capacity() * size_of::<usize>(),
+            Self::Transform { elements, .. } => elements.capacity() * size_of::<usize>(),
+            Self::Relayer { changes, .. } => changes.capacity() * size_of::<(usize, Layer)>(),
         }
     }
 
@@ -292,26 +357,21 @@ impl Delta {
                 let contour = if undo { before } else { after };
                 contour.apply(&mut records[*element]);
             }
-            Self::Translate { elements, dx, dy } => {
-                let shift = |value: i64, offset: i64| {
-                    let next = if undo {
-                        value.checked_sub(offset)
-                    } else {
-                        value.checked_add(offset)
-                    };
-                    next.ok_or_else(|| invalid("Translation exceeds signed DBU range"))
-                };
+            Self::Transform { elements, motion } => {
+                let motion = if undo { motion.inverse() } else { *motion };
                 for &i in elements {
-                    let points = match records[i].unadorned_mut() {
-                        Element::Polygon { points, .. }
-                        | Element::Path { points, .. }
-                        | Element::ExtendedPath { points, .. } => points,
-                        _ => unreachable!("selection validated before logging"),
+                    motion.apply(&mut records[i])?;
+                }
+            }
+            Self::Relayer { changes, target } => {
+                for &(index, old) in changes {
+                    let layer = match records[index].unadorned_mut() {
+                        Element::Polygon { layer, .. }
+                        | Element::Path { layer, .. }
+                        | Element::ExtendedPath { layer, .. } => layer,
+                        _ => unreachable!("selection checked before logging"),
                     };
-                    for point in points {
-                        point.x = shift(point.x, *dx)?;
-                        point.y = shift(point.y, *dy)?;
-                    }
+                    *layer = if undo { old } else { *target };
                 }
             }
             Self::Splice {

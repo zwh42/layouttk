@@ -359,6 +359,127 @@ def exercise_drawing(window):
         assert window.cell == "TOP" and len(canvas.items) == 3 and not window.dirty
 
 
+def exercise_workbench(window):
+    """Drive the inspector, layer list, batch tools and advisory markers."""
+    canvas, nav = window.canvas, window.nav
+
+    def submit(name, **fields):
+        dialogs = []
+        window._show_editor = dialogs.append
+        try:
+            activate(window, name)
+        finally:
+            del window._show_editor
+        (dialog,) = dialogs
+        for key, value in fields.items():
+            widget = dialog.inputs[key]
+            if isinstance(widget, Gtk.DropDown):
+                widget.set_selected(value)
+            else:
+                widget.set_text(str(value))
+        dialog.get_default_widget().emit("clicked")
+        assert window.busy, dialog.warning.get_text()
+
+    activate(window, "new")
+    yield
+    for layer, a, b in [
+        (1, (-2000, -1000), (1000, 1000)),
+        (2, (0, -500), (2000, 1500)),
+        (10, (0, -3000), (80, -1500)),
+        (10, (140, -3000), (1003, -1500)),
+    ]:
+        window.drawing.use_layer((layer, 0))
+        window.draw("rectangle", [a, b])
+        yield
+    assert len(canvas.items) == 4
+    nav.layer_search.set_text("10/")
+    nav.filter_layers()
+    assert nav.layer_indices == [2] and len(nav.visible_layers) == 3
+    nav.isolate((10, 0))
+    yield
+    assert len(canvas.items) == 2
+    nav.restore_layers()
+    nav.layer_search.set_text("")
+    nav.filter_layers()
+    yield
+    assert len(canvas.items) == 4
+
+    activate(window, "tool", "marquee")
+    canvas.truncated = True
+    canvas.marquee((-3000, -3200), (3000, 2000))
+    assert not canvas.selection and "Partial" in window.details.get_text()
+    canvas.truncated = False
+    canvas.marquee((-3000, -1100), (3000, 2000))
+    assert window._elements() == [0, 1]
+    canvas.marquee((-10, -3200), (90, -1300), True)
+    assert window._elements() == [0, 1, 2] and not window.lookup_action("boolean").get_enabled()
+    assert window.inspector.buttons["transform"].get_visible()
+    activate(window, "tool", "inspect")
+    canvas.click(*canvas.view.screen(40, -2200), extend=True)
+    assert window._elements() == [0, 1]
+    activate(window, "tool", "marquee")
+
+    for name in ("rotate-ccw", "rotate-cw", "flip-x", "flip-y", "duplicate", "relayer"):
+        canvas.marquee((-3000, -3200), (3000, 2000))
+        assert window._elements() == [0, 1, 2, 3]
+        revision = window.revision
+        if name == "duplicate":
+            submit(name, columns=2, rows=1, dx=-500)
+        elif name == "relayer":
+            submit(name, layer=21, datatype=5)
+        elif name == "rotate-ccw":
+            submit(name, x=-20, y=40)
+        else:
+            submit(name)
+        yield
+        assert window.revision != revision and not canvas.selection
+        if name == "duplicate":
+            assert len(canvas.items) == 8
+        elif name == "relayer":
+            assert nav.visible_layers == {(21, 5)}
+        activate(window, "undo")
+        yield
+        assert window.revision == revision and len(canvas.items) == 4
+
+    submit("layer-boolean", left=0, right=1, operation=2, layer=3, datatype=0)
+    yield
+    assert nav.visible_layers == {(1, 0), (2, 0), (3, 0), (10, 0)} and len(canvas.items) > 4
+    revision = window.revision
+    submit("inspect-rules", layer=10, datatype=0, grid=10, min_width=100, min_space=100)
+    yield
+    assert window.revision == revision and window.inspector.get_visible_child_name() == "issues"
+    issues = window.inspector.issue_data
+    assert {issue["rule"]: issue["actual"] for issue in issues} == {
+        "width": 80,
+        "space": 60,
+        "off_grid": 3,
+    }
+    window.inspector.issues.emit("activate", 0)
+    yield
+    assert canvas.marker == tuple(issues[0]["bounds"])
+    window.close_issues()
+    assert not canvas.marker
+    submit("ring", layer=11, datatype=0)
+    yield
+    assert (11, 0) in nav.visible_layers and canvas.view == canvas.view.fit(canvas.bounds)
+    assert len([i for i in canvas.items if i["layer"] == [11, 0]]) == 5
+    assert window.overview.mask is not None
+    canvas.zoom(0.25)
+    yield
+    assert window.overview.get_visible()
+    view = canvas.view
+    window.overview._center(None, 1, 28, 40)
+    yield
+    assert canvas.view.center != view.center and canvas.view.scale == view.scale
+    nav.isolate((11, 0))
+    yield
+    assert window.overview.mask is None
+    nav.restore_layers()
+    activate(window, "undo")
+    yield
+    assert (11, 0) not in nav.visible_layers and window.revision == revision
+
+
 def exercise(window, path):
     app = window.get_application()
     limit = time.monotonic() + 40
@@ -429,6 +550,7 @@ def exercise(window, path):
         assert results[1]["geometry_equal"] and results[1]["stored_equal"]
         yield from exercise_edits(window, path)
         yield from exercise_drawing(window)
+        yield from exercise_workbench(window)
         print(f"GTK smoke passed · {root} · {size} objects", flush=True)
 
     run = steps()

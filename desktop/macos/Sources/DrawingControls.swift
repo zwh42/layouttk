@@ -7,39 +7,66 @@ struct ToolStrip: View {
     @Environment(\.colorScheme) private var scheme
     private var accent: Color { Color(nsColor: CanvasAppearance.system.palette(for: scheme).accent) }
 
+    @State private var hovered: Tool?
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            strip(compact: false)
-            strip(compact: true)
-            ScrollView(.horizontal) { strip(compact: true) }.scrollIndicators(.hidden)
+            strip(compact: false, expanded: true)
+            strip(compact: false, expanded: false)
+            strip(compact: true, expanded: false)
+            ScrollView(.horizontal) { strip(compact: true, expanded: false) }.scrollIndicators(.hidden)
         }
-        .padding(.horizontal, 12).frame(height: 44)
-        .background(.bar)
+        .padding(.horizontal, 12).frame(height: 48)
+        .background(Color(nsColor: CanvasAppearance.system.palette(for: scheme).background))
         .disabled(model.metadata == nil)
     }
 
-    private func strip(compact: Bool) -> some View {
-        HStack(spacing: compact ? 2 : 5) {
+    private var separator: some View { Divider().frame(height: 17).padding(.horizontal, 4) }
+
+    private func strip(compact: Bool, expanded: Bool) -> some View {
+        HStack(spacing: compact ? 1 : 3) {
             ForEach(Tool.allCases, id: \.self) { tool in
-                if tool == .rectangle || tool == .measure { Divider().frame(height: 17).padding(.horizontal, 3) }
+                if tool == .rectangle || tool == .measure { separator }
                 let chosen = tool == model.tool
-                Button {
-                    model.tool = tool
-                } label: {
+                Button { model.tool = tool } label: {
                     Image(systemName: tool.icon)
                         .font(.system(size: 15, weight: .medium))
-                        .frame(width: compact ? 27 : 33, height: 28)
+                        .frame(width: compact ? 26 : 33, height: 30)
                         .foregroundStyle(chosen ? accent : .primary)
-                        .background(chosen ? accent.opacity(0.15) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 7))
+                        .background(chosen ? accent.opacity(0.14) : .primary.opacity(hovered == tool ? 0.06 : 0),
+                                    in: RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onHover { hovered = $0 ? tool : nil }
                 .accessibilityLabel(tool.title)
                 .accessibilityAddTraits(chosen ? [.isSelected] : [])
                 .help("\(tool.title)  ⌘\(tool.shortcut)")
             }
-            Spacer(minLength: 6)
+            separator
+            if compact {
+                Menu("Layout Tools", systemImage: "ellipsis.circle") {
+                    ForEach([WorkbenchCommand.ring, .layerBoolean, .rules], id: \.self) { command in
+                        CommandButton(model: model, command: command)
+                    }
+                }.menuStyle(.borderlessButton).labelStyle(.iconOnly).fixedSize()
+            } else {
+                ForEach([WorkbenchCommand.ring, .layerBoolean, .rules], id: \.self) { command in
+                    Button { model.workbenchCommand = command } label: {
+                        HStack(spacing: 6) {
+                            if command == .ring {
+                                RingGlyph().frame(width: 17, height: 18)
+                            } else { Image(systemName: command.symbol).font(.system(size: 15, weight: .medium)) }
+                            if expanded { Text(command.shortTitle).font(.callout.weight(.medium)) }
+                        }.padding(.horizontal, expanded ? 7 : 4).frame(minWidth: 29, minHeight: 30)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .help(command.title + "  " + command.shortcut)
+                        .accessibilityLabel(command.title)
+                        .disabled(!model.available(command))
+                }
+            }
+            Spacer(minLength: 5)
             Button { settings = true } label: {
                 HStack(spacing: 7) {
                     if !compact {
@@ -57,8 +84,8 @@ struct ToolStrip: View {
                     }
                     Image(systemName: "slider.horizontal.3")
                 }
-                .font(.callout.monospacedDigit())
-                .padding(.horizontal, 8).frame(height: 28)
+                .font(.callout.monospacedDigit()).fixedSize()
+                .padding(.horizontal, 8).frame(height: 30)
                 .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 7))
                 .contentShape(Rectangle())
             }
@@ -137,6 +164,36 @@ private struct DrawingSettings: View {
     }
 }
 
+struct RingGlyph: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            Circle().strokeBorder(lineWidth: 1.6).frame(width: 13, height: 13)
+            Capsule().frame(height: 1.6)
+        }
+    }
+}
+
+extension WorkbenchCommand {
+    var shortTitle: String {
+        switch self {
+        case .ring: String(localized: "Ring")
+        case .layerBoolean: String(localized: "Layers")
+        case .rules: String(localized: "Check")
+        default: title
+        }
+    }
+}
+
+struct CommandButton: View {
+    let model: Workspace
+    let command: WorkbenchCommand
+    var body: some View {
+        Button(command.title, systemImage: command.symbol) { model.workbenchCommand = command }
+            .disabled(!model.available(command))
+            .help(command.title + "  " + command.shortcut)
+    }
+}
+
 struct GeometryInspector: View {
     let model: Workspace
     let first: DrawItem
@@ -145,43 +202,72 @@ struct GeometryInspector: View {
     @State private var settings = false
 
     var body: some View {
-        Section("Selection") {
-            shape(first, tag: "A")
-            if let second = model.secondary {
-                shape(second, tag: "B")
+        let count = model.selectedItems.count
+        InspectorSection(title: String(localized: "\(count) selected"), icon: "cursorarrow") {
+            if count <= 2 {
+                shape(first, tag: "A")
+                if let second = model.secondary { shape(second, tag: "B") }
             } else {
+                LabeledContent("Layers", value: String(Set(model.selectedItems.map(\.layer)).count))
+            }
+            if let box = model.selectionBounds {
+                Button {
+                    model.fit(box)
+                } label: {
+                    HStack {
+                        Text(distanceString(Viewport.offset(box[2], box[0]) * model.dbuNm)
+                            + " × " + distanceString(Viewport.offset(box[3], box[1]) * model.dbuNm))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer()
+                        Image(systemName: "scope")
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).foregroundStyle(.secondary).help("Zoom to Selection")
+            }
+            if count == 1 {
                 Text("Shift-click another shape to select B.")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            if model.secondary == nil {
-                Button("Edit Vertices…", systemImage: "point.3.connected.trianglepath.dotted") {
-                    model.requestVertices()
-                }.disabled(!model.ready)
-            }
-            HStack {
-                Button("Move…", systemImage: "arrow.up.and.down.and.arrow.left.and.right") {
-                    model.editTarget = model.translateTarget
-                }
-                Spacer()
-                Button("Delete", systemImage: "trash", role: .destructive) { model.deleteSelection() }
-            }.disabled(model.editableElements.isEmpty)
             if model.metadata?.topCells.contains(model.cell) == false {
                 Text("Edits affect all placements of this cell.").font(.callout).foregroundStyle(.secondary)
             }
         }
+
+        InspectorSection(title: String(localized: "Transform"), icon: "move.3d") {
+            HStack(spacing: 5) {
+                ForEach(ShapeTransform.allCases, id: \.self) { transform in
+                    Button { model.transform(transform) } label: {
+                        Image(systemName: transform.symbol).frame(maxWidth: .infinity, minHeight: 20)
+                    }.help(transform.title).accessibilityLabel(transform.title)
+                }
+                Button { model.workbenchCommand = .transform } label: {
+                    Image(systemName: "ellipsis").frame(maxWidth: .infinity, minHeight: 20)
+                }.help("Transform with a custom pivot").accessibilityLabel("Transform…")
+            }.buttonStyle(.bordered).controlSize(.small)
+            VStack(spacing: 0) {
+                InspectorAction("Move…", "arrow.up.and.down.and.arrow.left.and.right") {
+                    model.editTarget = model.translateTarget
+                }
+                if count == 1 {
+                    InspectorAction("Edit Vertices…", "point.3.connected.trianglepath.dotted") { model.requestVertices() }
+                }
+                InspectorAction(model: model, command: .duplicate)
+                InspectorAction(model: model, command: .relayer)
+                InspectorAction("Delete", "trash", shortcut: "⌫") { model.deleteSelection() }
+            }
+        }.disabled(model.editableElements.isEmpty)
+
         if model.canCombine {
-            Section("Boolean") {
+            InspectorSection(title: String(localized: "Boolean"), icon: "square.on.square.intersection.dashed") {
                 Picker("Operation", selection: $operation) {
                     ForEach(BooleanOperation.allCases, id: \.self) { op in
                         Text(op.title).tag(op)
                     }
                 }.labelsHidden().frame(maxWidth: .infinity)
                 LabeledContent("Result layer") {
-                    Button(model.activeLayerLabel) { settings = true }
-                        .monospacedDigit()
+                    Button(model.activeLayerLabel) { settings = true }.monospacedDigit()
                         .popover(isPresented: $settings) { DrawingSettings(model: model, layerOnly: true) }
                 }
-                Toggle("Keep originals", isOn: $keepOriginals)
+                Toggle("Keep originals", isOn: $keepOriginals).toggleStyle(.checkbox)
                 if !keepOriginals {
                     Text("Replaces A and B even if the result is empty.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -189,16 +275,16 @@ struct GeometryInspector: View {
                 Button("Apply") { model.combine(operation, keepOriginals: keepOriginals) }
                     .buttonStyle(.borderedProminent)
             }
-        } else if model.secondary != nil {
+        } else if count == 2 {
             Text("Boolean operations require two independent rectangles or polygons without properties.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 16)
         }
     }
 
     private func shape(_ item: DrawItem, tag: String) -> some View {
         HStack {
             Text(tag).font(.callout.bold()).foregroundStyle(.tint)
-                .frame(width: 21, height: 21).background(.tint.opacity(0.12), in: Circle())
+                .frame(width: 20, height: 20).background(.tint.opacity(0.12), in: Circle())
             Text(NSLocalizedString(item.kind.capitalized, comment: "Object type"))
             Spacer()
             Text(item.layer.map(String.init).joined(separator: "/")).foregroundStyle(.secondary).monospacedDigit()

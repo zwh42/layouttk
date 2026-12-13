@@ -14,18 +14,37 @@ The 0.6.0 desktop downloads are read-only. For drawing and editing, use a develo
 
 A client holds camera, layer visibility, selection and ruler state. On a pan it sends a DBU window and scale. The worker prunes unrelated cell bounds and regular array ranges before producing outlines. Keep one frame in flight and discard stale replies. A proxy, a simplified path or an omitted label must never become input for saving or comparison.
 
+A zoomed canvas can show a cell overview. Clicking it recenters the main view at the same scale. On macOS, dragging in the navigator also pans the view. Compute the indicator from the visible canvas, excluding any extra area requested from the engine. Invalidate cached outlines after a document, cell, geometry or visibility change. Cell bounds alone still provide orientation when a complete preview is unavailable.
+
 ## Drawing in a cell
 
 Start a blank `TOP` with Command+N on macOS or Ctrl+N on Windows and Linux. At 1 nm per DBU, a snap step of 1000 DBU gives a 1 µm grid. Choose a layer and datatype. Drag opposite rectangle corners, or click polygon vertices or path centerline points and press Return to finish. Escape cancels a draft. Editing a reused cell changes every placement of its definition.
 
 - Keep draft points and ordered selections in the client. Send `draw` with snapped integer DBU points and a positive width for a path. The engine validates the submitted geometry.
 - Use `editable` to enable `translate` and `delete` for nonrepeated rectangles, polygons and paths stored directly in the displayed cell. Pass stored element indices. Keep instance movement and text changes separate.
-- In Inspect or Select, click a shape and optionally Shift-click a second. Release Shift, then drag either selected shape to preview a move. Snap the displacement to the grid, preserving the spacing and any original offsets from grid lines. Send a single `translate` on release for a nonzero move. Escape cancels. Drag on empty canvas or use Pan to navigate.
+- In Inspect or Select, click a shape and Shift-click to toggle additional shapes. Release Shift, then drag a selected shape to preview a move. Snap the displacement to the grid, preserving the spacing and any original offsets from grid lines. Send a single `translate` on release for a nonzero move. Escape cancels. Drag on empty canvas or use Pan to navigate.
 - For **Edit Vertices**, read `geometry` for one local record. Submit `reshape` with its exact polygon vertices or path centerline points and an optional positive path width. The original and replacement have a 4096-point limit each. Preserve layer, properties and path style. Zero-width paths cannot be reshaped.
 - Select A and Shift-click B. For `boolean`, both picks must be distinct and `boolean_eligible`. Use their selection order for `difference` (A minus B). Pass the result layer and `keep_originals` explicitly. Union, intersection, difference and XOR can produce multiple polygons or an empty result. Replacing inputs and adding the result is a single undo step.
 - Treat missing eligibility flags as false. Let the engine recheck the records. Never derive new geometry from rendered outlines or array proxies.
 
 The [desktop walkthrough](../docs/en/desktop.rst) draws two 4 × 3 µm rectangles with a 2 × 2 µm overlap. It checks an 8 µm² difference in both file formats against independently constructed boxes. Development archives for macOS, Windows and Linux include `examples/booleans/inputs.oas`, the GDSII equivalent, all four results in both formats and `manifest.json`. To regenerate the [example](examples/boolean_shapes.py) in a new directory, build the engine in release mode and run `python3 desktop/examples/boolean_shapes.py work/booleans` from the repository root.
+
+## Selecting and transforming geometry
+
+**Marquee** selects visible, editable records in the displayed cell whose entire `local_bounds` fit inside the box. Order new matches by record index. Shift adds to the selection. Reject a truncated frame or more than 4096 selected records. Clear stale selections and markers on document, cell or layer visibility changes. Preserve click order for the two-shape Boolean commands.
+
+- `transform` rotates ±90° or reflects left to right (`flip_x`) or top to bottom (`flip_y`). Pass an explicit integer DBU pivot or let the engine derive it from the bounds of all polygon vertices and path centerline points. Confirm four consecutive quarter turns restore the exact coordinates, including when one axis has a half-DBU midpoint.
+- `duplicate` counts the original as the first position. Use nonzero signed pitches on repeated axes. It appends independent records by row, column and source index, up to 4096 positions and 4096 new records within the undo budget. `relayer` changes the selected layer pairs in place.
+- `layer_boolean` combines all nonrepeated polygons on two distinct source layers in the displayed definition. Ignore text and references. Reject other geometry on either source layer. Append results to a separate layer. Preserve both sources and existing destination records.
+- `ring` inserts four filled quadrants and a straight bus below the ring in one edit. Use a centerline radius and an edge-to-edge gap. For ports and connectivity, see [photonics design](../docs/en/photonics-design.rst).
+- `inspect_rules` checks a single cell and layer. Report `checked`, `skipped` and `truncated` with the issue markers. Grid checks use vertices and path centerlines, width checks cover axis-aligned rectangles and paths, and spacing checks cover rectangle pairs. This is a local advisory check. Process signoff remains external.
+
+The `examples/workbench` folder in development archives contains `rings.oas` and `masks.oas` and their GDSII counterparts. The [desktop guide](../docs/en/desktop.rst) reproduces the six-ring grid, layer subtraction and three local rule markers. To generate and independently check the examples from a source checkout, build the engine in release mode and run these commands at the repository root with a new output directory.
+
+```sh
+python3 desktop/examples/workbench.py work/workbench
+uv run --no-project --python 3.11 --with klayout==0.30.14 python desktop/engine/tests/verify_workbench.py work/workbench
+```
 
 ## Editing a working copy
 

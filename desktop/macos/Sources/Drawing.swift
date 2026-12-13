@@ -1,12 +1,14 @@
 import Foundation
 
 enum Tool: String, CaseIterable {
-    case inspect, pan, rectangle, polygon, path, measure
+    case inspect, marquee, pan, rectangle, polygon, path, measure
 
+    var selects: Bool { self == .inspect || self == .marquee }
     var draws: Bool { self == .rectangle || self == .polygon || self == .path }
     var icon: String {
         switch self {
         case .inspect: "cursorarrow"
+        case .marquee: "rectangle.dashed"
         case .pan: "hand.raised"
         case .rectangle: "rectangle"
         case .polygon: "pentagon"
@@ -17,6 +19,7 @@ enum Tool: String, CaseIterable {
     var title: String {
         switch self {
         case .inspect: String(localized: "Inspect")
+        case .marquee: String(localized: "Marquee")
         case .pan: String(localized: "Pan")
         case .rectangle: String(localized: "Rectangle")
         case .polygon: String(localized: "Polygon")
@@ -28,6 +31,7 @@ enum Tool: String, CaseIterable {
         switch self {
         case .inspect: "1"
         case .measure: "2"
+        case .marquee: "7"
         case .pan: "3"
         case .rectangle: "4"
         case .polygon: "5"
@@ -98,24 +102,64 @@ extension Workspace {
         }
     }
 
+    private var selectionLimit: Int { 4096 }
+
     func select(_ item: DrawItem?, extending: Bool) {
         guard ready else { return }
         highlight = nil
-        if extending, let selection, selection.editable == true {
-            guard let item, item.editable == true, item.element != selection.element else { return }
-            secondary = secondary?.element == item.element ? nil : item
-        } else {
-            selection = item
-            secondary = nil
-        }
+        if extending, selection?.editable == true {
+            guard let item, item.editable == true, item.cell == cell, visible.contains(item.layer) else { return }
+            if let index = selectedItems.firstIndex(where: { $0.element == item.element }) {
+                selectedItems.remove(at: index)
+            } else {
+                guard selectedItems.count < selectionLimit else { selectionWarning(); return }
+                selectedItems.append(item)
+            }
+        } else { selection = item }
         if selection != nil { inspector = true }
     }
 
+    func selectBox(extending: Bool) {
+        defer { marquee = [] }
+        guard ready, marquee.count == 2 else { return }
+        guard !scene.truncated else {
+            error = String(localized: "This view is incomplete. Zoom in or hide layers before using Marquee.")
+            return
+        }
+        let a = marquee[0], b = marquee[1]
+        let x = min(a[0], b[0])...max(a[0], b[0]), y = min(a[1], b[1])...max(a[1], b[1])
+        let prior = extending && selection?.editable == true ? selectedItems : []
+        var seen = Set(prior.map(\.element))
+        var found = [DrawItem]()
+        for item in scene.items {
+            guard item.editable == true, item.cell == cell, visible.contains(item.layer),
+                  let box = item.localBounds, box.count == 4, x.contains(box[0]), x.contains(box[2]),
+                  y.contains(box[1]), y.contains(box[3]), seen.insert(item.element).inserted else { continue }
+            guard seen.count <= selectionLimit else { selectionWarning(); return }
+            found.append(item)
+        }
+        highlight = nil
+        selectedItems = prior + found.sorted { $0.element < $1.element }
+        if selection != nil { inspector = true }
+    }
+
+    private func selectionWarning() {
+        error = String(localized: "Select at most 4,096 shapes. Use a smaller box or hide layers.")
+    }
+
     var editableElements: [Int] {
-        guard ready, let selection, selection.editable == true, selection.cell == cell else { return [] }
-        guard let secondary else { return [selection.element] }
-        guard secondary.editable == true, secondary.cell == cell, secondary.element != selection.element else { return [] }
-        return [selection.element, secondary.element]
+        guard ready, !selectedItems.isEmpty,
+              selectedItems.allSatisfy({ $0.editable == true && $0.cell == cell && visible.contains($0.layer) })
+        else { return [] }
+        return selectedItems.map(\.element)
+    }
+
+    var selectionBounds: [Int]? {
+        guard let initial = selection?.localBounds, initial.count == 4 else { return nil }
+        return selectedItems.dropFirst().reduce(initial) { b, item in
+            guard let p = item.localBounds, p.count == 4 else { return b }
+            return [min(b[0], p[0]), min(b[1], p[1]), max(b[2], p[2]), max(b[3], p[3])]
+        }
     }
 
     var canCombine: Bool {

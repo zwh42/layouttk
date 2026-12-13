@@ -87,7 +87,6 @@ public sealed partial class LayoutCanvas : FrameworkElement
     private Frame? lastFrame;
     private readonly List<Shape> shapes = [];
     private DrawingGroup? drawing;
-    private Shape? selected;
     private View rendered;
     private long[]? bounds;
     private long[]? bookmark;
@@ -115,6 +114,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
 
     internal void SetDocument(Document doc)
     {
+        overviewContours = null;
         colors.Clear();
         for (int i = 0; i < doc.Layers.Length; i++)
             colors[(doc.Layers[i].Number, doc.Layers[i].Datatype)] = i;
@@ -126,6 +126,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
         CancelDraft();
         ClearFrame();
         bounds = newBounds;
+        overview = OverviewView(newBounds);
         bookmark = null;
         first = second = null;
         if (fit) Fit();
@@ -154,7 +155,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
 
     private void Refresh()
     {
-        if (movingSelection) CancelGesture();
+        if (movingSelection || Tool == Mode.Marquee && down.HasValue) CancelGesture();
         center = new(Math.Clamp(center.X, long.MinValue, long.MaxValue),
             Math.Clamp(center.Y, long.MinValue, long.MaxValue));
         InvalidateVisual();
@@ -166,10 +167,11 @@ public sealed partial class LayoutCanvas : FrameworkElement
 
     internal void ClearFrame()
     {
-        if (movingSelection) CancelGesture();
+        if (movingSelection || Tool == Mode.Marquee && down.HasValue) CancelGesture();
         drawing = null;
+        overviewContours = null;
         lastFrame = null;
-        selected = secondary = null;
+        selection.Clear();
         shapes.Clear();
         SelectionChanged?.Invoke(null);
         InvalidateVisual();
@@ -180,9 +182,6 @@ public sealed partial class LayoutCanvas : FrameworkElement
     internal void Present(Frame frame, View view)
     {
         lastFrame = frame;
-        var previous = selected?.Item;
-        var previousB = secondary?.Item;
-        selected = secondary = null;
         shapes.Clear();
         rendered = view;
         drawing = new DrawingGroup();
@@ -218,16 +217,10 @@ public sealed partial class LayoutCanvas : FrameworkElement
                 var proxy = item.Kind == "proxy";
                 pen.DrawGeometry(proxy ? ink.Proxy : ink.Fill, proxy ? ink.Dashed : ink.Outline, geometry);
             }
-            var shape = new Shape(geometry, item);
-            bool Matches(Item? old) => old != null && old.Path == item.Path && old.Cell == item.Cell
-                && old.Element == item.Element && old.Points[0].SequenceEqual(item.Points[0]);
-            if (Matches(previous)) selected = shape;
-            if (Matches(previousB)) secondary = shape;
-            shapes.Add(shape);
+            shapes.Add(new Shape(geometry, item));
         }
-        if (selected == null) secondary = null;
-        if (movingSelection && (selected == null || previousB != null && secondary == null)) CancelGesture();
-        if (previous != null) SelectionChanged?.Invoke(selected?.Item);
+        CacheOverview(frame, view);
+        RestoreSelection();
         InvalidateVisual();
     }
 
@@ -271,20 +264,16 @@ public sealed partial class LayoutCanvas : FrameworkElement
         {
             dc.PushTransform(DrawingTransform());
             dc.DrawDrawing(drawing);
-            Outline(selected);
-            Outline(secondary);
-            dc.Pop();
-
-            void Outline(Shape? shape)
+            foreach (var shape in selection)
             {
-                if (shape == null) return;
                 dc.DrawGeometry(null, palette.Halo, shape.Geometry);
                 dc.DrawGeometry(null, palette.Selection, shape.Geometry);
             }
-            if (selected != null && secondary != null)
+            dc.Pop();
+            if (selection.Count == 2)
             {
-                Badge(selected, "A", false);
-                Badge(secondary, "B", true);
+                Badge(selection[0], "A", false);
+                Badge(selection[1], "B", true);
             }
 
             void Badge(Shape shape, string letter, bool right)
@@ -298,6 +287,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
                 dc.DrawText(glyph, point - new Vector(glyph.Width / 2, glyph.Height / 2));
             }
         }
+        DrawMarquee(dc);
         DrawGhost(dc);
         DrawDraft(dc);
         if (bookmark is [var x1, var y1, var x2, var y2])
@@ -335,6 +325,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
             dc.DrawRoundedRectangle(Backdrop, null, box, 5, 5);
             dc.DrawText(label, box.TopLeft + new Vector(6, 3));
         }
+        DrawOverview(dc);
     }
 
     internal void Pick(Point point, bool extend = false)
@@ -348,30 +339,14 @@ public sealed partial class LayoutCanvas : FrameworkElement
             }
             else second = Current.At(point);
         }
-        else if (drawing != null && DrawingTransform().Inverse is { } inverse)
-        {
-            var local = inverse.Transform(point);
-            var tolerance = new Pen(Highlight.Brush, 5 * scale / rendered.Scale);
-            bool Hit(Shape s) => s.Geometry.FillContains(local) || s.Geometry.StrokeContains(tolerance, local);
-            if (extend && selected?.Item.Editable == true)
-            {
-                // Exclude A so a second shape can be selected even inside an overlap.
-                secondary = shapes.LastOrDefault(s => s.Item.Editable &&
-                    s.Item.Element != selected.Item.Element && Hit(s));
-            }
-            else
-            {
-                selected = shapes.LastOrDefault(Hit);
-                secondary = null;
-            }
-            SelectionChanged?.Invoke(selected?.Item);
-        }
+        else if (drawing != null && Tool == Mode.Select) SelectAt(point, extend);
         InvalidateVisual();
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        Zoom(Math.Pow(1.22, e.Delta / 120.0), e.GetPosition(this));
+        Point point = e.GetPosition(this);
+        Zoom(Math.Pow(1.22, e.Delta / 120.0), OverviewBounds.Contains(point) ? Middle : point);
         e.Handled = true;
     }
 
@@ -379,6 +354,11 @@ public sealed partial class LayoutCanvas : FrameworkElement
     {
         Focus();
         cursor = e.GetPosition(this);
+        if (RecenterOverview(cursor))
+        {
+            e.Handled = true;
+            return;
+        }
         if (IsDrawing)
         {
             StartVertex(cursor, e.ClickCount == 2);
@@ -401,6 +381,13 @@ public sealed partial class LayoutCanvas : FrameworkElement
             else MoveGesture(cursor);
         }
         if (IsDrawing || first.HasValue && !second.HasValue) InvalidateVisual();
+        if (!IsMouseCaptured && OverviewBounds.Contains(cursor))
+        {
+            Cursor = Cursors.Hand;
+            StatusChanged?.Invoke("Overview · Click to recenter");
+            return;
+        }
+        Cursor = ToolCursor;
         World at = IsDrawing ? Snap(cursor) : Current.At(cursor);
         StatusChanged?.Invoke($"X  {at.X:0}    Y  {at.Y:0}  DBU");
     }
@@ -427,7 +414,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (movingSelection) { e.Handled = true; return; }
+        if (movingSelection || Tool == Mode.Marquee && down.HasValue) { e.Handled = true; return; }
         switch (e.Key)
         {
             case Key.Left: center = Current.At(Middle - new Vector(48, 0)); break;
@@ -436,7 +423,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
             case Key.Up: center = Current.At(Middle - new Vector(0, 48)); break;
             case Key.Enter:
                 if (Tool is Mode.Path or Mode.Polygon) FinishDraft();
-                else if (Tool != Mode.Pan && !IsDrawing) Pick(Middle, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+                else if (Tool is Mode.Select or Mode.Measure) Pick(Middle, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
                 e.Handled = true;
                 return;
             default: base.OnKeyDown(e); return;

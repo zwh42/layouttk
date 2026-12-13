@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Layouttk"
-        Title="layouttk" Icon="{StaticResource Resonator}" Width="1310" Height="850" MinWidth="940" MinHeight="560"
+        Title="layouttk" Icon="{StaticResource Resonator}" Width="1310" Height="850" MinWidth="925" MinHeight="560"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         AllowDrop="True" Drop="OnDrop" Loaded="OnLoaded"
         PreviewKeyDown="OnPreviewKeyDown">
@@ -12,6 +12,7 @@
         <SolidColorBrush x:Key="ToolInk" Color="#211D2B"/>
         <SolidColorBrush x:Key="SubtleInk" Color="#655F73"/>
         <SolidColorBrush x:Key="AccentTone" Color="#6D3DE1"/>
+        <SolidColorBrush x:Key="AccentSoft" Color="#EEE9FF"/>
         <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF"/>
         <Style x:Key="Mode" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource ToolInk}"/>
@@ -20,7 +21,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Plate" Background="Transparent" CornerRadius="6"
-                                BorderThickness="1" BorderBrush="Transparent" Padding="9,7">
+                                BorderThickness="1" BorderBrush="Transparent" Padding="8,6">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
                                       Width="18" Height="18" Margin="0,0,6,0"
@@ -34,8 +35,8 @@
                                 <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Hairline}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Plate" Property="Background" Value="{DynamicResource AccentTone}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
+                                <Setter TargetName="Plate" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTone}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -81,44 +82,74 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <WrapPanel Margin="14,8">
-            <StackPanel Orientation="Horizontal" Margin="0,2,16,2">
-                <Button x:Name="NewButton" Content="_New" Click="NewClicked" Margin="0,0,6,0"
-                        ToolTip="Create a blank TOP cell at 1 nm per DBU (Ctrl+N)"/>
-                <Button x:Name="OpenButton" Content="_Open…" Click="OpenClicked" ToolTip="Open a layout (Ctrl+O)"/>
-                <Button x:Name="Example" Margin="6,0,0,0" Content="Example" Click="ExampleClicked"
-                        ToolTip="Open the SiEPIC interferometer"/>
-                <Button x:Name="SaveButton" Margin="6,0,0,0" Content="Save _As…" Click="SaveClicked" IsEnabled="False"
-                        ToolTip="Save a new copy without changing the original (Ctrl+Shift+S)"/>
-            </StackPanel>
-            <StackPanel x:Name="History" Orientation="Horizontal" Margin="0,2,16,2">
-                <Button x:Name="UndoButton" IsEnabled="False" Content="Undo" Click="UndoClicked"
-                        ToolTip="Undo the last edit (Ctrl+Z)"/>
-                <Button x:Name="RedoButton" IsEnabled="False" Content="Redo" Margin="4,0,0,0" Click="RedoClicked"
-                        ToolTip="Redo the last undone edit (Ctrl+Y)"/>
-            </StackPanel>
-            <StackPanel x:Name="Analysis" Orientation="Horizontal" Margin="0,2,16,2" IsEnabled="False">
-                <Button Content="_Compare…" Click="CompareClicked" ToolTip="Compare the selected cell with another file"/>
-                <ComboBox x:Name="Target" SelectedIndex="0" Margin="12,0,5,0" MinWidth="92"
-                          AutomationProperties.Name="Target format">
-                    <ComboBoxItem Content="GDSII"/>
-                    <ComboBoxItem Content="OASIS"/>
-                </ComboBox>
-                <Button Content="_Preflight" Click="PreflightClicked" ToolTip="Check the full document for conversion issues"/>
-            </StackPanel>
-            <StackPanel x:Name="Tools" Orientation="Horizontal" Margin="0,2,0,2" IsEnabled="False">
-                <Button Content="−" MinWidth="36" Click="ZoomOut" ToolTip="Zoom out (−)" AutomationProperties.Name="Zoom out"/>
-                <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn" ToolTip="Zoom in (+)" AutomationProperties.Name="Zoom in"/>
-                <Button Content="Fit" Click="FitClicked" ToolTip="Fit selected cell (F)"/>
-            </StackPanel>
-        </WrapPanel>
+        <Menu x:Name="Commands" Background="{DynamicResource PanelTone}" Padding="7,3">
+            <MenuItem Header="_File">
+                <MenuItem x:Name="NewButton" Header="_New layout" Click="NewClicked" InputGestureText="Ctrl+N"/>
+                <MenuItem x:Name="OpenButton" Header="_Open…" Click="OpenClicked" InputGestureText="Ctrl+O"/>
+                <MenuItem x:Name="Example" Header="Open _example" Click="ExampleClicked"/>
+                <Separator/>
+                <MenuItem x:Name="SaveButton" Header="Save _As…" Click="SaveClicked" InputGestureText="Ctrl+Shift+S" IsEnabled="False"/>
+            </MenuItem>
+            <MenuItem x:Name="History" Header="_Edit">
+                <MenuItem x:Name="UndoButton" Header="_Undo" Click="UndoClicked" InputGestureText="Ctrl+Z" IsEnabled="False"/>
+                <MenuItem x:Name="RedoButton" Header="_Redo" Click="RedoClicked" InputGestureText="Ctrl+Y" IsEnabled="False"/>
+                <Separator/>
+                <MenuItem Header="Translate…" Click="TranslateClicked" IsEnabled="{Binding IsEnabled, ElementName=ShapeActions}"/>
+                <MenuItem Header="Transform…" Click="TransformClicked" IsEnabled="{Binding IsEnabled, ElementName=ShapeActions}"/>
+                <MenuItem Header="Duplicate…" Click="DuplicateClicked" InputGestureText="Ctrl+D" IsEnabled="{Binding IsEnabled, ElementName=ShapeActions}"/>
+                <MenuItem Header="Move to output layer" Click="RelayerClicked" IsEnabled="{Binding IsEnabled, ElementName=RelayerButton}"/>
+                <MenuItem Header="Delete" Click="DeleteClicked" InputGestureText="Del" IsEnabled="{Binding IsEnabled, ElementName=ShapeActions}"/>
+            </MenuItem>
+            <MenuItem x:Name="Tools" Header="_View" IsEnabled="False">
+                <MenuItem Header="Fit cell" Click="FitClicked" InputGestureText="F"/>
+                <MenuItem Header="Zoom in" Click="ZoomIn" InputGestureText="+"/>
+                <MenuItem Header="Zoom out" Click="ZoomOut" InputGestureText="−"/>
+                <Separator/>
+                <MenuItem Header="Find cell" Click="FindCell" InputGestureText="Ctrl+F"/>
+                <MenuItem Header="Find layer" Click="FindLayer" InputGestureText="Ctrl+L"/>
+                <MenuItem Header="Show all layers" Click="ShowAll"/>
+            </MenuItem>
+            <MenuItem x:Name="Analysis" Header="_Tools" IsEnabled="False">
+                <MenuItem Header="_Ring resonator…" Click="RingClicked"/>
+                <MenuItem Header="Layer _Boolean…" Click="LayerBooleanClicked"/>
+                <Separator/>
+                <MenuItem Header="_Inspect rules…" Click="RulesClicked"/>
+                <MenuItem Header="_Compare…" Click="CompareClicked"/>
+                <MenuItem Header="Preflight GDSII" Tag="0" Click="PreflightClicked"/>
+                <MenuItem Header="Preflight OASIS" Tag="1" Click="PreflightClicked"/>
+            </MenuItem>
+        </Menu>
         <Border Grid.Row="1" BorderThickness="0,1" BorderBrush="{DynamicResource Hairline}"
                 x:Name="DrawingTools" Visibility="Collapsed">
-            <WrapPanel Margin="12,5">
-                <StackPanel Orientation="Horizontal" x:Name="Modes">
+            <ToolBarTray IsLocked="True" Background="Transparent" Margin="8,4">
+              <ToolBar Background="Transparent" Padding="0" VerticalContentAlignment="Center">
+                <Button Click="OpenClicked" ToolTip="Open a layout (Ctrl+O)" AutomationProperties.Name="Open">
+                    <Path Stroke="{DynamicResource ToolInk}" StrokeThickness="1.5" StrokeLineJoin="Round"
+                          Data="M2,15 V3 H7 L9,5 H16 V8 M2,15 L5,8 H18 L15,15 Z"/>
+                </Button>
+                <Button Click="SaveClicked" ToolTip="Save a new copy (Ctrl+Shift+S)" AutomationProperties.Name="Save As">
+                    <Path Stroke="{DynamicResource ToolInk}" StrokeThickness="1.5" StrokeLineJoin="Round"
+                          Data="M2,2 H13 L16,5 V16 H2 Z M5,2 V7 H12 V2 M5,16 V11 H13 V16"/>
+                </Button>
+                <Separator/>
+                <Button Click="UndoClicked" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo"
+                        IsEnabled="{Binding IsEnabled, ElementName=UndoButton}">
+                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.6" StrokeLineJoin="Round" Data="M7,2 L2,7 7,12 M2,7 H11 A4,4 0 0 1 11,15 H9"/>
+                </Button>
+                <Button Click="RedoClicked" ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo"
+                        IsEnabled="{Binding IsEnabled, ElementName=RedoButton}">
+                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.6" StrokeLineJoin="Round" Data="M11,2 L16,7 11,12 M16,7 H7 A4,4 0 0 0 7,15 H9"/>
+                </Button>
+                <Separator/>
+                <StackPanel Orientation="Horizontal" x:Name="Modes" ToolBar.OverflowMode="Never">
                     <RadioButton Style="{StaticResource Mode}" IsChecked="True" Content="Select" Click="ChooseTool"
                                  Tag="M3,2 L15,9 10,10 13,15 10,16 7,11 3,15 Z"
                                  ToolTip="Select A, Shift+click B. Drag a selected shape to move it (V)."/>
+                    <RadioButton Style="{StaticResource Mode}" Content="Marquee" Click="ChooseTool"
+                                 Tag="M2,6 V2 H6 M8,2 H10 M12,2 H16 V6 M16,8 V10 M16,12 V16 H12 M10,16 H8 M6,16 H2 V12 M2,10 V8"
+                                 ToolTip="Drag around visible local shapes. Shift adds to the selection (B)."/>
                     <RadioButton Style="{StaticResource Mode}" Content="Pan" Click="ChooseTool"
                                  Tag="M9,1 V17 M1,9 H17 M6,4 L9,1 12,4 M6,14 L9,17 12,14 M4,6 L1,9 4,12 M14,6 L17,9 14,12"
                                  ToolTip="Drag to pan (H)"/>
@@ -134,52 +165,70 @@
                                  Tag="M1,12 L12,1 17,6 6,17 Z M5,9 L7,11 M8,6 L10,8 M11,3 L13,5"
                                  ToolTip="Mark two points to measure distance (M). Escape clears the ruler."/>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource Caption}" Text="Layer"/>
-                    <TextBox x:Name="LayerNumber" Style="{StaticResource Field}" Text="1"
-                             AutomationProperties.Name="Output layer" ToolTip="Layer number for drawing and Boolean results"/>
-                    <TextBlock Style="{StaticResource Caption}" Text="Datatype"/>
-                    <TextBox x:Name="Datatype" Style="{StaticResource Field}" Text="0"
-                             AutomationProperties.Name="Output datatype" ToolTip="Datatype for drawing and Boolean results"/>
-                </StackPanel>
+                <Separator/>
+                <Button Content="Fit" Click="FitClicked" ToolTip="Fit the active cell (F)" Padding="10,5"/>
+                <Button Content="−" Click="ZoomOut" ToolTip="Zoom out (−)" AutomationProperties.Name="Zoom out" Padding="8,5"/>
+                <Button Content="+" Click="ZoomIn" ToolTip="Zoom in (+)" AutomationProperties.Name="Zoom in" Padding="8,5"/>
+                <Separator/>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Caption}" Text="Grid"/>
                     <TextBox x:Name="GridStep" Style="{StaticResource Field}" Text="1"
-                             AutomationProperties.Name="Snap grid in DBU" ToolTip="Snap drawing vertices to this step in DBU"/>
+                             AutomationProperties.Name="Snap grid in DBU" ToolTip="Snap drawing vertices and drag offsets to this step in DBU"/>
                     <TextBlock Style="{StaticResource Caption}" Text="Width"/>
                     <TextBox x:Name="PathWidth" Style="{StaticResource Field}" Text="100"
                              AutomationProperties.Name="Path width in DBU" ToolTip="Width of a new path in DBU"/>
                     <TextBlock Style="{StaticResource Caption}" Text="DBU" Margin="6,0,0,0"/>
                 </StackPanel>
-            </WrapPanel>
+              </ToolBar>
+            </ToolBarTray>
         </Border>
         <Grid Grid.Row="2" x:Name="Workspace" Visibility="Collapsed" Background="{DynamicResource PanelTone}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="232" MinWidth="160" MaxWidth="410"/>
-                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="236" MinWidth="198" MaxWidth="410"/>
+                <ColumnDefinition Width="2"/>
                 <ColumnDefinition Width="*" MinWidth="310"/>
-                <ColumnDefinition Width="4"/>
-                <ColumnDefinition Width="246" MinWidth="180" MaxWidth="380"/>
+                <ColumnDefinition Width="2"/>
+                <ColumnDefinition Width="282" MinWidth="252" MaxWidth="380"/>
             </Grid.ColumnDefinitions>
-            <Grid Margin="12,0,8,6">
+            <Grid Margin="12,0,12,10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="*" MinHeight="45"/>
+                    <RowDefinition Height="7"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*" MinHeight="45"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <TextBlock Text="Cells" Style="{StaticResource Heading}" Margin="4,8,0,10"/>
-                <TreeView Grid.Row="1" x:Name="Cells" BorderThickness="0" Background="Transparent"
+                <DockPanel Margin="2,12,2,8">
+                    <TextBlock Text="Cells" Style="{StaticResource Heading}"/>
+                    <TextBlock x:Name="CellCount" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+                </DockPanel>
+                <TextBox Grid.Row="1" x:Name="CellSearch" AutomationProperties.Name="Find a cell"
+                         ToolTip="Find a cell by name (Ctrl+F)" Margin="0,0,0,6"/>
+                <TextBlock Grid.Row="1" Margin="11,0,0,6" Text="Find cell" Style="{StaticResource Caption}"
+                           IsHitTestVisible="False" x:Name="CellHint"/>
+                <TreeView Grid.Row="2" x:Name="Cells" BorderThickness="0" Background="Transparent"
                           AutomationProperties.Name="Cell hierarchy"
                           SelectedItemChanged="TreeSelection" VirtualizingPanel.IsVirtualizing="True"/>
-                <DockPanel Grid.Row="2" Margin="4,15,0,10" LastChildFill="False">
+                <ListBox Grid.Row="2" x:Name="CellMatches" Visibility="Collapsed" BorderThickness="0" Background="Transparent"
+                         AutomationProperties.Name="Matching cells" SelectionChanged="ChooseCell"/>
+                <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              Background="Transparent" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0"/>
+                <DockPanel Grid.Row="4" Margin="2,2,0,8" LastChildFill="False">
                     <TextBlock Style="{StaticResource Heading}" Text="Layers"/>
-                    <Button DockPanel.Dock="Right" Content="None" Click="ShowNone" Padding="8,3"
+                    <Button DockPanel.Dock="Right" Content="None" Click="ShowNone" Padding="6,2"
                             AutomationProperties.Name="Hide all layers"/>
-                    <Button DockPanel.Dock="Right" Content="All" Click="ShowAll" Padding="8,3" Margin="0,0,6,0"
+                    <Button DockPanel.Dock="Right" Content="All" Click="ShowAll" Padding="6,2" Margin="0,0,4,0"
                             AutomationProperties.Name="Show all layers"/>
                 </DockPanel>
-                <ListBox Grid.Row="3" x:Name="Layers" BorderThickness="0" Background="Transparent"
+                <TextBox Grid.Row="5" x:Name="LayerSearch" AutomationProperties.Name="Find a layer"
+                         ToolTip="Find by layer, datatype or name (Ctrl+L)" Margin="0,0,0,6"/>
+                <TextBlock Grid.Row="5" Margin="11,0,0,6" Text="Find layer" Style="{StaticResource Caption}"
+                           IsHitTestVisible="False" x:Name="LayerHint"/>
+                <ListBox Grid.Row="6" x:Name="Layers" BorderThickness="0" Background="Transparent"
+                         HorizontalContentAlignment="Stretch"
                          AutomationProperties.Name="Visible layers"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
@@ -188,6 +237,12 @@
                                 <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged"
                                           AutomationProperties.Name="{Binding Label, StringFormat='Show layer {0}'}"
                                           ToolTip="Show or hide this layer"/>
+                                <Button DockPanel.Dock="Right" Background="Transparent" BorderThickness="0" Padding="4,2"
+                                        AutomationProperties.Name="{Binding Label, StringFormat='Isolate layer {0}'}"
+                                        ToolTip="Isolate this layer" Click="IsolateLayer">
+                                    <Path Stroke="{DynamicResource SubtleInk}" StrokeThickness="1.3"
+                                          Data="M1,8 Q8,-3 15,8 Q8,19 1,8 Z M10,8 A2,2 0 1 0 6,8 A2,2 0 1 0 10,8"/>
+                                </Button>
                                 <Button Background="Transparent" BorderThickness="0" Padding="4,2"
                                         Click="ChooseLayer" HorizontalContentAlignment="Left"
                                         AutomationProperties.Name="{Binding Label, StringFormat='Use layer {0}'}"
@@ -203,23 +258,32 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                <StackPanel Grid.Row="7">
+                    <Button x:Name="RestoreMask" Visibility="Collapsed" Content="Restore visible layers"
+                            Click="RestoreLayers" Margin="0,4,0,0"/>
+                    <Separator Margin="0,7"/>
+                    <TextBlock Text="Output layer" Style="{StaticResource Heading}" Margin="2,0,0,6"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/><ColumnDefinition Width="22"/><ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="LayerNumber" Text="1" TextAlignment="Right"
+                                 AutomationProperties.Name="Output layer" ToolTip="Layer number for new geometry"/>
+                        <TextBlock Grid.Column="1" Text="/" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <TextBox Grid.Column="2" x:Name="Datatype" Text="0" TextAlignment="Right"
+                                 AutomationProperties.Name="Output datatype" ToolTip="Datatype for new geometry"/>
+                    </Grid>
+                </StackPanel>
             </Grid>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource Hairline}"/>
             <local:LayoutCanvas Grid.Column="2" x:Name="Canvas" AutomationProperties.Name="Layout viewport"
-                                AutomationProperties.HelpText="Arrows pan. Plus and minus zoom. V selects. Shift+click adds B. R draws rectangles, P polygons and L paths. Enter finishes, Escape cancels."/>
+                                AutomationProperties.HelpText="Arrows pan. Plus and minus zoom. V selects, Shift+click toggles, B selects by box. R draws rectangles, P polygons and L paths. Enter finishes, Escape cancels."/>
             <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="{DynamicResource Hairline}"/>
-            <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Margin="12,8,16,14">
-                    <DockPanel Margin="0,0,0,12">
-                        <TextBlock Text="Canvas" Style="{StaticResource Heading}" Margin="0,0,8,0"/>
-                        <ComboBox x:Name="Appearance" SelectedIndex="0" HorizontalAlignment="Right"
-                                  AutomationProperties.Name="Canvas appearance"
-                                  ToolTip="Choose the canvas and layer colors">
-                            <ComboBoxItem Content="System"/>
-                            <ComboBoxItem Content="Light"/>
-                            <ComboBoxItem Content="Dark"/>
-                        </ComboBox>
-                    </DockPanel>
+            <TabControl Grid.Column="4" x:Name="Inspector" Margin="7,5,5,5" BorderThickness="0"
+                        Background="Transparent" Padding="0">
+              <TabItem Header="Selection" x:Name="SelectionTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Margin="8,12,10,12">
                     <TextBlock Text="Document" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="FileInfo" Style="{StaticResource Detail}"/>
                     <TextBlock x:Name="EditStatus" Style="{StaticResource Detail}" FontWeight="SemiBold"
@@ -227,11 +291,19 @@
                     <Separator Margin="0,15"/>
                     <TextBlock Text="Selection" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="Selection" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
-                    <WrapPanel x:Name="ShapeActions" Margin="0,10,0,0" Visibility="Collapsed">
-                        <Button Content="Translate…" Click="TranslateClicked" Margin="0,0,6,0"
-                                ToolTip="Move selected geometry by a signed DBU offset"/>
-                        <Button Content="Delete" Click="DeleteClicked" ToolTip="Delete selected geometry (Delete)"/>
-                    </WrapPanel>
+                    <StackPanel x:Name="ShapeActions" Margin="0,12,0,0" Visibility="Collapsed" IsEnabled="False">
+                        <UniformGrid Columns="2">
+                            <Button Content="Translate…" Click="TranslateClicked" Margin="0,0,3,6" Padding="4,5"
+                                    ToolTip="Move selected records by a signed DBU offset"/>
+                            <Button Content="Transform…" Click="TransformClicked" Margin="3,0,0,6" Padding="4,5"
+                                    ToolTip="Rotate or flip around the center or a custom pivot"/>
+                            <Button Content="Duplicate…" Click="DuplicateClicked" Margin="0,0,3,6" Padding="4,5"
+                                    ToolTip="Create independent copies in rows and columns (Ctrl+D)"/>
+                            <Button Content="Delete" Click="DeleteClicked" Margin="3,0,0,6" Padding="4,5"
+                                    ToolTip="Remove the selected records and their properties (Delete)"/>
+                        </UniformGrid>
+                        <Button x:Name="RelayerButton" Click="RelayerClicked" ToolTip="Move the selection to the output layer"/>
+                    </StackPanel>
                     <Button x:Name="VertexButton" Visibility="Collapsed" Content="Edit Vertices…"
                             HorizontalAlignment="Stretch" Margin="0,6,0,0" Click="VerticesClicked"
                             ToolTip="Edit original polygon vertices or path centerline and width in DBU"/>
@@ -241,10 +313,10 @@
                     <Button x:Name="LabelButton" Visibility="Collapsed" Content="Edit label…"
                             HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="LabelClicked"
                             ToolTip="Change this label in every instance of its defining cell"/>
-                    <Separator Margin="0,15"/>
-                    <TextBlock Text="Boolean" Style="{StaticResource Heading}"/>
-                    <TextBlock x:Name="BooleanHint" Style="{StaticResource Detail}" Foreground="{DynamicResource SubtleInk}"/>
-                    <StackPanel x:Name="BooleanActions" IsEnabled="False">
+                    <StackPanel x:Name="BooleanActions" IsEnabled="False" Visibility="Collapsed">
+                        <Separator Margin="0,15"/>
+                        <TextBlock Text="Selection Boolean" Style="{StaticResource Heading}"/>
+                        <TextBlock x:Name="BooleanHint" Style="{StaticResource Detail}" Foreground="{DynamicResource SubtleInk}"/>
                         <ComboBox SelectedIndex="0" x:Name="Operation" Margin="0,9,0,4" AutomationProperties.Name="Boolean operation">
                             <ComboBoxItem Content="Union" Tag="union"/>
                             <ComboBoxItem Content="Intersection" Tag="intersection"/>
@@ -253,14 +325,51 @@
                         </ComboBox>
                         <CheckBox x:Name="KeepOriginals" Content="Keep originals" ToolTip="Leave A and B unchanged"/>
                         <Button x:Name="ApplyBoolean" Margin="0,5,0,0" Click="BooleanClicked"
-                                ToolTip="Write the result to the layer and datatype in the toolbar"/>
+                                ToolTip="Write the result to the output layer and datatype"/>
                     </StackPanel>
                     <Separator Margin="0,15"/>
-                    <TextBlock x:Name="ReportTitle" Text="Checks" Style="{StaticResource Heading}"/>
+                    <TextBlock Text="Create" Style="{StaticResource Heading}"/>
+                    <Button Margin="0,9,0,0" Click="RingClicked" ToolTip="Create a ring resonator and straight bus in the active cell">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Stroke="{DynamicResource AccentTone}" StrokeThickness="2"
+                                  Data="M3,7 A6,6 0 1 0 15,7 A6,6 0 1 0 3,7 M0,16 H18"/>
+                            <TextBlock Margin="8,0,0,0" Text="Ring resonator…"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Margin="0,6,0,0" Click="LayerBooleanClicked" ToolTip="Combine all direct polygons from two layers">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Stroke="{DynamicResource AccentTone}" StrokeThickness="1.5"
+                                  Data="M1,1 H12 V12 H1 Z M7,6 H18 V17 H7 Z"/>
+                            <TextBlock Margin="8,0,0,0" Text="Layer Boolean…"/>
+                        </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem Header="Checks" x:Name="ChecksTab">
+                <ScrollViewer x:Name="CheckScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Margin="8,12,10,12">
+                    <TextBlock Text="Active cell" Style="{StaticResource Heading}"/>
+                    <Button Content="Inspect rules…" Click="RulesClicked" Margin="0,9,0,5"
+                            ToolTip="Advisory grid, width and spacing checks on one local layer"/>
+                    <Button Content="Compare…" Click="CompareClicked" ToolTip="Compare this cell and its descendants to another file"/>
+                    <TextBlock Text="Document" Style="{StaticResource Heading}" Margin="0,16,0,9"/>
+                    <DockPanel>
+                        <ComboBox x:Name="Target" SelectedIndex="0" Margin="0,0,6,0" MinWidth="90"
+                                  AutomationProperties.Name="Target format">
+                            <ComboBoxItem Content="GDSII"/>
+                            <ComboBoxItem Content="OASIS"/>
+                        </ComboBox>
+                        <Button Content="Preflight" Click="PreflightClicked" Padding="6,5" ToolTip="Check encoding for every cell"/>
+                    </DockPanel>
+                    <Separator Margin="0,15"/>
+                    <TextBlock x:Name="ReportTitle" Text="Results" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="Report" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
                     <StackPanel x:Name="Locations"/>
-                </StackPanel>
-            </ScrollViewer>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+            </TabControl>
         </Grid>
         <StackPanel Grid.Row="2" x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center">
             <Image Source="{StaticResource Resonator}" Width="80" Height="80" Margin="0,0,0,10"/>
@@ -272,10 +381,20 @@
                 <Button Content="Open…" Click="OpenClicked" Padding="20,8"/>
             </StackPanel>
         </StackPanel>
-        <DockPanel Grid.Row="3" Margin="16,8">
-            <TextBlock x:Name="Pointer" DockPanel.Dock="Right" FontSize="12" FontFamily="Consolas" Margin="18,0,0,0"/>
-            <TextBlock x:Name="Scale" DockPanel.Dock="Right" FontSize="12"/>
-            <TextBlock x:Name="Status" FontSize="12" TextTrimming="CharacterEllipsis"
+        <DockPanel Grid.Row="3" Margin="14,5" LastChildFill="True">
+            <ComboBox x:Name="Appearance" SelectedIndex="0" DockPanel.Dock="Right" Margin="14,0,0,0"
+                      Padding="7,3" FontSize="12" AutomationProperties.Name="Canvas appearance"
+                      ToolTip="Choose the canvas and layer colors">
+                <ComboBoxItem Content="System"/>
+                <ComboBoxItem Content="Light"/>
+                <ComboBoxItem Content="Dark"/>
+            </ComboBox>
+            <TextBlock x:Name="CurrentCell" DockPanel.Dock="Left" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AccentTone}" MaxWidth="170" Margin="0,0,16,0"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12"/>
+            <TextBlock x:Name="Pointer" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12" FontFamily="Consolas" Margin="18,0,0,0"/>
+            <TextBlock x:Name="Scale" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12"/>
+            <TextBlock x:Name="Status" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"
                        AutomationProperties.LiveSetting="Polite" Text="Ready" />
         </DockPanel>
     </Grid>

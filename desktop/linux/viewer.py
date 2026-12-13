@@ -1,5 +1,6 @@
 """GTK 4 shell. The native controls hold UI state only."""
 
+
 import re
 import sys
 from pathlib import Path
@@ -22,6 +23,9 @@ from drawing import (
 )
 from engine import EXAMPLE, Engine
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from inspector import RULES, TRANSFORMS, WORKFLOWS, Inspector, tools_menu
+from overview import Overview
+from workflows import workflow
 
 
 def displacement(value):
@@ -125,27 +129,43 @@ class Navigator(Gtk.Paned):
         layer_factory = Gtk.SignalListItemFactory()
         layer_factory.connect("setup", self._setup_layer)
         layer_factory.connect("bind", self._bind_layer)
+        self.active_layer = None
+        self.bound_rows = set()
+        layer_factory.connect("unbind", lambda _, row: self.bound_rows.discard(row.get_child()))
         self.layers = Gtk.ListView(factory=layer_factory)
         self.layer_keys = []
-        controls = box(heading("Layers"))
-        for name, show in (("All", True), ("None", False)):
-            button = Gtk.Button(label=name)
-            button.add_css_class("flat")
-            button.connect("clicked", lambda _, active=show: self.toggle_all(active))
+        self.layer_names = []
+        self.layer_indices = []
+        self._hidden = set()
+        self._saved_hidden = None
+        self.layer_search = Gtk.SearchEntry(placeholder_text="Find a layer or datatype")
+        self.layer_search.connect("search-changed", self.filter_layers)
+        controls = box(heading("Layers"), gap=2)
+
+        def control(title, tip, perform):
+            button = Gtk.Button(label=title, tooltip_text=tip)
+            button.set_css_classes(["flat"])
+            button.connect("clicked", lambda _: perform())
             controls.append(button)
+            return button
+
+        control("All", "Show all layers", lambda: self.toggle_all(True))
+        control("None", "Hide all layers", lambda: self.toggle_all(False))
+        self.restore_button = control(
+            "Restore", "Restore visibility from before layer isolation", self.restore_layers
+        )
+        self.restore_button.set_sensitive(False)
         self.set_end_child(
             box(
-                heading("Drawing"),
-                drawing,
-                Gtk.Separator(),
                 controls,
+                self.layer_search,
                 scroll(self.layers),
                 vertical=True,
                 margin=12,
                 gap=8,
             )
         )
-        self.set_position(300)
+        self.set_position(220)
         self.set_shrink_end_child(False)
         self.set_shrink_start_child(False)
 
@@ -159,17 +179,56 @@ class Navigator(Gtk.Paned):
 
     def set_layers(self, layers, reset=False, reveal=None):
         # Preserve existing filters by key even when indices shift on undo.
-        hidden = set() if reset else set(self.layer_keys) - self.visible_layers
-        hidden.discard(reveal)
+        if reset:
+            self._saved_hidden = None
+            self.restore_button.set_sensitive(False)
+            self.layer_search.set_text("")
+        self._hidden = set() if reset else self._hidden_mask()
+        self._hidden.discard(reveal)
         self.layers.set_model(None)
         self.layer_keys = [(row["number"], row["datatype"]) for row in layers]
-        self.visible_layers = set(self.layer_keys) - hidden
-        names = [
+        self.visible_layers = set(self.layer_keys) - self._hidden
+        self.layer_names = [
             f"{number}/{datatype}" + ("   " + layer["name"] if layer.get("name") else "")
             for (number, datatype), layer in zip(self.layer_keys, layers)
         ]
-        self.layers.set_model(Gtk.NoSelection.new(Gtk.StringList.new(names)))
+        self.filter_layers()
         return self.layer_colors()
+
+    def _hidden_mask(self):
+        # Retain hidden keys temporarily absent after deleting the last shape
+        # on a layer, so undo cannot silently show that layer again.
+        return (self._hidden | set(self.layer_keys)) - self.visible_layers
+
+    def filter_layers(self, *_):
+        # Filtering rows does not change the frame mask, palette or active layer.
+        query = self.layer_search.get_text().strip().casefold()
+        self.layer_indices = [
+            i for i, name in enumerate(self.layer_names) if not query or query in name.casefold()
+        ]
+        names = [self.layer_names[i] for i in self.layer_indices]
+        self.layers.set_model(Gtk.NoSelection.new(Gtk.StringList.new(names)))
+
+    def isolate(self, key):
+        if key not in self.layer_keys:
+            return
+        # Moving between isolated layers must preserve the original mask.
+        if self._saved_hidden is None:
+            self._saved_hidden = self._hidden_mask()
+            self.restore_button.set_sensitive(True)
+        self.visible_layers = {key}
+        self.filter_layers()
+        self.layers_changed()
+
+    def restore_layers(self):
+        if self._saved_hidden is None:
+            return
+        self._hidden = self._saved_hidden
+        self._saved_hidden = None
+        self.visible_layers = set(self.layer_keys) - self._hidden
+        self.restore_button.set_sensitive(False)
+        self.filter_layers()
+        self.layers_changed()
 
     def layer_colors(self):
         return {key: self.palette.layer(i) for i, key in enumerate(self.layer_keys)}
@@ -178,16 +237,24 @@ class Navigator(Gtk.Paned):
         swatch = Gtk.DrawingArea(content_width=14, content_height=14, valign=Gtk.Align.CENTER)
         check = Gtk.CheckButton(child=box(swatch, line(), margin=4, gap=10), hexpand=True)
         check.connect("toggled", self._toggle)
+        isolate = Gtk.Button(child=symbol("isolate"))
+        isolate.add_css_class("flat")
+        isolate.connect("clicked", lambda *_: self.isolate(check.layer))
         use = Gtk.Button(child=symbol("layer"))
         use.add_css_class("flat")
         use.connect("clicked", lambda *_: self.drawing.use_layer(check.layer))
-        row.set_child(box(check, use))
+        row.set_child(box(check, isolate, use, gap=2))
 
     def _bind_layer(self, _, row):
         name = row.get_item().get_string()
-        index = row.get_position()
+        index = self.layer_indices[row.get_position()]
         check = row.get_child().get_first_child()
-        row.get_child().get_last_child().set_tooltip_text("Draw on layer " + name)
+        for button, action in (
+            (check.get_next_sibling(), "Isolate layer "),
+            (row.get_child().get_last_child(), "Draw on layer "),
+        ):
+            button.set_tooltip_text(action + name)
+            button.update_property([Gtk.AccessibleProperty.LABEL], [action + name])
         swatch = check.get_child().get_first_child()
         swatch.set_draw_func(self._swatch, self.palette.layer(index))
         check.get_child().get_last_child().set_text(name)
@@ -195,6 +262,19 @@ class Navigator(Gtk.Paned):
         check.update_property([Gtk.AccessibleProperty.LABEL], ["Show layer " + name])
         check.layer = self.layer_keys[index]
         check.set_active(check.layer in self.visible_layers)
+        self.bound_rows.add(row.get_child())
+        self._highlight(row.get_child())
+
+    def highlight_target(self, layer):
+        self.active_layer = layer
+        for content in self.bound_rows:
+            self._highlight(content)
+
+    def _highlight(self, content):
+        if content.get_first_child().layer == self.active_layer:
+            content.add_css_class("active-layer")
+        else:
+            content.remove_css_class("active-layer")
 
     def _swatch(self, area, ctx, w, h, rgb):
         ctx.set_source_rgb(*rgb)
@@ -244,10 +324,10 @@ class Navigator(Gtk.Paned):
         self.layers_changed()
 
     def toggle_all(self, active):
+        if active:
+            self._hidden.clear()
         self.visible_layers = set(self.layer_keys) if active else set()
-        model = self.layers.get_model()
-        if model:
-            self.layers.set_model(Gtk.NoSelection.new(model.get_model()))
+        self.filter_layers()
         self.layers_changed()
 
 
@@ -273,10 +353,14 @@ class Viewer(Gtk.ApplicationWindow):
         self.summary = Gtk.Label()
         self.spinner = Gtk.Spinner()
         self.drawing = DrawingSettings(self.settings_changed)
+        self.inspector = Inspector(self.drawing, self.show_issue, self.close_issues)
         self.nav = Navigator(self.choose_cell, self.layers_changed, self.drawing)
         self.canvas = Canvas(
             self.refresh, self._detail, self.cursor.set_text, self.draw, self.translate
         )
+        self.overview = Overview(self.canvas)
+        viewport = Gtk.Overlay(child=self.canvas, hexpand=True, vexpand=True)
+        viewport.add_overlay(self.overview)
         keys = Gtk.EventControllerKey.new()
         keys.connect("key-pressed", self._canvas_key)
         self.canvas.add_controller(keys)
@@ -291,30 +375,51 @@ class Viewer(Gtk.ApplicationWindow):
         self.pane = Gtk.Paned(
             orientation=Gtk.Orientation.HORIZONTAL,
             start_child=self.nav,
-            end_child=self.canvas,
-            position=276,
+            end_child=viewport,
+            position=250,
             resize_start_child=False,
             shrink_start_child=False,
             vexpand=True,
         )
-        status = box(self.summary, self.details, self.cursor, self.grid, gap=16, margin=9)
+        status = box(
+            self.summary,
+            Gtk.Separator(orientation=Gtk.Orientation.VERTICAL),
+            self.details,
+            self.cursor,
+            self.grid,
+            gap=12,
+            margin=9,
+        )
         status.add_css_class("layouttk-status")
+        self.strip = tool_strip()
+        menu = Gtk.MenuButton(
+            menu_model=tools_menu(),
+            label="Tools",
+            always_show_arrow=True,
+            tooltip_text="Cell and selection tools",
+        )
         tools = box(
-            tool_strip(),
-            action_button(
-                "translate", "Move selected geometry by DBU offsets (Ctrl+T)", title="Translate"
-            ),
-            action_button("boolean", "Combine two shapes (Ctrl+Shift+B)", title="Boolean"),
-            action_button("delete", "Delete selected geometry (Delete)", True),
+            self.strip,
+            menu,
+            Gtk.Separator(orientation=Gtk.Orientation.VERTICAL),
+            action_button("inspector", "Toggle Inspector (Ctrl+I)", True, toggle=True),
             gap=4,
         )
         tools.add_css_class("layouttk-tools")
-        for widget in list(tools)[1:]:
-            widget.add_css_class("flat")
+        tools.get_last_child().add_css_class("flat")
+        self.canvas.connect("resize", self._compact_tools)
         self.pages = Gtk.Stack(vexpand=True)
         self.pages.add_named(self.welcome(), "welcome")
         self.pages.add_named(
-            box(tools, Gtk.Separator(), self.pane, Gtk.Separator(), status, vertical=True, gap=0),
+            box(
+                tools,
+                Gtk.Separator(),
+                box(self.pane, self.inspector, gap=0),
+                Gtk.Separator(),
+                status,
+                vertical=True,
+                gap=0,
+            ),
             "view",
         )
         self.set_child(self.pages)
@@ -332,6 +437,13 @@ class Viewer(Gtk.ApplicationWindow):
                 settings.connect("notify::" + prop, self._system_theme)
         self.connect("realize", self._system_theme)
         self._apply_theme()
+
+    def _compact_tools(self, *_):
+        # The compact strip retains the active label, icons and keyboard hints.
+        compact = self.get_width() < 1020
+        for widget in self.strip:
+            if isinstance(widget, Gtk.ToggleButton):
+                widget.get_child().get_last_child().set_visible(not compact or widget.get_active())
 
     def _system_theme(self, *_):
         GLib.idle_add(self._apply_theme)
@@ -357,6 +469,7 @@ class Viewer(Gtk.ApplicationWindow):
         # the session, camera, selection, ruler or layer filter.
         if self.canvas.scene:
             self.canvas.display(self.canvas.items)
+        self.overview.queue_draw()
         self.canvas.queue_draw()
 
     def install_actions(self):
@@ -394,6 +507,7 @@ class Viewer(Gtk.ApplicationWindow):
             action.set_state(value)
             self.lookup_action("ruler").set_state(GLib.Variant("b", name == "measure"))
             self.canvas.set_tool(name)
+            GLib.idle_add(self._compact_tools)
 
         tool.connect("change-state", change_tool)
         self.add_action(tool)
@@ -412,19 +526,30 @@ class Viewer(Gtk.ApplicationWindow):
         action("vertices", self.edit_vertices, "<Control><Shift>e")
         action("boolean", lambda: self.edit_dialog("boolean"), "<Control><Shift>b")
         action("delete", self.delete)
+        for op, _, accelerator in WORKFLOWS:
+            action(op.replace("_", "-"), lambda op=op: workflow(self, op), accelerator)
+        for op, _, accelerator in TRANSFORMS:
+            action(
+                op.replace("_", "-"),
+                lambda op=op: workflow(self, "transform", op),
+                *([accelerator] if accelerator else []),
+            )
         action("fit", self.canvas.fit, "<Control>0")
         action("zoom-in", lambda: self.canvas.zoom(0.8), "<Control>plus", "<Control>equal")
         action("zoom-out", lambda: self.canvas.zoom(1.25), "<Control>minus")
         action("ruler", self.measure, "<Control>m", state=False)
+        action("labels", self.show_labels, state=False)
         action("sidebar", self.nav.set_visible, "<Control>b", state=True)
+        action("inspector", self.inspector.set_visible, "<Control>i", state=True)
+        action("layer-search", lambda: self.search(True), "<Control><Shift>f")
         action("check-gds", lambda: self.check("gds"))
         action("check-oas", lambda: self.check("oas"))
         action("close", self.close, "<Control>w", "<Control>q")
         action("search", self.search, "<Control>f")
 
-    def search(self):
+    def search(self, layer=False):
         self.lookup_action("sidebar").change_state(GLib.Variant("b", True))
-        self.nav.search.grab_focus()
+        (self.nav.layer_search if layer else self.nav.search).grab_focus()
 
     def header(self):
         bar = Gtk.HeaderBar(title_widget=box(self.title_label, self.subtitle, vertical=True, gap=1))
@@ -440,14 +565,8 @@ class Viewer(Gtk.ApplicationWindow):
         bar.pack_start(history)
         bar.pack_start(self.spinner)
         menu = Gio.Menu()
-        selected = Gio.Menu()
-        selected.append("Translate…", "win.translate")
-        selected.append("Edit Vertices…", "win.vertices")
-        selected.append("Boolean…", "win.boolean")
-        selected.append("Delete", "win.delete")
-        selected.append("Move Instance…", "win.move")
-        selected.append("Edit Label…", "win.set-text")
-        menu.append_section("Selection", selected)
+        menu.append("Find Cell…", "win.search")
+        menu.append("Find Layer…", "win.layer-search")
         menu.append("Save a Copy…", "win.save-as")
         menu.append("Compare with…", "win.compare")
         menu.append("Check GDSII export", "win.check-gds")
@@ -457,6 +576,7 @@ class Viewer(Gtk.ApplicationWindow):
         appearance.append("Light", "win.appearance::light")
         appearance.append("Dark", "win.appearance::dark")
         menu.append_submenu("Canvas Appearance", appearance)
+        menu.append("Show Dense Labels", "win.labels")
         if EXAMPLE.is_file():
             menu.append("Open example", "win.example")
         bar.pack_end(
@@ -507,6 +627,7 @@ class Viewer(Gtk.ApplicationWindow):
             self.epoch += 1
         self.spinner.set_spinning(active)
         self.nav.set_sensitive(not active)
+        self.inspector.set_sensitive(not active)
         self.canvas.set_sensitive(not active)
         for name in (
             "new",
@@ -519,6 +640,8 @@ class Viewer(Gtk.ApplicationWindow):
             "tool",
             "fit",
             "sidebar",
+            "inspector",
+            "layer-search",
             "search",
             "zoom-in",
             "zoom-out",
@@ -532,17 +655,29 @@ class Viewer(Gtk.ApplicationWindow):
     def _edit_actions(self):
         item = self.canvas.selected or {}
         movable = item.get("instance_element") is not None and item["kind"] != "proxy"
-        pair = self.canvas.secondary
-        geometry = bool(item.get("editable") and (not pair or pair.get("editable")))
-        combine = bool(pair and item.get("boolean_eligible") and pair.get("boolean_eligible"))
+        selection = self.canvas.selection
+        single = len(selection) == 1
+        geometry = 0 < len(selection) <= 4096 and all(i.get("editable") for i in selection)
+        combine = len(selection) == 2 and all(i.get("boolean_eligible") for i in selection)
+        available = {
+            "translate": geometry,
+            "transform": geometry,
+            "vertices": geometry and single,
+            "boolean": combine,
+            "duplicate": geometry,
+            "relayer": geometry,
+            "delete": geometry,
+            "move": single and movable,
+            "set-text": single and item.get("kind") == "text",
+        }
+        self.inspector.update_selection(self.cell, self.canvas, available)
         for name, enabled in (
             ("save-as", self.cell is not None or self.path is not None),
-            ("translate", geometry),
-            ("vertices", geometry and not pair),
-            ("boolean", combine),
-            ("delete", geometry),
-            ("move", not pair and movable),
-            ("set-text", not pair and item.get("kind") == "text"),
+            *((key, value) for key, value in available.items() if key != "transform"),
+            *((op.replace("_", "-"), geometry) for op, _, _ in TRANSFORMS),
+            ("layer-boolean", len(self.nav.layer_keys) >= 2),
+            ("ring", self.cell is not None),
+            ("inspect-rules", bool(self.nav.layer_keys)),
             ("undo", self.can_undo),
             ("redo", self.can_redo),
         ):
@@ -666,7 +801,7 @@ class Viewer(Gtk.ApplicationWindow):
             else:
                 self.cell = None
                 self.subtitle.set_text("No cells")
-                self.canvas.clear_scene()
+                self.reset_scene()
                 self.summary.set_text("Empty layout")
             self._busy(False)
             self.canvas.grab_focus()
@@ -737,7 +872,10 @@ class Viewer(Gtk.ApplicationWindow):
                 layer, self.canvas.palette.layer(len(self.canvas.colors))
             )
         except ValueError:
+            layer = None
             self.canvas.draw_color = None
+        self.inspector.update_target(layer, self.canvas.draw_color)
+        self.nav.highlight_target(layer)
         self.canvas.queue_draw()
 
     def draw(self, kind, points):
@@ -766,7 +904,7 @@ class Viewer(Gtk.ApplicationWindow):
         return False
 
     def _elements(self):
-        return [item["element"] for item in (self.canvas.selected, self.canvas.secondary) if item]
+        return [item["element"] for item in self.canvas.selection]
 
     def delete(self):
         self.edit("delete", cell=self.cell, elements=self._elements())
@@ -814,6 +952,8 @@ class Viewer(Gtk.ApplicationWindow):
         elif op in ("translate", "boolean"):
             elements, cell = self._elements(), self.cell
             record = "    ".join(f"{letter}  #{index}" for letter, index in zip("AB", elements))
+            if len(elements) > 2:
+                record = f"{len(elements):,} selected shapes"
             title, action = ("Translate Geometry", "Translate") if moving else ("Boolean", "Apply")
             note = (
                 "Applies to every instance of this cell."
@@ -987,6 +1127,46 @@ class Viewer(Gtk.ApplicationWindow):
     def _show_editor(self, dialog):
         dialog.present()
 
+    def reset_scene(self):
+        self.overview.clear()
+        self.close_issues()
+        self.canvas.clear_scene()
+
+    def close_issues(self):
+        self.inspector.set_visible_child_name("inspector")
+        self.canvas.marker = None
+        self.canvas.queue_draw()
+
+    def inspect_rules(self, **fields):
+        self._busy(True)
+
+        def inspected(result, error):
+            self._busy(False)
+            self.refresh()
+            if error:
+                self.error(error)
+                return
+            self.canvas.clear()
+            self.checked_layer = tuple(fields["layer"])
+            self.lookup_action("inspector").change_state(GLib.Variant("b", True))
+            self.inspector.show_report(result, self.checked_layer)
+            self._detail("Advisory checks for direct shapes in this cell")
+
+        self.engine.request("inspect_rules", inspected, **fields)
+
+    def show_issue(self, issue):
+        if self.checked_layer not in self.nav.visible_layers:
+            self.nav.visible_layers.add(self.checked_layer)
+            self.nav.filter_layers()
+            self.overview.clear()
+            self.canvas.clear_scene()
+        left, bottom, right, top = issue["bounds"]
+        pad = max(1, max(right - left, top - bottom, issue["required"]) // 4)
+        view = self.canvas.view.fit([left - pad, bottom - pad, right + pad, top + pad])
+        self.canvas.marker = tuple(issue["bounds"])
+        self.canvas.move(view)
+        self._detail(f"Advisory marker  ·  {RULES[issue['rule']]}  ·  {issue['actual']} DBU")
+
     def edit(self, op, **fields):
         if self.busy:
             return
@@ -1004,7 +1184,9 @@ class Viewer(Gtk.ApplicationWindow):
                 )
                 self.settings_changed()
                 self.canvas.bounds = self.nav.cells[self.cell]["bounds"]
-                self.canvas.clear_scene()
+                self.reset_scene()
+                if op == "ring":
+                    self.canvas.fit()
             self._busy(False)
             self.canvas.grab_focus()
             if error:
@@ -1018,6 +1200,11 @@ class Viewer(Gtk.ApplicationWindow):
                         "delete": "Geometry deleted",
                         "boolean": "Boolean operation applied",
                         "draw": "Shape added",
+                        "ring": "Ring resonator inserted",
+                        "transform": "Selection transformed",
+                        "duplicate": "Copies added",
+                        "relayer": "Layer changed",
+                        "layer_boolean": "Layer Boolean applied",
                         "set_text": "Label changed",
                         "undo": "Change undone",
                         "redo": "Change redone",
@@ -1034,15 +1221,16 @@ class Viewer(Gtk.ApplicationWindow):
         self.subtitle.set_text(name)
         self.subtitle.set_tooltip_text(name)
         self.canvas.bounds = self.nav.cells[name]["bounds"]
-        self.canvas.clear_scene()
+        self.reset_scene()
         self.canvas.fit()
         self.canvas.grab_focus()
 
     def layers_changed(self):
-        self.canvas.clear_scene()
+        self.reset_scene()
         self.refresh()
 
     def refresh(self):
+        self.overview.update_view()
         self.epoch += 1
         version = self.epoch
         if not self.cell or self.busy or self.canvas.view.width <= 1:
@@ -1054,12 +1242,14 @@ class Viewer(Gtk.ApplicationWindow):
             if version != self.epoch:
                 return
             if error:
-                self.canvas.clear_scene()
+                self.reset_scene()
                 self.summary.set_text("Frame failed")
                 self.error(error)
                 return
             items = report["items"]
+            self.canvas.truncated = report["truncated"]
             self.canvas.display(items)
+            self.overview.frame()
             text = f"{len(items):,} objects"
             if report["truncated"]:
                 text += " · Partial view. Zoom in or hide layers."
@@ -1076,6 +1266,12 @@ class Viewer(Gtk.ApplicationWindow):
         self._edit_actions()
         self.details.set_text(value)
         self.details.set_tooltip_text(value or None)
+
+    def show_labels(self, active):
+        self.canvas.expand_labels = active
+        if self.canvas.scene:
+            self.canvas.display(self.canvas.items)
+            self.overview.frame()
 
     def measure(self, active):
         self.lookup_action("tool").change_state(

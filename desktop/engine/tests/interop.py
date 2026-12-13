@@ -19,6 +19,12 @@ from drawing_interop import (
     check_drawing,
     check_reshape,
 )
+from workbench_interop import (
+    check_layer_boolean,
+    check_ring,
+    check_rules,
+    check_selection,
+)
 
 ENGINE = Path(__file__).resolve().parents[1] / "target/release/layouttk-engine"
 if os.name == "nt":
@@ -151,6 +157,10 @@ def exercise(folder, worker):
     check_reshape(folder / "extended.gds", request)
     check_reshape(folder / "round.gds", request, rounded=True)
     check_reshape(folder / "extended.oas", request)
+    check_selection(folder, request)
+    check_layer_boolean(folder, request)
+    check_ring(request)
+    check_rules(request)
 
 
 if __name__ == "__main__":
@@ -162,5 +172,5 @@ if __name__ == "__main__":
     assert process.returncode == 0
     print(
         "KLayout verified placements, shared labels, drawing, Booleans, vertex edits, properties, "
-        "undo/redo and safe copies."
+        "transforms, arrays, relayering, layer Booleans, rings, rule checks, undo/redo and safe copies."
     )

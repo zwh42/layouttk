@@ -6,6 +6,9 @@ struct LayoutCanvas: NSViewRepresentable {
     let palette: CanvasPalette
     func makeNSView(context: Context) -> DrawingView { DrawingView(workspace) }
     func updateNSView(_ view: DrawingView, context: Context) {
+        // Observe the whole ordered set, including additions after the second pick.
+        _ = workspace.selectedItems
+        _ = workspace.marquee
         // Only invalidate the drawing when its inputs change, never on passive hover.
         view.refresh(palette: palette, version: workspace.frameVersion, viewport: workspace.viewport,
                      visible: workspace.visible, labels: workspace.labels, grid: workspace.grid,
@@ -46,6 +49,7 @@ final class DrawingView: NSView {
     init(_ model: Workspace) {
         self.model = model
         super.init(frame: .zero)
+        clipsToBounds = true
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         setAccessibilityHelp(String(localized: "Drag to pan. Scroll or pinch to zoom. Choose Measure to mark two points."))
@@ -133,6 +137,10 @@ final class DrawingView: NSView {
                                       view: model.viewport, start: model.viewport.world(p))
         }
         continuingMeasure = model.marking
+        if model.tool == .marquee {
+            model.marquee = [model.viewport.world(p), model.viewport.world(p)]
+            needsDisplay = true
+        }
         if model.tool == .measure && !continuingMeasure { model.mark(model.viewport.world(p)) }
         if model.tool.draws {
             let vertex = model.snapped(model.viewport.world(p))
@@ -177,7 +185,13 @@ final class DrawingView: NSView {
         guard let down else { return }
         let p = point(event)
         moved = moved || hypot(p.x - down.x, p.y - down.y) > 2
-        if moved, moveGesture != nil {
+        if model.tool == .marquee {
+            if !model.marquee.isEmpty {
+                model.marquee[1] = model.viewport.world(p)
+                model.cursor = model.marquee[1]
+                needsDisplay = true
+            }
+        } else if moved, moveGesture != nil {
             NSCursor.closedHand.set()
             updateMove(event)
         } else if model.tool == .measure || model.tool.draws {
@@ -193,7 +207,13 @@ final class DrawingView: NSView {
         guard down != nil else { return }
         defer { down = nil; moveGesture = nil }
         let p = point(event)
-        if moved, moveGesture != nil {
+        if model.tool == .marquee {
+            if !model.marquee.isEmpty {
+                model.marquee[1] = model.viewport.world(p)
+                model.selectBox(extending: event.modifierFlags.contains(.shift))
+                needsDisplay = true
+            }
+        } else if moved, moveGesture != nil {
             updateMove(event)
             NSCursor.arrow.set()
             guard let move = moveGesture, let d = move.delta, d != [0, 0] else { return }
@@ -273,22 +293,37 @@ final class DrawingView: NSView {
         let label = pairing || !model.labels ? nil : labels.last {
             $0.0.contains(p) && model.visible.contains($0.1.layer)
         }?.1
-        return label ?? outlines.reversed().first { path, item in
-            if pairing && (item.editable != true || item.element == model.selection?.element) { return false }
-            guard model.visible.contains(item.layer),
-                  path.boundingBox.insetBy(dx: -radius, dy: -radius).contains(target) else { return false }
-            return path.contains(target, using: .evenOdd)
+        if let label { return label }
+        // Shift-click reaches the first unselected shape beneath the cursor.
+        // When every hit is selected, toggle the last-added one first.
+        let ranks = pairing ? Dictionary(uniqueKeysWithValues: model.selectedItems.enumerated().map {
+            ($1.element, $0)
+        }) : [:]
+        var toggle: DrawItem?
+        var lastRank = -1
+        for (path, item) in outlines.reversed() {
+            guard !pairing || item.editable == true, model.visible.contains(item.layer),
+                  path.boundingBox.insetBy(dx: -radius, dy: -radius).contains(target) else { continue }
+            guard path.contains(target, using: .evenOdd)
                 || path.copy(strokingWithWidth: radius * 2, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(target)
-        }?.1
+            else { continue }
+            guard let rank = ranks[item.element] else { return item }
+            if rank > lastRank { toggle = item; lastRank = rank }
+        }
+        return toggle
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: bounds)
         context.setFillColor(palette.background.cgColor)
         context.fill(bounds)
         if model.grid { drawGrid(context) }
         let v = model.viewport, visible = model.visible, order = model.layerOrder
-        let selection = model.selection, secondary = model.secondary
+        let selection = model.selection
+        let selectedIDs = Set(model.selectedItems.map(\.element))
         // Keep large die/floorplan fills stable when opening an inspector or zooming.
         let die = model.cells[model.cell]?.bounds
         let largeWidth = die.map { Viewport.offset($0[2], $0[0]) * 0.65 } ?? .infinity
@@ -299,7 +334,8 @@ final class DrawingView: NSView {
         var selectedOutlines: [(CGPath, String)] = []
         for (outline, item) in outlines where visible.contains(item.layer) {
             let primary = selection?.element == item.element && selection?.path == item.path && selection?.cell == item.cell
-            let partner = secondary?.element == item.element && secondary?.path == item.path && secondary?.cell == item.cell
+            let partner = item.editable == true && item.cell == model.cell && selectedIDs.contains(item.element)
+                && selection?.editable == true
             if primary || partner { selectedOutlines.append((outline, primary ? "A" : "B")) }
             let color = palette.layer(order[item.layer] ?? 0)
             let box = outline.boundingBox
@@ -340,7 +376,7 @@ final class DrawingView: NSView {
         context.restoreGState()
         drawLabels()
         if let delta, !selectedOutlines.isEmpty { drawDelta(context, delta) }
-        if secondary != nil {
+        if model.selectedItems.count == 2 {
             for (path, tag) in selectedOutlines {
                 let box = path.boundingBox.applying(worldToScreen)
                 let point = CGPoint(x: tag == "A" ? box.minX : box.maxX, y: box.maxY)
@@ -348,6 +384,18 @@ final class DrawingView: NSView {
             }
         }
         if !model.draft.isEmpty { drawDraft(context) }
+        if model.marquee.count == 2 {
+            let a = v.screen(model.marquee[0]), b = v.screen(model.marquee[1])
+            let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
+            context.saveGState()
+            context.setFillColor(palette.accent.withAlphaComponent(0.09).cgColor)
+            context.fill(rect)
+            context.setStrokeColor(palette.accent.cgColor)
+            context.setLineWidth(1.25)
+            context.setLineDash(phase: 0, lengths: [5, 3])
+            context.stroke(rect)
+            context.restoreGState()
+        }
         if let box = model.highlight {
             let a = v.screen([box[0], box[1]]), b = v.screen([box[2], box[3]])
             let rect = CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)

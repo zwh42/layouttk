@@ -23,7 +23,9 @@ internal partial class EditDialog : Window
         {
             Title = "Translate selection";
             Apply.Content = "Translate";
-            TargetName.ToolTip = TargetName.Text = $"{cell}  ·  {string.Join(", ", elements)}";
+            string description = elements.Length > 8 ? $"{elements.Length:N0} selected shapes" :
+                string.Join(", ", elements.Select(index => $"#{index}"));
+            TargetName.ToolTip = TargetName.Text = $"{cell}  ·  {description}";
             Scope.Text = "Translate the selected geometry in this cell. All instances of the cell will reflect the change.";
         }
         Offsets.Visibility = moving ? Visibility.Visible : Visibility.Collapsed;

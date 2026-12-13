@@ -6,19 +6,10 @@ namespace Layouttk;
 public sealed partial class LayoutCanvas
 {
     private bool movingSelection;
+    private bool extendingBox;
     private World delta;
     internal bool GridValid { get; set; } = true;
     internal event Action<World>? TranslateRequested;
-
-    private bool HitSelection(Point point)
-    {
-        if (selected?.Item.Editable != true || secondary?.Item.Editable == false ||
-            DrawingTransform().Inverse is not { } inverse) return false;
-        var local = inverse.Transform(point);
-        var tolerance = new Pen(Highlight.Brush, 5 * scale / rendered.Scale);
-        bool Hit(Shape shape) => shape.Geometry.FillContains(local) || shape.Geometry.StrokeContains(tolerance, local);
-        return Hit(selected) || secondary != null && Hit(secondary);
-    }
 
     // Resolve the gesture once at mouse-down. Moving across geometry must never convert a pan into an edit.
     internal void BeginGesture(Point point, bool extend)
@@ -26,7 +17,9 @@ public sealed partial class LayoutCanvas
         down = point;
         dragStart = center;
         dragged = false;
-        movingSelection = Tool == Mode.Select && !extend && HitSelection(point);
+        extendingBox = Tool == Mode.Marquee && extend;
+        movingSelection = Tool == Mode.Select && !extend && selection.Count > 0 &&
+            selection[0].Item.Editable && selection.Any(HitTestAt(point));
         delta = default;
     }
 
@@ -36,6 +29,12 @@ public sealed partial class LayoutCanvas
         Vector d = point - start;
         if (!dragged && d.Length <= 3) return;
         dragged = true;
+        if (Tool == Mode.Marquee)
+        {
+            cursor = point;
+            InvalidateVisual();
+            return;
+        }
         decimal x = (decimal)(d.X * scale), y = (decimal)(-d.Y * scale);
         if (movingSelection)
         {
@@ -53,10 +52,11 @@ public sealed partial class LayoutCanvas
 
     internal World? EndGesture(Point point, bool extend)
     {
-        if (down == null) return null;
+        if (down is not Point start) return null;
         MoveGesture(point);
         World? move = movingSelection && dragged && !extend && GridValid && delta != default ? delta : null;
-        if (!dragged && Tool != Mode.Pan) Pick(point, extend);
+        if (Tool == Mode.Marquee) SelectBox(start, point, extendingBox || extend);
+        else if (!dragged && Tool != Mode.Pan) Pick(point, extend);
         CancelGesture();
         return move;
     }
@@ -64,20 +64,19 @@ public sealed partial class LayoutCanvas
     private void CancelGesture()
     {
         down = null;
-        movingSelection = dragged = false;
+        movingSelection = dragged = extendingBox = false;
         delta = default;
         InvalidateVisual();
     }
 
     private void DrawGhost(DrawingContext dc)
     {
-        if (!movingSelection || !dragged || !GridValid || selected == null) return;
+        if (!movingSelection || !dragged || !GridValid || selection.Count == 0) return;
         var guide = new Pen(palette.Selection.Brush, 1.8) { DashStyle = DashStyles.Dash };
         var tint = new SolidColorBrush(((SolidColorBrush)guide.Brush).Color) { Opacity = 0.22 };
         dc.PushTransform(new TranslateTransform((double)delta.X / scale, -(double)delta.Y / scale));
         dc.PushTransform(DrawingTransform());
-        dc.DrawGeometry(tint, guide, selected.Geometry);
-        if (secondary != null) dc.DrawGeometry(tint, guide, secondary.Geometry);
+        foreach (var shape in selection) dc.DrawGeometry(tint, guide, shape.Geometry);
         dc.Pop();
         dc.Pop();
         var label = Text($"ΔX {delta.X}   ΔY {delta.Y} DBU", palette.Selection.Brush);

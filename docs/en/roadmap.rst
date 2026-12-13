@@ -30,13 +30,19 @@ Development branch features
 
 Build the :doc:`native clients and engine <desktop>` from ``codex/desktop-editing``
 to start an empty layout or edit a working copy. Draw rectangles, polygons
-and paths on a DBU grid. Drag selected shapes by a snapped offset or
-enter exact displacements. Edit vertices and path widths, delete local
-shapes and combine two eligible shapes with a Boolean operation. Move a
-direct reference or edit a shared label separately. Undo and redo work
-across these edits. Save the full layout under a new name.
-The 0.6.0 desktop archives remain read-only.
-The new canvas follows the system or uses an explicit light or dark palette.
+and paths on a DBU grid. Select shapes by click or box, drag by a snapped
+offset or enter exact values. Edit vertices and path widths, rotate, flip,
+duplicate, change layers or delete shapes. Move direct references and
+edit shared labels separately. Undo and redo apply to these edits. Save
+the full layout under a new name. The canvas supports system, light and
+dark appearances. Click the overview to recenter a zoomed view.
+The 0.6.0 desktop downloads remain read-only.
+
+The development archives include two exercises in ``examples/workbench``.
+Build six ring resonators from one device, subtract two mask layers and
+inspect local grid, width and spacing issues. For Boolean operations on
+two individual shapes, use ``examples/booleans``. These checks do not
+establish process compliance.
 
 To check the Python additions, install the same branch from source.
 
@@ -217,6 +223,22 @@ style survive. Cancelling a draft must leave the layout unchanged.
 and drag one. The same snapped displacement must apply to both on release.
 One undo restores both records. Pressing Escape before release must leave
 the layout and history unchanged. Panning must affect only the view.
+Click a distant device in the overview. Verify that the canvas recenters
+without changing scale, selection or geometry.
+
+**Selection and photonics.** Verify that a marquee excludes partially
+enclosed and hidden shapes, and fails on a truncated frame. Select all
+five pieces of a ring and bus. Duplicate to three columns and two rows.
+Flip the upper row about y = 16000 DBU. Check all 30 independent shapes
+in both formats, including the 200 nm gap. Moving the five lower-left
+pieces to another layer must leave the other 25 in place. Undo once.
+
+**Layer operations and markers.** On the mask sample, subtract ``2/0``
+from ``1/0`` into a fresh layer. Require six rectangles with a total area
+of 19.2 µm² and an empty XOR against ``3/0``. Recheck the sources and
+any pre-existing destination records. On ``10/0`` the exercise must locate
+a 3 DBU grid offset, an 80 DBU width and a 60 DBU gap. Verify incomplete
+coverage is visible when records are skipped or results truncated.
 
 **Editing acceptance.** Place one subcell twice and rotate one reference.
 Move one direct reference and verify the other stays put. Edit a shared

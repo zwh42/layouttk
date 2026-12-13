@@ -3,6 +3,7 @@ import Observation
 import UniformTypeIdentifiers
 
 enum Report {
+    case rules([Int], RuleReport)
     case check(String, Preflight)
     case comparison(String, Comparison)
 }
@@ -19,8 +20,15 @@ final class Workspace {
     var scene = Frame(items: [], truncated: false)
     var frameVersion = 0
     var cursor: [Int]?
-    var selection: DrawItem?
-    var secondary: DrawItem?
+    var selectedItems = [DrawItem]()
+    var selection: DrawItem? {
+        get { selectedItems.first }
+        set { selectedItems = newValue.map { [$0] } ?? [] }
+    }
+    var secondary: DrawItem? { selectedItems.count > 1 ? selectedItems[1] : nil }
+    var marquee: [[Int]] = []
+    private(set) var previousMask: Set<[Int]>?
+    var workbenchCommand: WorkbenchCommand?
     var activeLayer = [1, 0]
     var snapStep = 1
     var pathWidth = 100
@@ -29,11 +37,14 @@ final class Workspace {
     var highlight: [Int]?
     var measurement: Measurement?
     var marking = false
-    var inspector = false
+    var inspector = true
     var grid = true
     var labels = true
     var tool = Tool.inspect {
-        didSet { clearSelection() }
+        didSet {
+            if tool.selects && oldValue.selects { marquee = [] }
+            else { clearSelection() }
+        }
     }
     var loading: String?
     var error: String?
@@ -42,7 +53,7 @@ final class Workspace {
     var editTarget: EditTarget?
     var vertexTarget: VertexTarget?
     var vertexError: String?
-    var editingShape: Bool { editTarget != nil || vertexTarget != nil }
+    var editingShape: Bool { editTarget != nil || vertexTarget != nil || workbenchCommand != nil }
     var searchFocused = false
     private(set) var writing = false
     private var savedCopy: (revision: UInt64, url: URL)?
@@ -52,7 +63,7 @@ final class Workspace {
     }
     var hasUnsavedChanges: Bool { metadata?.dirty == true && copyURL == nil }
     var title: String { file?.lastPathComponent ?? (metadata == nil ? "layouttk" : String(localized: "Untitled")) }
-    private var idle: Bool { metadata != nil && loading == nil && editTarget == nil }
+    private var idle: Bool { metadata != nil && loading == nil && editTarget == nil && workbenchCommand == nil }
     var ready: Bool { idle && vertexTarget == nil }
     var canUndo: Bool { ready && metadata?.canUndo == true }
     var canRedo: Bool { ready && metadata?.canRedo == true }
@@ -75,6 +86,7 @@ final class Workspace {
     var layerOrder: [[Int]: Int] = [:]
     private var engine: Engine?
     private var epoch = 0
+    var documentID: Int { epoch }
     private var frameRunning = false
     private var requestedFrame = 0
     private var autoFit = true
@@ -115,6 +127,7 @@ final class Workspace {
                 layerOrder = Dictionary(uniqueKeysWithValues: info.layers.enumerated().map { ($1.id, $0) })
                 cells = Dictionary(uniqueKeysWithValues: info.cells.map { ($0.name, $0) })
                 expanded = [[root]]
+                previousMask = nil
                 visible = Set(info.layers.map(\.id))
                 activeLayer = info.layers.first?.id ?? [1, 0]
                 tool = .inspect
@@ -184,6 +197,7 @@ final class Workspace {
         cells = [:]
         layerOrder = [:]
         visible = []
+        previousMask = nil
         expanded = []
         cell = ""
         report = nil
@@ -248,7 +262,7 @@ final class Workspace {
         }
     }
 
-    func apply(_ message: String, copyTo: URL? = nil, reveal: [Int]? = nil, reshaping: Bool = false,
+    func apply(_ message: String, copyTo: URL? = nil, reveal: [Int]? = nil, reshaping: Bool = false, fitAfter: Bool = false,
                run: @escaping (Engine) async throws -> Inventory) {
         guard idle, (vertexTarget != nil) == reshaping, let engine else { return }
         writing = true
@@ -275,12 +289,18 @@ final class Workspace {
                     visible.formIntersection(next.keys)
                     visible.formUnion(Set(next.keys).subtracting(layerOrder.keys))
                     if let reveal, next[reveal] != nil { visible.insert(reveal) }
+                    if var previousMask {
+                        previousMask.formIntersection(next.keys)
+                        previousMask.formUnion(Set(next.keys).subtracting(layerOrder.keys))
+                        self.previousMask = previousMask
+                    }
                     layerOrder = next
                     autoFit = false
                     cells = Dictionary(uniqueKeysWithValues: info.cells.map { ($0.name, $0) })
                     report = nil
                     clearSelection()
                     replaceScene(Frame(items: [], truncated: false))
+                    if fitAfter { fit() }
                 }
             } catch {
                 if reshaping { vertexError = error.localizedDescription }
@@ -317,23 +337,49 @@ final class Workspace {
         requestFrame()
     }
 
+    func overviewFrame() async throws -> Frame? {
+        guard let engine, let bounds = cells[cell]?.bounds else { return nil }
+        var overview = Viewport(size: CGSize(width: 160, height: 100))
+        overview.fit(bounds)
+        let layers = visible.count == layerOrder.count ? nil : Array(visible)
+        return try await engine.frame(cell: cell, window: overview.window, layers: layers,
+                                      scale: overview.dbuPerPoint)
+    }
+
+    func center(on point: [Int]) {
+        guard point.count == 2 else { return }
+        autoFit = false
+        viewport.center = CGPoint(x: Viewport.offset(point[0], viewport.anchor[0]),
+                                  y: Viewport.offset(point[1], viewport.anchor[1]))
+        requestFrame()
+    }
+
     func pan(_ dx: Double, _ dy: Double) {
         autoFit = false
         viewport.pan(dx: dx, dy: dy)
         requestFrame()
     }
 
-    func setLayers(_ layers: Set<[Int]>) {
+    func setLayers(_ layers: Set<[Int]>, isolating: Bool = false) {
+        if isolating {
+            if previousMask == nil { previousMask = visible }
+        } else { previousMask = nil }
+        guard layers != visible else { return }
         visible = layers
-        if let selection, !layers.contains(selection.layer) { self.selection = nil; secondary = nil }
-        if let secondary, !layers.contains(secondary.layer) { self.secondary = nil }
+        selectedItems = []
+        marquee = []
+        highlight = nil
         requestFrame()
+    }
+
+    func restoreLayers() {
+        if let previousMask { setLayers(previousMask) }
     }
 
     func clearSelection() {
         highlight = nil
-        selection = nil
-        secondary = nil
+        selectedItems = []
+        marquee = []
         draft = []
         draftCursor = nil
         measurement = nil
@@ -415,7 +461,7 @@ final class Workspace {
         }
     }
 
-    private func inspectFile(_ message: String, run: @escaping (Engine) async throws -> Report) {
+    func inspectFile(_ message: String, run: @escaping (Engine) async throws -> Report) {
         guard let engine, ready else { return }
         let token = epoch, root = cell
         loading = message
@@ -424,7 +470,7 @@ final class Workspace {
             do {
                 let result = try await run(engine)
                 guard token == epoch, cell == root else { return }
-                highlight = nil
+                clearSelection()
                 report = result
                 inspector = true
             } catch {

@@ -143,17 +143,7 @@ pub fn boolean(
     operation: &str,
     target: [u32; 2],
 ) -> Result<Vec<Element>> {
-    let op = match operation {
-        "union" => BooleanOp::Union,
-        "intersection" => BooleanOp::Intersection,
-        "difference" => BooleanOp::Difference,
-        "xor" => BooleanOp::Xor,
-        _ => {
-            return Err(invalid(
-                "operation must be union, intersection, difference or xor",
-            ));
-        }
-    };
+    let op = boolean_op(operation)?;
     let (Element::Polygon { points: a, .. }, Element::Polygon { points: b, .. }) = (a, b) else {
         return Err(invalid(
             "Boolean inputs must be two local polygons without properties or repetitions",
@@ -166,8 +156,25 @@ pub fn boolean(
     }
     check_edges(a, true)?;
     check_edges(b, true)?;
-    let region =
-        geometry::boolean(std::slice::from_ref(a), std::slice::from_ref(b), op).map_err(invalid)?;
+    combine(std::slice::from_ref(a), std::slice::from_ref(b), op, target)
+}
+
+pub fn boolean_op(operation: &str) -> Result<BooleanOp> {
+    Ok(match operation {
+        "union" => BooleanOp::Union,
+        "intersection" => BooleanOp::Intersection,
+        "difference" => BooleanOp::Difference,
+        "xor" => BooleanOp::Xor,
+        _ => {
+            return Err(invalid(
+                "operation must be union, intersection, difference or xor",
+            ));
+        }
+    })
+}
+
+pub fn combine(a: &[Ring], b: &[Ring], op: BooleanOp, target: [u32; 2]) -> Result<Vec<Element>> {
+    let region = geometry::boolean(a, b, op).map_err(invalid)?;
     if region.is_empty() {
         return Ok(Vec::new());
     }

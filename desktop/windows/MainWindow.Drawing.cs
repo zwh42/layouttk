@@ -18,6 +18,7 @@ public partial class MainWindow
         Tone("ToolInk", "#211D2B", "#F6F4FC", SystemColors.WindowTextBrush);
         Tone("SubtleInk", "#655F73", "#C2BDCF", SystemColors.WindowTextBrush);
         Tone("AccentTone", "#6D3DE1", "#B498FF", SystemColors.HighlightBrush);
+        Tone("AccentSoft", "#EEE9FF", "#34294C", SystemColors.WindowBrush);
         Tone("AccentInk", "#FFFFFF", "#17141F", SystemColors.HighlightTextBrush);
     }
 
@@ -32,7 +33,7 @@ public partial class MainWindow
             Shown = !hidden.Contains((layer.Number, layer.Datatype)) ||
                 reveal is [var n, var d] && n == layer.Number && d == layer.Datatype
         }).ToArray();
-        Layers.ItemsSource = layers;
+        ShowLayerResults();
     }
 
     private void ChooseLayer(object sender, RoutedEventArgs e)
@@ -63,7 +64,8 @@ public partial class MainWindow
         Mark(PathWidth, width);
         Canvas.GridValid = grid;
         if (grid) Canvas.SetGrid(step, width ? size : 1);
-        ApplyBoolean.IsEnabled = layer && datatype;
+        ApplyBoolean.IsEnabled = RelayerButton.IsEnabled = layer && datatype;
+        RelayerButton.Content = layer && datatype ? $"Move to {LayerNumber.Text.Trim()}/{Datatype.Text.Trim()}" : "Set output layer";
         ApplyBoolean.Content = layer && datatype ? $"Apply to {LayerNumber.Text.Trim()}/{Datatype.Text.Trim()}" : "Set output layer";
     }
 
@@ -76,19 +78,20 @@ public partial class MainWindow
     }
 
     private void ChooseTool(object sender, RoutedEventArgs e) =>
-        SetTool((Mode)Modes.Children.IndexOf((RadioButton)sender));
+        SetTool(Enum.Parse<Mode>((string)((RadioButton)sender).Content));
 
     private void SetTool(Mode mode)
     {
-        ((RadioButton)Modes.Children[(int)mode]).IsChecked = true;
+        Modes.Children.OfType<RadioButton>().First(button => (string)button.Content == mode.ToString()).IsChecked = true;
         Canvas.Choose(mode);
         Canvas.Focus();
         Status.Text = mode switch {
+            Mode.Marquee => "Drag around local shapes. Hold Shift to extend the selection.",
             Mode.Rectangle => "Drag between opposite corners. Escape cancels.",
             Mode.Polygon or Mode.Path => "Click vertices. Double-click or press Enter to finish. Escape cancels.",
             Mode.Pan => "Drag to pan. Use the wheel to zoom.",
             Mode.Measure => "Click two points to measure. Escape clears the ruler.",
-            _ => "Click A, Shift+click B. Drag a selected shape to move it."
+            _ => "Click to select. Shift+click toggles additional shapes. Drag to move."
         };
     }
 
@@ -114,23 +117,28 @@ public partial class MainWindow
 
     private void InspectGeometry(Item? item)
     {
-        ShapeActions.Visibility = item?.Editable == true ? Visibility.Visible : Visibility.Collapsed;
-        VertexButton.Visibility = item?.Editable == true && Canvas.Secondary == null
+        var items = Canvas.Selection;
+        bool editable = item?.Editable == true;
+        ShapeActions.IsEnabled = editable;
+        ShapeActions.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
+        VertexButton.Visibility = item?.Editable == true && items.Length == 1
             ? Visibility.Visible : Visibility.Collapsed;
-        BooleanActions.IsEnabled = item?.BooleanEligible == true && Canvas.Secondary?.BooleanEligible == true;
-        BooleanHint.Text = BooleanActions.IsEnabled
-            ? "Choose Keep originals to retain A and B, even if the result is empty."
-            : "Select two local rectangles or polygons. Click A, then Shift+click B.";
+        bool eligible = items is [{ BooleanEligible: true }, { BooleanEligible: true }];
+        BooleanActions.IsEnabled = eligible;
+        BooleanActions.Visibility = eligible ? Visibility.Visible : Visibility.Collapsed;
+        BooleanHint.Text = "Keep originals retains A and B even if the result is empty.";
     }
 
     private int[]? EditableSelection()
     {
-        if (selected is not { Editable: true } a || a.Cell != active?.Name) return null;
-        return Canvas.Secondary switch {
-            null => [a.Element],
-            { Editable: true } b when b.Cell == a.Cell && a.Element != b.Element => [a.Element, b.Element],
-            _ => null
-        };
+        var items = Canvas.Selection;
+        if (items.Length == 0 || items.Any(i => !i.Editable || i.Cell != active?.Name)) return null;
+        if (!Canvas.HasCurrentFrame)
+        {
+            Status.Text = "Wait for the current view to finish drawing before editing the selection.";
+            return null;
+        }
+        return items.Select(i => i.Element).ToArray();
     }
 
     private async void VerticesClicked(object sender, RoutedEventArgs e)

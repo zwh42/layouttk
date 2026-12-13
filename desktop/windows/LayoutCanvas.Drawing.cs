@@ -4,12 +4,10 @@ using System.Windows.Media;
 
 namespace Layouttk;
 
-internal enum Mode { Select, Pan, Rectangle, Polygon, Path, Measure }
+internal enum Mode { Select, Pan, Rectangle, Polygon, Path, Measure, Marquee }
 
 public sealed partial class LayoutCanvas
 {
-    private Shape? secondary;
-    internal Item? Secondary => secondary?.Item;
     internal Mode Tool { get; private set; }
     private bool IsDrawing => Tool is Mode.Rectangle or Mode.Polygon or Mode.Path;
     private readonly List<World> vertices = [];
@@ -28,12 +26,14 @@ public sealed partial class LayoutCanvas
         InvalidateVisual();
     }
 
+    private Cursor ToolCursor => Tool switch { Mode.Pan => Cursors.Hand, Mode.Measure => Cursors.Pen, _ => Cursors.Cross };
+
     internal void Choose(Mode tool)
     {
         CancelDraft();
         Tool = tool;
         first = second = null;
-        Cursor = tool switch { Mode.Pan => Cursors.Hand, Mode.Measure => Cursors.Pen, _ => Cursors.Cross };
+        Cursor = ToolCursor;
         InvalidateVisual();
     }
 
@@ -143,6 +143,7 @@ public sealed partial class LayoutCanvas
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
+        Cursor = ToolCursor;
         InvalidateVisual();
     }
 }

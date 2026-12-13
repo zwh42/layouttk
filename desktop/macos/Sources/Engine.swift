@@ -59,6 +59,25 @@ struct Preflight: Decodable, Sendable {
     let diagnostics: [Diagnostic]
 }
 
+struct RuleReport: Decodable, Sendable {
+    struct Issue: Decodable, Sendable {
+        let rule: String
+        let elements, bounds: [Int]
+        let actual, required: Int
+        var title: String {
+            switch rule {
+            case "off_grid": String(localized: "Off grid")
+            case "width": String(localized: "Minimum width")
+            case "space": String(localized: "Minimum spacing")
+            default: rule
+            }
+        }
+    }
+    let checked, skipped: Int
+    let truncated: Bool
+    let issues: [Issue]
+}
+
 struct Comparison: Decodable, Sendable {
     struct CellDifference: Decodable, Sendable {
         let cell: String
@@ -199,6 +218,36 @@ actor Engine {
 
     func setText(cell: String, element: Int, text: String) throws -> Inventory {
         try request("set_text", ["cell": cell, "element": element, "text": text])
+    }
+
+    func transform(cell: String, elements: [Int], operation: String, pivot: [Int]? = nil) throws -> Inventory {
+        var args: [String: Any] = ["cell": cell, "elements": elements, "operation": operation]
+        if let pivot { args["pivot"] = pivot }
+        return try request("transform", args)
+    }
+
+    func duplicate(cell: String, elements: [Int], columns: Int, rows: Int, dx: Int, dy: Int) throws -> Inventory {
+        try request("duplicate", ["cell": cell, "elements": elements, "columns": columns,
+                                  "rows": rows, "dx": dx, "dy": dy])
+    }
+
+    func relayer(cell: String, elements: [Int], layer: [Int]) throws -> Inventory {
+        try request("relayer", ["cell": cell, "elements": elements, "layer": layer])
+    }
+
+    func layerBoolean(cell: String, left: [Int], right: [Int], operation: String, layer: [Int]) throws -> Inventory {
+        try request("layer_boolean", ["cell": cell, "left": left, "right": right, "operation": operation,
+                                      "layer": layer])
+    }
+
+    func ring(cell: String, layer: [Int], center: [Int], radius: Int, width: Int, gap: Int, length: Int) throws -> Inventory {
+        try request("ring", ["cell": cell, "layer": layer, "center": center, "radius": radius,
+                             "width": width, "gap": gap, "length": length])
+    }
+
+    func inspectRules(cell: String, layer: [Int], grid: Int, minWidth: Int, minSpace: Int) throws -> RuleReport {
+        try request("inspect_rules", ["cell": cell, "layer": layer, "grid": grid,
+                                      "min_width": minWidth, "min_space": minSpace])
     }
 
     func undo() throws -> Inventory { try request("undo", [:]) }

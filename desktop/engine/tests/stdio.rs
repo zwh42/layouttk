@@ -1126,23 +1126,30 @@ fn reshape_uses_local_polygon_vertices_and_preserves_properties_and_redo() {
     assert_eq!(saved.cells, chip.cells);
 }
 
+fn routed_path(layer: Layer, points: [Point; 2]) -> Element {
+    Element::ExtendedPath {
+        layer,
+        points: points.to_vec(),
+        width: 12,
+        absolute_width: true,
+        ends: PathEnds::Explicit { begin: 5, end: 10 },
+    }
+    .with_properties(vec![Property::gds(12, b"ROUTE")])
+}
+
 #[test]
 fn reshape_edits_path_centerline_and_width_without_replacing_the_record() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().canonicalize().unwrap();
     let source = folder.join("extended.gds");
     let mut chip = Layout::new("TEST", 1e-9).unwrap();
-    let path = Element::ExtendedPath {
-        layer: Layer {
+    let path = routed_path(
+        Layer {
             number: 2,
             datatype: 7,
         },
-        points: vec![Point { x: 0, y: 0 }, Point { x: 100, y: 0 }],
-        width: 12,
-        absolute_width: true,
-        ends: PathEnds::Explicit { begin: 5, end: 10 },
-    }
-    .with_properties(vec![Property::gds(12, b"ROUTE")]);
+        [Point { x: 0, y: 0 }, Point { x: 100, y: 0 }],
+    );
     chip.add_cell("TOP").unwrap().elements.push(path);
     layouttk::write(&chip, &source).unwrap();
     let mut engine = Engine::start();
@@ -1276,4 +1283,311 @@ fn reshape_limits_both_source_and_replacement_vertices_and_rejects_legacy_hairli
         geometry(&mut engine, 14, "TOP", 2)["points"],
         json!(line[..4096])
     );
+}
+
+#[test]
+fn selection_edits_share_a_half_dbu_pivot_and_copy_records_in_grid_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap();
+    let source = folder.join("routes.gds");
+    let mut chip = mask("A", -151);
+    let pad = &mut chip.cells[1].elements;
+    pad[0].set_properties(vec![Property::gds(9, b"PAD")]);
+    pad.push(routed_path(
+        Layer {
+            number: 2,
+            datatype: 7,
+        },
+        [Point { x: 0, y: -51 }, Point { x: 100, y: -51 }],
+    ));
+    layouttk::write(&chip, &source).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    let before = shapes(&mut engine, 2, "PAD");
+    // Joint vertex bounds are [-151,-51,100,40]. Ignore the path caps and width.
+    // The exact midpoint (-25.5,-5.5) gives (x,y) -> (-31-y,x+20).
+    let turned = engine.report(json!({
+        "id":3,"op":"transform","cell":"PAD","elements":[2,0],"operation":"rotate_ccw"
+    }));
+    history(&turned, true, true, false);
+    assert_eq!(
+        geometry(&mut engine, 4, "PAD", 2)["points"],
+        json!([[20, 20], [20, 120]])
+    );
+    let rotated = shapes(&mut engine, 5, "PAD");
+    assert_eq!(rotated[0]["local_bounds"], json!([-71, -131, -31, -31]));
+    assert_eq!(rotated[1], before[1]);
+    let changed = engine.report(json!({
+        "id":6,"op":"relayer","cell":"PAD","elements":[0,2],"layer":[7,1]
+    }));
+    assert_eq!(changed["layers"].as_array().unwrap().len(), 2);
+    let grid = engine.report(json!({
+        "id":7,"op":"duplicate","cell":"PAD","elements":[2,0],
+        "columns":2,"rows":2,"dx":-200,"dy":300
+    }));
+    let copy = folder.join("grid.gds");
+    engine.report(json!({"id":8,"op":"save_as","path":copy}));
+    let saved = layouttk::read(&copy, None).unwrap();
+    let mut expected = Vec::new();
+    let layer = Layer {
+        number: 7,
+        datatype: 1,
+    };
+    for (dx, dy) in [(0, 0), (-200, 0), (0, 300), (-200, 300)] {
+        expected.push(
+            Element::Polygon {
+                layer,
+                points: [(-31, -131), (-31, -31), (-71, -31), (-71, -131)]
+                    .map(|(x, y)| Point {
+                        x: x + dx,
+                        y: y + dy,
+                    })
+                    .to_vec(),
+            }
+            .with_properties(vec![Property::gds(9, b"PAD")]),
+        );
+        if (dx, dy) == (0, 0) {
+            expected.push(chip.cells[1].elements[1].clone());
+        }
+        expected.push(routed_path(
+            layer,
+            [20, 120].map(|y| Point {
+                x: 20 + dx,
+                y: y + dy,
+            }),
+        ));
+    }
+    assert_eq!(saved.cells[1].elements, expected);
+
+    let single = engine.report(json!({"id":9,"op":"undo"}));
+    assert_eq!(single["revision"], changed["revision"]);
+    assert_eq!(shapes(&mut engine, 10, "PAD").len(), 3);
+    let old_layers = engine.report(json!({"id":11,"op":"undo"}));
+    assert_eq!(old_layers["revision"], turned["revision"]);
+    assert_eq!(shapes(&mut engine, 12, "PAD"), rotated);
+    history(
+        &engine.report(json!({"id":13,"op":"undo"})),
+        false,
+        false,
+        true,
+    );
+    assert_eq!(shapes(&mut engine, 14, "PAD"), before);
+    for id in [15, 16] {
+        engine.report(json!({"id":id,"op":"redo"}));
+    }
+    assert_eq!(engine.report(json!({"id":17,"op":"redo"})), grid);
+    let comparison = engine.report(json!({"id":18,"op":"compare","cell":"TOP","path":copy}));
+    assert_eq!(comparison["stored_equal"], true);
+    // A duplicate is an independent shape. Changing one leaves the source untouched.
+    engine.report(json!({"id":19,"op":"relayer","cell":"PAD","elements":[4],"layer":[8,0]}));
+    assert_eq!(geometry(&mut engine, 20, "PAD", 4)["layer"], json!([8, 0]));
+    assert_eq!(geometry(&mut engine, 21, "PAD", 2)["layer"], json!([7, 1]));
+}
+
+#[test]
+fn explicit_transform_pivot_controls_both_mirrors_and_clockwise_rotation() {
+    let mut engine = Engine::start();
+    blank(&mut engine);
+    let initial = engine.report(json!({
+        "id":2,"op":"draw","cell":"TOP","layer":[1,0],"kind":"polygon",
+        "points":[[1,-1],[8,-1],[4,5]]
+    }));
+    for (id, operation, expected) in [
+        (3, "rotate_cw", [[-2, 4], [-2, -3], [4, 1]]),
+        (6, "flip_x", [[3, -1], [-4, -1], [0, 5]]),
+        (9, "flip_y", [[1, 7], [8, 7], [4, 1]]),
+    ] {
+        engine.report(json!({
+            "id":id,"op":"transform","cell":"TOP","elements":[0],
+            "operation":operation,"pivot":[2,3]
+        }));
+        assert_eq!(
+            geometry(&mut engine, id + 1, "TOP", 0)["points"],
+            json!(expected)
+        );
+        let restored = engine.report(json!({"id":id+2,"op":"undo"}));
+        assert_eq!(restored["revision"], initial["revision"]);
+    }
+    // Reapplying a layer must not discard redo.
+    let no_change = engine.report(json!({
+        "id":12,"op":"relayer","cell":"TOP","elements":[0],"layer":[1,0]
+    }));
+    history(&no_change, true, true, true);
+    assert_eq!(no_change["revision"], initial["revision"]);
+}
+
+#[test]
+fn invalid_selection_edits_are_atomic_and_preserve_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().canonicalize().unwrap().join("selection.oas");
+    let mut chip = mask("A", 0);
+    let pad = &mut chip.cells[1].elements;
+    let mut repeated = pad[0].clone();
+    repeated.set_repetition(Some(array(2))).unwrap();
+    pad.push(repeated);
+    layouttk::write(&chip, &source).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    let initial = shapes(&mut engine, 2, "PAD");
+    let after = engine.report(json!({
+        "id":3,"op":"duplicate","cell":"PAD","elements":[0],"columns":1,"rows":2,"dx":0,"dy":-100
+    }));
+    engine.report(json!({"id":4,"op":"undo"}));
+    let mut id = 5;
+    for mut op in [
+        json!({"op":"transform","operation":"flip_x"}),
+        json!({"op":"relayer","layer":[7,1]}),
+        json!({"op":"duplicate","columns":2,"rows":1,"dx":500,"dy":0}),
+    ] {
+        for (cell, indices) in [
+            ("PAD", vec![]),
+            ("PAD", vec![0, 0]),
+            ("PAD", vec![0, 1]),
+            ("PAD", vec![0, 2]),
+            ("PAD", vec![0, 3]),
+            ("TOP", vec![0]),
+        ] {
+            op["id"] = json!(id);
+            op["cell"] = json!(cell);
+            op["elements"] = json!(indices);
+            engine.failure(op.clone(), "invalid_edit");
+            id += 1;
+        }
+    }
+    assert_eq!(shapes(&mut engine, id, "PAD"), initial);
+    assert_eq!(engine.report(json!({"id":id+1,"op":"redo"})), after);
+    assert_eq!(
+        geometry(&mut engine, id + 2, "PAD", 3)["points"][0],
+        json!([0, -100])
+    );
+}
+
+fn duplicate(id: i64, elements: &[usize], columns: u32, rows: u32, dx: i64, dy: i64) -> Value {
+    json!({"id":id,"op":"duplicate","cell":"TOP","elements":elements,
+        "columns":columns,"rows":rows,"dx":dx,"dy":dy})
+}
+
+#[test]
+fn out_of_range_coordinates_or_grid_sizes_cannot_partially_edit_a_selection() {
+    let mut engine = Engine::start();
+    blank(&mut engine);
+    engine.report(rectangle(2, [[0, 0], [4, 4]]));
+    engine.report(rectangle(3, [[20, 0], [24, 4]]));
+    let grid = engine.report(duplicate(4, &[0, 1], 2, 1, 20, 0));
+    engine.report(json!({"id":5,"op":"undo"}));
+    let original = shapes(&mut engine, 6, "TOP");
+    for bad in [
+        json!({"id":7,"op":"transform","cell":"TOP","elements":[0],"operation":"rotate_45"}),
+        // The first rectangle fits. The second would move below i64::MIN.
+        json!({"id":8,"op":"transform","cell":"TOP","elements":[0,1],
+            "operation":"flip_x","pivot":[i64::MIN/2+5,0]}),
+        duplicate(9, &[0, 1], 2, 1, i64::MAX - 10, 0),
+        duplicate(10, &[0], 3, 1, 1_i64 << 62, 0),
+        duplicate(11, &[0], 1, 1, 1, 1),
+        duplicate(12, &[0], 0, 2, 0, 1),
+        duplicate(13, &[0], 2, 1, 0, 1),
+        duplicate(14, &[0], 2, 2, 1, 0),
+        duplicate(15, &[0], 4097, 1, 1, 0),
+        duplicate(16, &[0, 1], 2050, 1, 1, 0),
+        duplicate(17, &[0], u32::MAX, u32::MAX, 1, 1),
+    ] {
+        engine.failure(bad, "invalid_edit");
+    }
+    assert_eq!(shapes(&mut engine, 18, "TOP"), original);
+    assert_eq!(engine.report(json!({"id":19,"op":"redo"})), grid);
+}
+
+#[test]
+fn transform_and_duplicate_only_narrow_final_coordinates_to_signed_dbu() {
+    let mut engine = Engine::start();
+    blank(&mut engine);
+    let x = 1_i64 << 62;
+    let original = engine.report(rectangle(2, [[x, 0], [x + 4, 2]]));
+    // The sum of the endpoints and twice the pivot both exceed i64::MAX.
+    engine
+        .report(json!({"id":3,"op":"transform","cell":"TOP","elements":[0],"operation":"flip_x"}));
+    assert_eq!(
+        geometry(&mut engine, 4, "TOP", 0)["points"][0],
+        json!([x + 4, 0])
+    );
+    let undo = engine.report(json!({"id":5,"op":"undo"}));
+    assert_eq!(undo["revision"], original["revision"]);
+    // The second displacement is i64::MIN - 2, yet the final point is in range.
+    engine.report(duplicate(6, &[0], 3, 1, -x - 1, 0));
+    assert_eq!(
+        geometry(&mut engine, 7, "TOP", 2)["points"][0],
+        json!([-x - 2, 0])
+    );
+}
+
+#[test]
+fn grid_positions_new_records_and_history_bytes_have_independent_limits() {
+    let mut engine = Engine::start();
+    blank(&mut engine);
+    engine.report(rectangle(2, [[0, 0], [4, 4]]));
+    engine.report(rectangle(3, [[10, 0], [14, 4]]));
+    let positions = engine.report(duplicate(4, &[0], 64, 64, 20, 20));
+    assert_eq!(positions["cells"][0]["bounds"], json!([0, 0, 1264, 1264]));
+    engine.report(json!({"id":5,"op":"undo"}));
+    let records = engine.report(duplicate(6, &[0, 1], 2049, 1, 20, 0));
+    assert_eq!(records["cells"][0]["bounds"], json!([0, 0, 40974, 4]));
+    assert_eq!(
+        geometry(&mut engine, 7, "TOP", 4097)["points"][0],
+        json!([40970, 0])
+    );
+    engine.failure(json!({
+        "id":8,"op":"relayer","cell":"TOP","elements":(0..4097).collect::<Vec<_>>(),"layer":[4,2]
+    }),"invalid_edit");
+    engine.report(json!({
+        "id":9,"op":"relayer","cell":"TOP","elements":(0..4096).collect::<Vec<_>>(),"layer":[4,2]
+    }));
+    assert_eq!(
+        geometry(&mut engine, 10, "TOP", 4095)["layer"],
+        json!([4, 2])
+    );
+    assert_eq!(
+        geometry(&mut engine, 11, "TOP", 4096)["layer"],
+        json!([1, 0])
+    );
+    engine.report(json!({"id":12,"op":"undo"}));
+    engine.report(json!({"id":13,"op":"undo"}));
+    let path = engine.report(json!({
+        "id":14,"op":"draw","kind":"path","width":2,"cell":"TOP","layer":[1,0],
+        "points":(0..4096).map(|x| [x,0]).collect::<Vec<_>>()
+    }));
+    // Mirroring a horizontal path across its centerline changes no vertices.
+    let unchanged = engine.report(json!({
+        "id":15,"op":"transform","cell":"TOP","elements":[2],"operation":"flip_y"
+    }));
+    assert_eq!(unchanged, path);
+    // 129 paths need over 8 MiB for centerlines alone.
+    engine.failure(duplicate(16, &[2], 1, 130, 0, 4), "history_limit");
+    engine.report(json!({"id":17,"op":"undo"}));
+    assert_eq!(shapes(&mut engine, 18, "TOP").len(), 2);
+}
+
+#[test]
+fn repeated_auto_transforms_do_not_drift_on_odd_sized_bounds() {
+    let mut engine = Engine::start();
+    blank(&mut engine);
+    engine.report(rectangle(2, [[0, 0], [3, 2]]));
+    let original = geometry(&mut engine, 3, "TOP", 0);
+    let transform = |id, operation| {
+        json!({
+            "id":id,"op":"transform","cell":"TOP","elements":[0],"operation":operation
+        })
+    };
+    // The mirror axis is 1.5 DBU. Two reflections must recover the original.
+    let mirror = engine.report(transform(4, "flip_x"));
+    assert_eq!(mirror["cells"][0]["bounds"], json!([0, 0, 3, 2]));
+    engine.report(transform(5, "flip_x"));
+    assert_eq!(geometry(&mut engine, 6, "TOP", 0), original);
+    // A 90-degree turn needs the same coordinate parity on both axes.
+    // At center (1.5,1), the chosen pivot (1,1) stays fixed for all four turns.
+    let quarter_turn = engine.report(transform(7, "rotate_ccw"));
+    assert_eq!(quarter_turn["cells"][0]["bounds"], json!([0, 0, 2, 3]));
+    for id in 8..=10 {
+        engine.report(transform(id, "rotate_ccw"));
+    }
+    assert_eq!(geometry(&mut engine, 11, "TOP", 0), original);
 }

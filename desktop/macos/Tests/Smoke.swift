@@ -48,10 +48,16 @@ struct Smoke {
         let same = try await engine.compare(gds, cell: sky.topCells[0])
         precondition(same.geometryEqual && same.storedEqual)
         try await testDrawing(engine: engine)
-        print("macOS smoke passed: canvas palettes, bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight, comparison, drawing, vertex edits, booleans, editing, undo/redo and Save As.")
+        try await testTransforms(engine: engine)
+        try await testLayerBooleans(engine: engine)
+        try await testRingAndRules(engine: engine)
+        print("macOS smoke passed: canvas palettes, bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight, comparison, drawing, vertex edits, transforms, arrays, layers, booleans, microring, rule checks, undo/redo and Save As.")
     }
 
     static func testCanvasAppearance() {
+        precondition(CanvasAppearance.system.preferredScheme == nil)
+        precondition(CanvasAppearance.light.preferredScheme == .light)
+        precondition(CanvasAppearance.dark.preferredScheme == .dark)
         precondition(CanvasAppearance.system.palette(for: .light).scheme == .light)
         precondition(CanvasAppearance.system.palette(for: .dark).scheme == .dark)
         precondition(CanvasAppearance.dark.palette(for: .light).scheme == .dark)
@@ -282,5 +288,145 @@ struct Smoke {
         let initial = try await engine.undo()
         let reverted = try await engine.geometry(cell: "TOP", element: polygon.element)
         precondition(initial.revision == revision && reverted.points == original.points)
+    }
+
+    static func testTransforms(engine: Engine) async throws {
+        _ = try await engine.newLayout()
+        _ = try await engine.draw(cell: "TOP", layer: [1, 0], kind: "rectangle",
+                                  points: [[-102, -52], [-22, 28]])
+        let original = try await engine.draw(cell: "TOP", layer: [2, 1], kind: "path",
+                                             points: [[21, 31], [81, 31]], width: 20)
+        // Rotation preserves the half-grid midpoint (-10.5, -10.5)
+        // of the stored vertices, including the path centerline.
+        let cases: [(String, [Int]?, [[Int]])] = [
+            ("rotate_ccw", nil, [[-52, 21], [-52, 81]]),
+            ("rotate_cw", [10, -10], [[51, -21], [51, -81]]),
+            ("flip_x", [10, -10], [[-1, 31], [-61, 31]]),
+            ("flip_y", [10, -10], [[21, -51], [81, -51]])
+        ]
+        for (operation, pivot, expected) in cases {
+            let changed = try await engine.transform(cell: "TOP", elements: [0, 1], operation: operation, pivot: pivot)
+            precondition(changed.revision != original.revision && !changed.canRedo)
+            let path = try await engine.geometry(cell: "TOP", element: 1)
+            precondition(path.points == expected && path.width == 20 && path.layer == [2, 1], operation)
+            let back = try await engine.undo()
+            precondition(back.revision == original.revision && back.canRedo)
+        }
+
+        // Record order within each copy must be independent of selection order.
+        let array = try await engine.duplicate(cell: "TOP", elements: [1, 0], columns: 2, rows: 2, dx: -200, dy: 100)
+        let window = [-500, -500, 500, 500]
+        let frame = try await engine.frame(cell: "TOP", window: window, scale: 1)
+        precondition(!frame.truncated && frame.items.count == 8)
+        for (id, origin) in [(1, [21, 31]), (3, [-179, 31]), (5, [21, 131]), (7, [-179, 131])] {
+            let path = try await engine.geometry(cell: "TOP", element: id)
+            precondition(path.points.first == origin && path.width == 20 && path.layer == [2, 1])
+        }
+        let moved = try await engine.relayer(cell: "TOP", elements: [0, 3, 7], layer: [9, 2])
+        let target = try await engine.frame(cell: "TOP", window: window, layers: [[9, 2]], scale: 1)
+        precondition(target.items.map(\.element).sorted() == [0, 3, 7])
+        let path = try await engine.geometry(cell: "TOP", element: 7)
+        precondition(path.width == 20 && path.points == [[-179, 131], [-119, 131]])
+        let restored = try await engine.undo()
+        precondition(restored.revision == array.revision && !restored.layers.contains { $0.id == [9, 2] })
+        let before = try await engine.undo()
+        precondition(before.revision == original.revision)
+        do {
+            _ = try await engine.duplicate(cell: "TOP", elements: [0], columns: 2, rows: 1, dx: 0, dy: 0)
+            fatalError("Accepted a zero pitch on the repeated axis")
+        } catch is EngineError {}
+        _ = try await engine.redo()
+        let redone = try await engine.redo()
+        precondition(redone.revision == moved.revision && !redone.canRedo)
+
+        // A mixed center (51.5, 30) rotates about (52, 30). After the
+        // quarter turn the half-grid axis changes, but the pivot stays put.
+        let mixed = [[21, 30], [82, 30]]
+        _ = try await engine.reshape(cell: "TOP", element: 1, points: mixed)
+        _ = try await engine.transform(cell: "TOP", elements: [1], operation: "rotate_ccw")
+        let quarter = try await engine.geometry(cell: "TOP", element: 1)
+        precondition(quarter.points == [[52, -1], [52, 60]])
+        _ = try await engine.transform(cell: "TOP", elements: [1], operation: "rotate_cw")
+        let roundTrip = try await engine.geometry(cell: "TOP", element: 1)
+        precondition(roundTrip.points == mixed)
+    }
+
+    static func testLayerBooleans(engine: Engine) async throws {
+        _ = try await engine.newLayout()
+        let a = [1, 0], b = [2, 0], out = [3, 5]
+        for x in [0, 100] {
+            _ = try await engine.draw(cell: "TOP", layer: a, kind: "rectangle", points: [[x, 0], [x + 100, 200]])
+        }
+        _ = try await engine.draw(cell: "TOP", layer: b, kind: "rectangle", points: [[150, 0], [300, 200]])
+        let original = try await engine.draw(cell: "TOP", layer: out, kind: "rectangle",
+                                             points: [[-200, 0], [-100, 200]])
+        let cases = [
+            ("union", [[0, 0, 300, 200]]),
+            ("intersection", [[150, 0, 200, 200]]),
+            ("difference", [[0, 0, 150, 200]]),
+            ("xor", [[0, 0, 150, 200], [200, 0, 300, 200]])
+        ]
+        for (operation, expected) in cases {
+            let applied = try await engine.layerBoolean(cell: "TOP", left: a, right: b,
+                                                        operation: operation, layer: out)
+            precondition(applied.revision != original.revision && !applied.canRedo)
+            let frame = try await engine.frame(cell: "TOP", window: [-500, -500, 500, 500], scale: 1)
+            precondition(!frame.truncated && frame.items.count == 4 + expected.count)
+            let bounds = frame.items.filter { $0.layer == out }.compactMap(\.localBounds).sorted { $0[0] < $1[0] }
+            precondition(bounds == [[-200, 0, -100, 200]] + expected, operation)
+            let back = try await engine.undo()
+            precondition(back.revision == original.revision && back.canRedo)
+        }
+        do {
+            _ = try await engine.layerBoolean(cell: "TOP", left: a, right: b, operation: "union", layer: a)
+            fatalError("Accepted a source layer as the Boolean destination")
+        } catch is EngineError {}
+        let empty = try await engine.layerBoolean(cell: "TOP", left: a, right: out, operation: "intersection", layer: b)
+        precondition(empty.revision == original.revision && empty.canRedo)
+    }
+
+    static func testRingAndRules(engine: Engine) async throws {
+        _ = try await engine.newLayout()
+        let ring = try await engine.ring(cell: "TOP", layer: [1, 0], center: [100, -200],
+                                         radius: 5000, width: 500, gap: 200, length: 16000)
+        let frame = try await engine.frame(cell: "TOP", window: [-10000, -10000, 10000, 10000], scale: 1)
+        precondition(!frame.truncated && frame.items.count == 5)
+        precondition(frame.items.allSatisfy { $0.kind == "polygon" && $0.layer == [1, 0] })
+        precondition(frame.items.contains { $0.localBounds == [-7900, -6150, 8100, -5650] })
+        precondition(frame.items.contains { $0.points.contains([100, -5450]) && $0.points.contains([100, -4950]) })
+        let blank = try await engine.undo()
+        precondition(!blank.dirty && !blank.canUndo && blank.layers.isEmpty)
+        let restored = try await engine.redo()
+        precondition(restored.revision == ring.revision)
+
+        let partial = try await engine.inspectRules(cell: "TOP", layer: [1, 0], grid: 0, minWidth: 500, minSpace: 0)
+        precondition(partial.checked == 1 && partial.skipped == 4 && !partial.truncated && partial.issues.isEmpty)
+
+        let layer = [4, 2]
+        _ = try await engine.draw(cell: "TOP", layer: layer, kind: "rectangle", points: [[0, 0], [40, 200]])
+        let drawn = try await engine.draw(cell: "TOP", layer: layer, kind: "rectangle",
+                                          points: [[65, 0], [185, 200]])
+        let report = try await engine.inspectRules(cell: "TOP", layer: layer, grid: 10, minWidth: 50, minSpace: 30)
+        precondition(!report.truncated && report.checked == 2 && report.skipped == 0 && report.issues.count == 3)
+        let grid = report.issues.first { $0.rule == "off_grid" }!
+        precondition(grid.elements == [6] && grid.actual == 5 && grid.required == 10)
+        let width = report.issues.first { $0.rule == "width" }!
+        precondition(width.elements == [5] && width.actual == 40 && width.required == 50)
+        precondition(width.bounds == [0, 0, 40, 200])
+        let space = report.issues.first { $0.rule == "space" }!
+        precondition(space.elements.sorted() == [5, 6] && space.actual == 25 && space.required == 30)
+        precondition(space.bounds == [0, 0, 185, 200])
+        let clean = try await engine.inspectRules(cell: "TOP", layer: layer, grid: 0, minWidth: 40, minSpace: 25)
+        precondition(!clean.truncated && clean.issues.isEmpty)
+        let back = try await engine.undo()
+        precondition(back.canRedo && back.revision != drawn.revision)
+        let redone = try await engine.redo()
+        precondition(redone.revision == drawn.revision)
+
+        _ = try await engine.duplicate(cell: "TOP", elements: [5], columns: 257, rows: 1, dx: -100, dy: 0)
+        let limited = try await engine.inspectRules(cell: "TOP", layer: layer, grid: 0, minWidth: 50, minSpace: 0)
+        precondition(limited.truncated && limited.issues.count == 256)
+        let undone = try await engine.undo()
+        precondition(undone.revision == drawn.revision)
     }
 }

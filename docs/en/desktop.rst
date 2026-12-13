@@ -80,15 +80,37 @@ To make a portable Linux archive for the build machine’s architecture, run
 
 Use Ctrl+O to open, Ctrl+F to find a cell, Ctrl+0 to fit, Ctrl+M to toggle
 the ruler and Ctrl+Shift+O to compare. The header menu offers conversion checks.
+In overviews with more than 20 labels, Linux shows selectable anchors by default.
+Zoom in or turn on **Show Dense Labels** in that menu to see text. Overlapping
+labels may still be hidden.
 
 Choose a canvas appearance (development builds)
 -----------------------------------------------
 
-Use the **View** menu on macOS, the **Canvas** list in the Windows inspector
-or **Canvas Appearance** in the Linux header menu. Follow the system or
-choose a light or dark canvas. The layer swatches, ruler and difference
+Use the **View** menu on macOS, the appearance list at the bottom right
+on Windows or **Canvas Appearance** in the Linux header menu. Follow the
+system or choose a light or dark canvas. Layer swatches, ruler and difference
 outlines change together. The viewport, layer visibility and selection stay
 in place. The choice has no effect on layer numbers, layout data or exports.
+
+Navigate a large cell (development builds)
+-------------------------------------------
+
+Zoom in until only part of the cell fits on screen. Click a location in
+the overview to center the canvas there without changing zoom. The box
+indicates the current view. The overview may show simplified or partial
+outlines, or just the cell bounds. Use the main canvas for picking and
+the original records for verification.
+
+* **macOS** shows the navigator in Inspect and Pan when any part of the
+  cell is out of view. The canvas must be at least 430 × 300 points.
+  Drag in the navigator to pan or click its fit button to see the whole
+  cell. Toggle **Show Navigator** in **View** or the magnifying glass menu.
+* **Windows** shows the overview at the upper right when zoomed in on
+  a canvas of at least 390 × 255 logical pixels.
+* **Linux** shows it at the lower right when zoomed in on a canvas of
+  at least 292 × 192 logical pixels. Use Ctrl+B and Ctrl+I to hide the
+  sidebar and inspector if space is tight.
 
 Draw in a cell (development builds)
 -----------------------------------
@@ -102,14 +124,16 @@ and leaves the physical size of a DBU unchanged.
 
 * **macOS** uses Command+1 for Inspect, Command+2 for Measure, Command+3
   for Pan, Command+4 for Rectangle, Command+5 for Polygon and Command+6
-  for Path. Use the drawing settings beside the tools for layer, datatype,
-  snap step and path width.
-* **Windows** uses V for Select, H for Pan, R for Rectangle, P for Polygon,
-  L for Path and M for Measure when the canvas has focus. Set the layer,
-  datatype, grid and path width in the toolbar.
-* **Linux** uses Ctrl+1 through Ctrl+6 for Select, Pan, Rectangle, Polygon,
-  Path and Measure, respectively. Set the layer, datatype, grid and path
-  width in the sidebar.
+  for Path. Command+7 selects Marquee. Set the layer, datatype, snap step
+  and path width in Drawing Settings beside the tools.
+* **Windows** uses V for Select, B for Marquee, H for Pan, R for Rectangle,
+  P for Polygon, L for Path and M for Measure with the canvas focused.
+  Set the output layer and datatype below the layer list. Grid and path
+  width are in the toolbar. Ctrl+F finds cells and Ctrl+L finds layers.
+  Use the **Selection** tab for edits and **Checks** for results.
+* **Linux** uses Ctrl+1 through Ctrl+7 for Select, Pan, Rectangle, Polygon,
+  Path, Measure and Marquee, respectively. Ctrl+I toggles the inspector
+  with the drawing fields. Ctrl+Shift+F finds layers.
 
 Drag between opposite corners for a rectangle. For a polygon click at least
 three vertices, leaving the closing edge to the editor. Avoid repeated
@@ -119,13 +143,28 @@ Consecutive segments must have nonzero length and must not double back.
 Double-click the final point or press Return after the last click to finish.
 Escape cancels the draft.
 
+Select shapes by click or box
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use Inspect or Select to pick the first shape. Shift-click to add or remove
+other shapes. Pick A before B when the order matters. To isolate a layer,
+click its viewfinder icon on macOS or its eye button on Windows or Linux.
+Restore the previous visibility before selecting across layers. Switching
+documents, cells or layer visibility clears the selection.
+
+With **Marquee**, drag around the shapes. Shift-drag adds to the selection.
+Only visible, directly stored, nonrepeated rectangles, polygons and paths
+whose full local bounds fit inside the box qualify. The box picks in record
+order. If the frame is truncated or the selection would exceed 4096 shapes,
+zoom in, narrow the box or filter the layers and try again.
+
 Move or delete local shapes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Switch to Inspect or Select. Click a shape and optionally Shift-click a
-second. Release Shift, then drag either selected shape to preview the move.
-Release the mouse button to apply the move in one undo step, or press Escape
-during the drag to cancel. Drag on empty canvas or use Pan to move the view.
+In Inspect or Select, release Shift, then drag any selected shape to preview
+the move. Release the mouse button to apply it in one undo step, or press
+Escape during the drag to cancel. Drag on empty canvas or use Pan to move
+the view.
 
 The displacement snaps to the grid. All selected points move by the same
 offset, including those between grid lines. For example, with a 100 DBU
@@ -157,6 +196,84 @@ the width to 200 DBU. Apply the edit, then reselect the path and reopen
 One undo restores the original points and width. The layer, properties and
 path style stay intact. Source and replacement each have a 4096-point limit.
 Legacy zero-width paths cannot be reshaped.
+
+Insert and repeat a microring (development builds)
+--------------------------------------------------
+
+Use ``examples/workbench/rings.oas`` in the development archive as a
+reference. The same folder contains GDSII, the mask exercise below and
+a manifest. To generate both exercises locally, run these commands at
+the repository root with Python 3.11+ and a new output directory.
+
+.. code-block:: sh
+
+   cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
+   python3 desktop/examples/workbench.py work/workbench
+
+Where to find the commands
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* **macOS** has Transform (Shift+Command+T), Duplicate (Command+D) and
+  Change Layer (Shift+Command+R). In **Tools**, use Option+Command+R for
+  Insert Ring, Option+Command+B for Layer Boolean and Option+Command+K for
+  Check Rules.
+* **Windows** has Transform, Duplicate (Ctrl+D) and Move to output layer
+  in **Edit**. Set the output pair first. **Tools** has Ring resonator,
+  Layer Boolean and Inspect rules.
+* **Linux** offers Transform, Duplicate (Ctrl+D) and Change Layer (Ctrl+L)
+  in **Tools** and the inspector. Use Ctrl+R to rotate 90° left and
+  Ctrl+Shift+R to rotate 90° right. Ctrl+Alt+R opens Ring Resonator,
+  Ctrl+Alt+B opens Layer Boolean and Ctrl+Alt+I opens Check Geometry.
+
+Build the six devices
+~~~~~~~~~~~~~~~~~~~~~
+
+#. Start a new ``TOP`` at 1 nm per DBU. Insert a ring on ``1/0`` centered at
+   ``(0, 0)`` with centerline radius 5000, width 500, edge gap 200 and bus
+   length 16000, all in DBU. The bottom of the ring is at y = −5250.
+   The horizontal bus below it spans x = −8000 to 8000 and y = −5950 to
+   −5450. Check the 200 nm gap at x = 0.
+#. Fit the cell. Marquee the whole device, including the bus. Expect five
+   editable polygons, four ring quadrants and the bus. Choose **Duplicate**
+   with 3 columns, 2 rows, X pitch 20000 and Y pitch 16000. Fit again.
+   There are now 30 independent records.
+#. Marquee just the upper row. With **Transform**, flip top to bottom
+   about the explicit pivot ``(20000, 16000)``. All three upper buses should
+   now face outwards. The full bounds are ``[[-8000,-5950],[48000,21950]]``
+   DBU. Save a new copy as ``six.oas``. With the standalone CLI, confirm with
+   ``layouttk query bounds six.oas --cell TOP``.
+#. Select the five lower-left pieces with a box from ``(-8100, -6050)``
+   to ``(8100, 5350)``. Move them to layer ``7/1``, isolate that layer and
+   check that only one device appears. Restore visibility and undo once.
+
+The width applies to ring and bus. Width and length must be positive even
+integers. Radius must exceed half the width, gap must be positive and
+length must span the outer diameter (twice the radius plus width).
+The ring uses a 0.25 DBU sampling tolerance before rounding to the grid,
+with up to 4096 vertices per quadrant. The combined span on either axis
+cannot exceed 2⁴¹ DBU. This command creates geometry only. For ports,
+markers and connectivity, follow :doc:`photonics-design`.
+
+How copies and transforms work
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Counts include the original. Use two columns and one row for a single
+horizontal copy. Each repeated axis needs a nonzero signed pitch. Negative
+pitches extend left or down. Copies are independent shapes, appended by row,
+column and source record order. Use 2 to 4096 positions and add at most
+4096 records. For example, six positions of five shapes add 25 records.
+The undo memory limit also applies.
+
+A transform acts on the selection as one group. Rotate 90° either way,
+flip left to right (reverse X) or flip top to bottom (reverse Y).
+By default the pivot comes from the combined bounds of polygon vertices
+and path centerline points. Flips use the exact midpoint. Quarter turns
+keep that midpoint when both coordinates are integers or both are half
+integers. If just one coordinate is a half integer, it snaps to the
+adjacent integer with the same parity as the other coordinate.
+For example, ``(0.5, 1)`` uses ``(1, 1)``. Supply an integer pivot to
+control the axis explicitly. Transforms and layer changes preserve
+properties and path styles.
 
 Combine two rectangles and verify the result
 ---------------------------------------------
@@ -200,9 +317,9 @@ start at step 1.
    * - XOR
      - 12 + 12 − 2 × 4 = 16 µm²
 
-Boolean operations require two distinct, simple rectangles or polygons
-stored directly in the displayed cell, without repetitions or attached
-properties. Paths, circles, instances and preview boxes are ineligible.
+The selection Boolean requires exactly two distinct rectangles or simple
+polygons stored directly in the displayed cell, without repetitions or
+attached properties. Paths, circles, instances and preview boxes are ineligible.
 The result can contain multiple polygons or be empty. With **Keep originals**
 off, both inputs are removed even for an empty result. One undo restores
 the replaced inputs. With the option on, an empty result changes nothing.
@@ -255,6 +372,63 @@ describe the expected L without using the editor's Boolean operation.
            assert (actual ^ reference).is_empty(), (filename, layer)
            assert actual.area() == area * 1_000_000
 
+Subtract mask layers and locate rule issues (development builds)
+------------------------------------------------------------------
+
+Open ``examples/workbench/masks.oas`` or ``masks.gds`` at ``TOP``.
+Both exercises use a 1 nm grid.
+
+Subtract two whole layers
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Isolate layer ``3/0`` to see the reference result. Restore visibility, open
+**Layer Boolean** and choose Difference with A = ``1/0``, B = ``2/0`` and
+output ``4/0``. Isolate ``4/0``. The two 9000 × 1200 DBU bars each lose two
+500 DBU wide strips. Expect six rectangles covering
+``2 × (9000 − 2 × 500) × 1200 = 19,200,000`` DBU², or 19.2 µm².
+Save as ``cuts.oas`` in a new location. Use
+``layouttk query area cuts.oas --cell TOP`` to check both result layers.
+
+Layer Boolean reads the displayed definition, including hidden layers.
+It ignores the selection, labels and child instances. Choose two distinct
+layers containing direct, nonrepeated polygons. It combines the filled
+material on each layer independently, then applies union, intersection,
+A minus B or XOR. A path, circle or repeated shape on either source layer
+rejects the operation. The sources keep their properties. New polygons
+have no copied properties and are appended to a third layer, preserving
+any existing records. An empty result leaves the layout unchanged.
+
+Check local grid, width and spacing
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Restore visibility and open the local rule check. Choose ``10/0``, grid 10,
+minimum width 100 and minimum spacing 100, all in DBU. Expect four checked
+records, zero skipped and three issues without truncation. Select each
+issue to zoom to its bounds. The left bar is 80 DBU wide. The gap between
+the middle bars is 60 DBU. The right bar starts at x = 7003, 3 DBU off grid.
+
+These advisory checks cover direct material in one cell and layer.
+They exclude text and hierarchy. An empty layer is an error. Set a rule
+to zero to disable it. Use nonnegative integers and enable at least one
+rule. Path markers bound the centerline. Spacing markers span both boxes.
+
+* **Grid** reports the largest X or Y distance from a polygon vertex or
+  path centerline point to its nearest grid line. It ignores path edges,
+  caps and width.
+* **Width** checks the shorter side of an axis-aligned rectangle or the
+  full stored width of a path.
+* **Spacing** checks the shortest Euclidean distance between pairs of
+  axis-aligned rectangles. Touching or overlapping rectangles have zero
+  clearance. Only the reported distance is rounded down to whole DBU.
+
+A record can be both checked and skipped when only some enabled rules
+apply. Each native circle or compact repetition counts as one skipped
+record. Treat a zero checked count, any skipped records or a truncated
+report as incomplete.
+The limits are 1,000,000 scanned records, 2,000,000 vertices, 1,000,000
+candidate rectangle pairs and 256 issues. Use the foundry's rule deck
+and signoff flow for fabrication decisions.
+
 Inspect a photonic circuit
 --------------------------
 
@@ -302,10 +476,11 @@ Pick a label anchor on ``10/0`` and choose **Edit Label** to change its text.
 
 * **macOS** uses Shift+Command+M to move, Shift+Command+L to edit text,
   Command+Z to undo, Shift+Command+Z to redo and Shift+Command+S to save a copy.
-* **Windows** offers both edits in the inspector. Use Ctrl+Z to undo,
+* **Windows** offers both edits in **Selection**. Use Ctrl+Z to undo,
   Ctrl+Y to redo and Ctrl+Shift+S to save a copy.
-* **Linux** uses Ctrl+Shift+M to move, Ctrl+E to edit text, Ctrl+Z to undo,
-  Ctrl+Shift+Z to redo and Ctrl+Shift+S to save a copy.
+* **Linux** offers both edits in **Tools**. Use Ctrl+Shift+M to move,
+  Ctrl+E to edit text, Ctrl+Z to undo, Ctrl+Shift+Z to redo and
+  Ctrl+Shift+S to save a copy.
 
 **Which placement moves?** For a pick along ``TOP/DEVICE/PIN`` with ``TOP``
 displayed, the move changes the direct reference to ``DEVICE``. Other
@@ -332,11 +507,14 @@ Undo and redo share a history of up to 100 edits and an estimated 8 MiB
 of changes. The oldest edits expire first. A single edit larger than this
 budget is rejected. Editing after undo clears redo.
 
-The engine accepts up to 4096 vertices per drawn shape or Boolean input and
-up to 4096 records per translation or deletion. A drawing or combined
-Boolean input may span at most 2^41 DBU on either axis. The product of
-the two input edge counts cannot exceed 1,048,576. Boolean output is
-limited to 100,000 vertices before and after splitting into polygons.
+The editor accepts up to 4096 selected records and 4096 vertices per drawn
+shape or input polygon. New geometry and combined Boolean inputs may span
+at most 2⁴¹ DBU on either axis. For two selected shapes, the product of
+their edge counts cannot exceed 1,048,576. For whole layers, the combined
+limits are 4096 polygons, 65,536 vertices and 8,388,608 potential edge pairs.
+Pairs count when polygon bounds overlap, including within one layer.
+Both Boolean modes round intersections to integer DBU and limit the result
+to 100,000 vertices before and after splitting into polygons.
 
 Large files
 -----------
