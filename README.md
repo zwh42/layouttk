@@ -1,9 +1,9 @@
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/banner.jpg" width="100%" alt="layouttk">
+  <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/banner.jpg" width="520" alt="layouttk">
 </h1>
-<p align="center"><strong>Build, inspect and verify GDSII and OASIS layouts</strong></p>
+<p align="center"><strong>GDSII and OASIS for chips, masks and photonics</strong></p>
 <p align="center">
-  <strong>English</strong> · <a href="https://github.com/nanoOPC/layouttk/blob/main/README.zh-CN.md">Simplified Chinese</a> ·
+  <strong>English</strong> · <a href="https://github.com/nanoOPC/layouttk/blob/main/README.zh-CN.md">简体中文</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/">Manual</a> ·
   <a href="https://github.com/nanoOPC/layouttk/releases/tag/v0.7.0">Downloads</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/gallery.html">Gallery</a> ·
@@ -15,21 +15,38 @@
   <a href="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
-**layouttk** uses one Rust core for chip, mask and photonic layouts. Generate a design in Python, inspect it in a native viewer and compare the exported files from the command line. The Python library, CLI and MCP server (read-only by default) run without a display.
+**layouttk** lets you design in Python, inspect layouts in a native desktop app and verify deliveries from the command line. All three use the same Rust core and integer database units (DBU).
 
-## Get layouttk
+- **Generate layouts.** Connect photonic devices by port, place test patterns or turn a binary NumPy mask into a layout layer.
+- **Inspect designs.** Measure gaps, trace instances and locate changes on macOS, Windows and Linux. On macOS you can also draw and export a new design.
+- **Process large files.** Filter layers while decoding and clip windows while preserving intact subarrays. In CI, check conversion limits and compare placed geometry separately from storage structure.
+
+[Download the GUI](#gui) · [Install Python or CLI](#installation) · [First layout](#first-layout) · [Automation and MCP](#automation)
+
+<a name="gui"></a>
+
+## Desktop GUI
+
+**Download the desktop preview** · [macOS 15+ arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-macos-arm64.zip) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-windows-x64.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-linux-x86_64.tar.gz) · [EL8 x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-linux-el8-x86_64.tar.gz)
+
+![layouttk on macOS showing a SiEPIC interferometer, the cell tree, layers and the selected waveguide’s instance path](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/images/desktop-macos.png)
+
+**Trace a waveguide.** Open the bundled `openebl-mzi.oas`, isolate layer `1/0` and select the folded waveguide near the top. The inspector shows its cell, instance path and bounds before and after placement. Switch to the ruler to measure a gap.
+
+**Draw on macOS.** Press ⌘N to start a design, B for a box, P for a polygon or I to place an instance. Save an editable `.ltkdesign` project and export GDSII or OASIS. Existing GDSII and OASIS files open for read-only inspection.
+
+Extract the full desktop archive to keep the local engine with the app. The CLI is optional. Standard Linux builds use GTK 4.10+ and the EL8 build uses GTK 3. [Dependencies, shortcuts and file comparison](https://layouttk.readthedocs.io/en/latest/desktop.html)
+
+<a name="installation"></a>
+
+## Install Python, CLI, Rust or MCP
 
 | Use | Install or download |
 | --- | --- |
 | [Python library](https://pypi.org/project/layouttk/) | `python -m pip install layouttk` for CPython 3.11+. Core geometry and file I/O have no third-party Python dependencies. |
 | [Standalone CLI](https://layouttk.readthedocs.io/en/latest/command-line.html) | [macOS arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-0.7.0-x86_64-unknown-linux-musl.tar.gz) |
-| [Desktop viewer](https://layouttk.readthedocs.io/en/latest/desktop.html) · desktop preview | [macOS 15+ arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-macos-arm64.zip) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-windows-x64.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-linux-x86_64.tar.gz) |
 | [Rust crate](https://crates.io/crates/layouttk) | `cargo add layouttk` for the library or `cargo install layouttk --locked` for the CLI. Requires Rust 1.95+. |
 | [MCP server](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) | `python -m pip install "layouttk[mcp]"` |
-
-The CLI and desktop viewer are separate downloads. Extract the full viewer directory and keep the bundled engine alongside the app. Linux desktops require GTK 4.10+, PyGObject and Cairo. For a first look, open the included SiEPIC interferometer, isolate layer `1/0` and select a waveguide to trace its placement.
-
-The [macOS editor](https://layouttk.readthedocs.io/en/latest/desktop.html) draws boxes, polygons, paths, text and cell instances in a blank project and exports GDSII or OASIS.
 
 <details>
 <summary>Python extras, Homebrew, offline installs and source builds</summary>
@@ -41,6 +58,8 @@ The [macOS editor](https://layouttk.readthedocs.io/en/latest/desktop.html) draws
 - From the repository root, build the CLI with `cargo install --locked --path .` and the Python library with `python -m pip install .`.
 
 </details>
+
+<a name="first-layout"></a>
 
 ## Write a layout and check it
 
@@ -213,7 +232,7 @@ Pass `--format json` to read a structured CLI result or use `layouttk batch job.
 
 Register `layouttk-mcp --root /path/to/layouts` as a local stdio server. Version 0.7.0 adds read-only `layout_audit` alongside `layout_metadata`, `layout_check` and `layout_verify`. Use `layouttk query audit mask.oas --cell TOP --require-layer 7/0 --format json` or `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)])` to count devices and detect missing material. Check `report.can_write` after preflight, and `geometry_equal` and `stored_equal` after comparison. Use the CLI or Python for writes. The MCP server also supports new-file export when started with an explicit output root.
 
-**Engineering workflows** · [Spatial queries, repair, optimization, DRC, tiles, routing, curves and JSON jobs](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md) · [EL8 x86_64 desktop build](https://github.com/nanoOPC/layouttk/releases/download/v0.7.0/layouttk-desktop-linux-el8-x86_64.tar.gz).
+**Engineering workflows** · [Spatial queries, repair, optimization, DRC, tiles, routing, curves and JSON jobs](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md).
 
 [Agent Skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) · [ASAP7 and SiEPIC examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Offline exercises](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [Example bundle](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip) · [llms.txt](https://layouttk.readthedocs.io/en/latest/llms.txt) · [Full index](https://layouttk.readthedocs.io/en/latest/llms-full.txt)
 

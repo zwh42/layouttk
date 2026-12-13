@@ -5,6 +5,10 @@ The viewer opens GDSII and OASIS files for measurement, instance
 tracing and comparison. It runs locally without a browser, server or MCP.
 The Python package and CLI still work without a display.
 
+.. image:: ../images/desktop-macos.png
+   :alt: Instance path and bounds of a selected SiEPIC interferometer waveguide
+   :width: 100%
+
 Download the 0.7.0 preview
 ---------------------------
 

@@ -82,6 +82,8 @@ def publication_links():
     if project["readme"] != cargo["readme"]:
         raise ValueError("The registries must use the same English README")
     readme = Path(project["readme"]).read_text(encoding="utf-8")
+    # The language switch names the Chinese edition in its own language.
+    readme = readme.replace('README.zh-CN.md">简体中文</a>', 'README.zh-CN.md">Chinese</a>', 1)
     guides = sorted(Path("docs/en").glob("*.md"))
     documents = [readme, *(p.read_text(encoding="utf-8") for p in guides)]
     if any(re.search(r"[\u3400-\u9fff]", document) for document in documents):
