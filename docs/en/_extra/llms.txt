@@ -12,15 +12,15 @@ Core model invariants: coordinates are signed 64-bit integer database units (`i6
 
 Install via `python -m pip install layouttk` (Python 3.11+), `brew install nanoopc/layouttk/layouttk` (macOS/Linux CLI), or `cargo install layouttk --locked` (Rust 1.95+).
 
-## Unreleased workflows in the source checkout
+## Workflows in 0.6.0
 
-Version 0.5.1 offers SVG and offline HTML previews plus the read-only MCP tool `layout_metadata`. The following workflows require a source build.
+Install `layouttk` from PyPI for the Python modules, or `layouttk[mcp]` for the local MCP service. Get the native desktop preview and standalone CLI separately from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.6.0).
 
 - [Desktop viewer](https://layouttk.readthedocs.io/en/latest/desktop.html) opens layouts for read-only review on macOS, Windows and Linux.
 - [Line and space tests](https://layouttk.readthedocs.io/en/latest/test-patterns.html) generate a parameter sweep, a manifest and two comparison cases.
 - [Photonic design](https://layouttk.readthedocs.io/en/latest/photonics-design.html) connects devices by port and checks PinRec and DevRec geometry.
 - [Handoff checks](https://layouttk.readthedocs.io/en/latest/handoff.html) associate supplied external results with a file digest. Signoff remains external.
-- [Read-only MCP checks](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) add `layout_check` for target-format preflight and `layout_verify` for comparisons. Use the CLI or Python to write files.
+- [Read-only MCP checks](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) include `layout_metadata` for file summaries, `layout_check` for target-format preflight and `layout_verify` for comparisons. Use the CLI or Python to write files.
 
 ## Full AI context
 
@@ -28,13 +28,13 @@ Version 0.5.1 offers SVG and offline HTML previews plus the read-only MCP tool `
 
 ## Documentation
 
-- [layouttk vs gdspy, gdstk, and KLayout](https://layouttk.readthedocs.io/en/latest/alternatives.html): Side-by-side comparison, migration advice, and FAQ. [中文对比与选型](https://layouttk.readthedocs.io/en/latest/zh-CN/alternatives.html).
+- [layouttk vs gdspy, gdstk, and KLayout](https://layouttk.readthedocs.io/en/latest/alternatives.html): Side-by-side comparison, migration advice, and FAQ. [Simplified Chinese comparison](https://layouttk.readthedocs.io/en/latest/zh-CN/alternatives.html).
 - [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/): Chinese installation, CLI, Python, interoperability and raster guides.
 - [Getting started](https://layouttk.readthedocs.io/en/latest/getting-started.html): Create and verify your first GDSII and OASIS layout.
 - [GDSII and OASIS layout gallery](https://layouttk.readthedocs.io/en/latest/gallery.html): SKY130, ASAP7, IHP SG13G2, Caravel and SiEPIC openEBL layouts with reproducible workflows. [Simplified Chinese gallery](https://layouttk.readthedocs.io/en/latest/zh-CN/gallery.html).
 - [CLI guide](https://layouttk.readthedocs.io/en/latest/command-line.html): Inspect `.gds` and `.oas` files with `inventory`, select layer and datatype pairs with `extract --layer`, and verify deliveries. Use `clip --keep-hierarchy` for subcells and compact regular sub-arrays strictly inside a window. Pass `--format json` for one versioned result or run an ordered JSONL job with `layouttk batch`. The standalone CLI includes both languages under `layouttk guide`.
 - [Layout metadata and MCP](https://layouttk.readthedocs.io/en/latest/command-line.html#inventory-and-verify-a-handoff): Read nanometres per DBU, top-cell names, layer/type pairs, and embedded OASIS names with `layouttk inventory INPUT --summary --format json` or the optional `layout_metadata` MCP tool.
-- [Convert OASIS to GDSII](https://layouttk.readthedocs.io/en/latest/command-line.html#convert-oasis-to-gdsii): Run `layouttk check input.oas --to gds --json` before `layouttk convert input.oas output.gds`. Check `geometry_equal` and `stored_equal` separately with `verify`. [中文](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html#oasis-gdsii).
+- [Convert OASIS to GDSII](https://layouttk.readthedocs.io/en/latest/command-line.html#convert-oasis-to-gdsii): Run `layouttk check input.oas --to gds --json` before `layouttk convert input.oas output.gds`. Check `geometry_equal` and `stored_equal` separately with `verify`. [Simplified Chinese](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html#oasis-gdsii).
 - [Public layouts and agent workflows](https://layouttk.readthedocs.io/en/latest/public-layouts.html): Licensed fixture inputs, ASAP7 OASIS generation, Pi PNG export, OpenCode pattern boxes, and expected JSON results. See also the [Simplified Chinese guide](https://layouttk.readthedocs.io/en/latest/zh-CN/public-layouts.html).
 - [Python API](https://layouttk.readthedocs.io/en/latest/python-api.html): API signatures, units, shapes and ownership, including `LayerSet` for file filters and `Region` for geometry.
 - [Python workflows](https://layouttk.readthedocs.io/en/latest/python-workflows.html): Selective extraction, KLayout XOR, NumPy and PyTorch, and mask assembly with `layouttk.shapes` and `layouttk.templates`.
@@ -50,7 +50,7 @@ Version 0.5.1 offers SVG and offline HTML previews plus the read-only MCP tool `
 - [Product roadmap](https://layouttk.readthedocs.io/en/latest/roadmap.html) and [Chinese roadmap](https://layouttk.readthedocs.io/en/latest/zh-CN/roadmap.html) distinguish available workflows from planned features and their acceptance tests.
 - [Project homepage](https://layouttk.readthedocs.io/): Installation and introductory examples.
 - [layouttk Python package on PyPI](https://pypi.org/project/layouttk/): Install with `python -m pip install layouttk` on CPython 3.11 or later.
-- [GitHub releases](https://github.com/nanoOPC/layouttk/releases): Prebuilt CLI archives when available. [PyPI files](https://pypi.org/project/layouttk/#files): Python wheels.
+- [GitHub releases](https://github.com/nanoOPC/layouttk/releases): Prebuilt CLI and desktop archives. [PyPI files](https://pypi.org/project/layouttk/#files): Python wheels.
 - [GitHub repository](https://github.com/nanoOPC/layouttk): Source, releases, and issues.
 - [Download offline agent examples](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip): JSONL recipes, a hierarchical clip with a retained reference and a cut polygon, and a runnable Python mask template.
 - [Repository agent skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md): CLI and Python workflows for coding agents.

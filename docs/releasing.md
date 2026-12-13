@@ -8,6 +8,8 @@ Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。�
 | macOS | arm64 | CPython 3.13 |
 | Windows | x64 | CPython 3.13 |
 
+独立桌面查看器按平台构建。Desktop 工作流对共享引擎运行 Rust 测试，分别解压 macOS arm64、Windows x64 和 Linux x86_64 归档，检查应用签名或运行示例。macOS 采用本地临时签名，Windows 包未签名。Linux 还需安装 GTK 4 和系统 Python 依赖。桌面产物与 CLI、Python 包各自分发。
+
 每个平台都会执行 gdstk、KLayout、NumPy 和 PyTorch 测试。测试范围、运行摘要和下载步骤见[三平台 wheel 验证](ci.md)。
 
 ## 发布前验证
@@ -55,12 +57,12 @@ git tag -a v0.1.0 -m "layouttk 0.1.0"
 git push origin v0.1.0
 ```
 
-Release 工作流会在标签提交上重新运行完整 CI。三平台独立 CLI 通过打包测试后发布 Rust crate，检查 docs.rs 上对应版本的英文文档后再向 PyPI 上传。PyPI 直接使用该次 CI 测过的 wheel 和 sdist；crates.io 任务用同一工具链重新打包，逐字节比对 CI 的 `.crate` 后上传。两个发布任务分别在各自的 GitHub 环境中取得 OIDC 权限。[PyPI 发布 Action](https://github.com/pypa/gh-action-pypi-publish)
+Release 工作流会在标签提交上重新运行完整 CI。独立 CLI 和桌面查看器在三个系统上通过打包检查后发布 Rust crate，检查 docs.rs 上对应版本的英文文档后再向 PyPI 上传。PyPI 直接使用该次 CI 测过的 wheel 和 sdist；crates.io 任务用同一工具链重新打包，逐字节比对 CI 的 `.crate` 后上传。两个发布任务分别在各自的 GitHub 环境中取得 OIDC 权限。[PyPI 发布 Action](https://github.com/pypa/gh-action-pypi-publish)
 
 包上传并核对摘要后，`audit-homepage` 会比较线上首页与发布标签的 Python 和 CLI 示例。本地可运行 `python3 scripts/check_docs.py --homepage`。若首页示例不一致，检查站点仓库的部署，部署完成后重跑该任务。发布收尾时，核对 Read the Docs 的发布版本、中英文入口，以及线上站点文案和 `llms.txt` 的链接。[Read the Docs](https://layouttk.readthedocs.io/)
 
 某一端失败时，修复环境或注册表配置，然后在**原运行**选择 **Re-run failed jobs**。这样会使用同一标签提交和已成功构建的文件。crates.io 已有相同版本时，工作流要求已发布归档与本地 SHA-256 相同。PyPI 支持补传缺失文件，随后逐一比对发布件的 SHA-256。任何已撤回的同名文件或校验和冲突都会报错。调查确认需要更换公开内容时，递增版本并创建新标签。[GitHub 重跑语义](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) · [PyPI 文件摘要 API](https://docs.pypi.org/api/json/)
 
-GitHub Release 由 `github-release` 作业创建，并附上 Python wheel、Python 与 Rust 源码包、三平台独立 CLI 和 SHA-256 校验清单。重跑时复用摘要相同的附件。若提供 `docs/release-notes/v<VERSION>.md`，则使用该文件中的双语更新说明。
+GitHub Release 由 `github-release` 作业创建，并附上 Python wheel、Python 与 Rust 源码包、三平台独立 CLI、三个桌面查看器归档和 SHA-256 校验清单。重跑时复用摘要相同的附件。若提供 `docs/release-notes/v<VERSION>.md`，则使用该文件中的双语更新说明。
 
 独立 CLI 上线后，用已发布的归档摘要更新默认分支的 Homebrew formula，验证 tap 安装的版本。为现有 Release 补发独立 CLI 时，运行 **Attach CLI to an existing release** 并指定已发布的版本标签。

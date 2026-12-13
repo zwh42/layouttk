@@ -1,15 +1,30 @@
 原生桌面审图
 ==============
 
-当前源码提供独立的只读查看器。它能直接打开 GDSII 和 OASIS，浏览单元、量测、
-追溯实例并定位两个版本之间的差异。桌面版单独构建，无需启动浏览器、网络服务或 MCP。
-Python 包和 CLI 仍可在没有显示器的机器上运行。
+只读查看器能直接打开 GDSII 和 OASIS，浏览单元、量测、追溯实例并定位两个版本之间的差异。
+桌面版无需启动浏览器、网络服务或 MCP。Python 包和 CLI 仍可在没有显示器的机器上运行。
 
-从源码启动
-----------
+下载 0.6.0 预览版
+---------------------
 
-在仓库根目录运行，三种系统均用 Rust 1.95 或更高版本。查看器与随附的
-``layouttk-engine`` 必须来自同一份源码。当前为开发预览，尚未提供正式安装程序。
+桌面查看器与 Python 包、CLI 分开发行。在
+`GitHub 发布页 <https://github.com/nanoOPC/layouttk/releases/tag/v0.6.0>`_
+下载对应平台的压缩包，对照 ``SHA256SUMS`` 核验摘要后解压。
+保留完整目录，以便查看器找到配套的 ``layouttk-engine``。
+
+* `macOS arm64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.6.0/layouttk-desktop-macos-arm64.zip>`_。
+  在装有 macOS 15 或更高版本的 Apple 芯片 Mac 上打开 ``layouttk.app``。预览版仅作本地临时签名，未经 Apple 公证。
+* `Windows x64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.6.0/layouttk-desktop-windows-x64.zip>`_。
+  在解压目录中运行 ``Layouttk.exe``。预览包未签名，已包含 .NET 运行时。
+* `Linux x86_64 tar.gz <https://github.com/nanoOPC/layouttk/releases/download/v0.6.0/layouttk-desktop-linux-x86_64.tar.gz>`_。
+  按下文安装 GTK 依赖，再到解压目录中运行 ``./layouttk-viewer``。压缩包已包含编译好的引擎。
+
+从源码构建及操作方法
+----------------------
+
+如需自行构建，解压
+`0.6.0 源码包 <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.6.0.tar.gz>`_，
+在根目录使用 Rust 1.95 或更高版本运行对应系统的命令。已下载桌面版的用户可跳过编译步骤。
 
 **macOS 15 及以上** 使用 Swift 6、SwiftUI、AppKit 和 Core Graphics。
 安装含 Swift 6 的 Xcode 或命令行开发工具后运行以下命令。脚本为本机架构构建应用并做本地临时签名。
@@ -44,6 +59,8 @@ Visual Studio C++ 构建工具，在 PowerShell 中运行。保留 ``target/wind
    sudo apt-get install python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0
    cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
    desktop/linux/layouttk-viewer tests/fixtures/public_layouts/openebl-mzi.oas
+
+在 Linux 上运行 ``bash desktop/linux/build.sh`` 可为本机架构打包。脚本会输出压缩包的路径。
 
 用 Ctrl+O 打开文件，Ctrl+F 搜索单元，Ctrl+0 显示整个单元，Ctrl+M 切换标尺，
 Ctrl+Shift+O 比较另一份文件。标题栏菜单提供格式预检。

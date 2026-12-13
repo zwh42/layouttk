@@ -3,11 +3,11 @@ Python examples on real GDSII and OASIS layouts
 
 Use these cases to see what each Python operation reads, changes and writes. The input files come from the public ASAP7, SKY130, IHP SG13G2, Caravel and SiEPIC openEBL projects. Each output is validated before capture. The figures are raw KLayout viewport exports or Chrome captures of layouttk's own offline viewer. Paired KLayout views use the same coordinates and scale.
 
-Run from the repository root with Python 3.11 or later and a wheel that includes ``layouttk.templates``. These commands build from this checkout and run every case.
+Run these commands from the repository root with Python 3.11 or later to install the image extra and run every case.
 
 .. code-block:: sh
 
-   python -m pip install '.[image]' klayout==0.30.14
+   python -m pip install 'layouttk[image]==0.6.0' klayout==0.30.14
    python examples/public_layouts/python_visual_workflows.py all work/python-layouts
 
 Replace ``all`` with the case name shown under a heading to run it separately. Each case writes its files and ``report.json`` under its own output directory. For the optional CPU PyTorch version, install the ``torch`` extra and run ``arrays`` or ``all`` with ``--torch``.

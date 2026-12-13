@@ -1,6 +1,7 @@
 {% extends "!layout.html" %}
 {% block extrahead %}
   {{ super() }}
+  <meta name="color-scheme" content="light dark">
   {% if page_noindex %}
     <meta name="robots" content="noindex, follow">
   {% endif %}
@@ -46,8 +47,37 @@
 
 {% block document %}
   {% if language_switch %}
-    {% set language, label, url = language_switch %}
-    <p><a href="{{ url | e }}" hreflang="{{ language }}" lang="{{ language }}">{{ label }}</a></p>
+    {% set lang, label, url = language_switch %}
+    <div class="manual-meta">
+      <span>layouttk {{ release | e }}</span>
+      <a href="{{ pathto(url, 1) | e }}" hreflang="{{ lang }}" lang="{{ lang }}">{{ label }}</a>
+    </div>
   {% endif %}
   {{ super() }}
+{% endblock %}
+
+{% macro wordmark() %}
+  <a class="layouttk-home" href="{{ pathto(root_doc) }}">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="{{ pathto('_static/lockup-dark.png', 1) | e }}">
+      <img src="{{ logo_url | e }}" alt="layouttk" class="logo">
+    </picture>
+  </a>
+{% endmacro %}
+
+{% block sidebartitle %}
+  {{ wordmark() }}
+  {% if (READTHEDOCS or DEBUG) and (theme_version_selector or theme_language_selector) %}
+    <div class="switch-menus">
+      <div class="version-switch"></div>
+      <div class="language-switch"></div>
+    </div>
+  {% endif %}
+  {% include "searchbox.html" %}
+{% endblock %}
+
+{% block mobile_nav %}
+  <button type="button" data-toggle="wy-nav-top" class="fa fa-bars"
+          aria-label="{{ _('Mobile navigation menu') }}"></button>
+  {{ wordmark() }}
 {% endblock %}

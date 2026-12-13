@@ -6,11 +6,10 @@ and conversion. The Python 3.11+ library, Rust crate, standalone CLI and
 optional local MCP server run without a display. Engineers can migrate
 ``gdspy`` and ``gdstk`` scripts and use KLayout to check the results.
 
-Version 0.5.1 supports SVG and offline HTML previews. The current source
-checkout adds a separate read-only :doc:`desktop viewer <desktop>` and
+Version 0.6.0 supports SVG and offline HTML previews, a separate read-only
+:doc:`desktop viewer <desktop>` and
 Python workflows for :doc:`test patterns <test-patterns>`,
 :doc:`photonic devices <photonics-design>` and :doc:`handoff checks <handoff>`.
-These additions are unreleased.
 
 Side-by-side comparison
 -----------------------
@@ -55,7 +54,7 @@ Side-by-side comparison
      - Manual polygon vertex loops
      - Manual shape iteration
    * - **Interactive GUI, DRC & LVS**
-     - SVG and offline HTML in 0.5.1. Read-only desktop viewer in source. External DRC and LVS.
+     - Read-only desktop preview, SVG and offline HTML. External DRC and LVS.
      - Basic Tkinter ``LayoutViewer``
      - SVG export only
      - Full interactive viewer, editor, DRC, and LVS engine
@@ -105,8 +104,8 @@ Using layouttk alongside KLayout
 
 Use ``layouttk`` for scripted extraction, clipping and comparisons. KLayout
 can independently read the results and compare placed geometry by layer.
-For visual review, use an offline HTML export or build the desktop viewer
-from source. Desktop editing remains on the :doc:`roadmap`. DRC and LVS
+For visual review, use an offline HTML export or download the desktop viewer
+from GitHub Releases. Desktop editing remains on the :doc:`roadmap`. DRC and LVS
 require the tools and rules specified by the foundry.
 
 - In ``layouttk``, layers use file ``Layer(number, datatype)`` pairs directly
@@ -132,8 +131,8 @@ How does layouttk differ from KLayout?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use layouttk for scripted generation, layer extraction, clipping and
-conversion preflight. Version 0.5.1 exports SVG and offline HTML.
-The source checkout also offers a read-only desktop viewer. KLayout
+conversion preflight. Version 0.6.0 offers SVG and offline HTML exports
+and a separate read-only desktop viewer. KLayout
 provides interactive editing, independent read-back and DRC/LVS engines.
 
 How do I convert OASIS to GDSII without silent data loss?
@@ -175,8 +174,8 @@ and a bundled Agent Skill (``.agents/skills/layouttk/SKILL.md``). Static Linux
 x86_64 musl, macOS arm64, and Windows x64 archives run without Python, Rust, or
 network access.
 
-For a local read-only MCP server, version 0.5.1 offers ``layout_metadata``.
-The source checkout adds ``layout_check`` for format preflight and
+The local read-only MCP server offers ``layout_metadata`` for summaries,
+``layout_check`` for format preflight and
 ``layout_verify`` for comparison. Use the CLI or Python to write files.
 See :doc:`command-line`.
 

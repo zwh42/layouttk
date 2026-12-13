@@ -3,11 +3,11 @@ Python 真实版图示例
 
 用这些案例对照每个 Python 操作读入、处理和写出的内容。输入来自公开的 ASAP7、SKY130、IHP SG13G2、Caravel 和 SiEPIC openEBL 项目。输出先通过读回校验，再用 KLayout 直接导出视口截图，或用 Chrome 截取 layouttk 生成的离线查看器。成对的 KLayout 截图使用相同坐标和比例。
 
-在仓库根目录使用 Python 3.11 或更新版本，以及包含 ``layouttk.templates`` 的 wheel。以下命令从当前源码构建并运行全部案例。
+在仓库根目录使用 Python 3.11 或更高版本运行下列命令，安装图像依赖并运行全部案例。
 
 .. code-block:: sh
 
-   python -m pip install '.[image]' klayout==0.30.14
+   python -m pip install 'layouttk[image]==0.6.0' klayout==0.30.14
    python examples/public_layouts/python_visual_workflows.py all work/python-layouts
 
 将 ``all`` 换成各节所示的案例名，可以单独执行。每个案例在各自的输出目录写出版图及 ``report.json``。需要体验 CPU PyTorch 时，安装 ``torch`` 可选依赖，并在运行 ``arrays`` 或 ``all`` 时加上 ``--torch``。

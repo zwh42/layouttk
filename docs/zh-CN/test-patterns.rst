@@ -1,7 +1,9 @@
 线宽与间距测试图形
 ==================
 
-安装当前源码构建的 Python 包后，在仓库根目录指定一个新输出目录运行示例。
+在 Python 3.11 或更高版本中运行 ``python -m pip install "layouttk==0.6.0"``。
+:download:`示例脚本 <../../examples/test_patterns/line_space.py>` 调用 ``layouttk.patterns.line_space_matrix()``。
+在仓库根目录指定一个新输出目录运行以下示例。若单独下载了脚本，请将第一条命令中的路径换成本地脚本路径。
 
 .. code-block:: sh
 

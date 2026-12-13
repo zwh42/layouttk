@@ -21,16 +21,16 @@ html_baseurl = os.environ.get(
     "READTHEDOCS_CANONICAL_URL", "https://layouttk.readthedocs.io/en/latest/"
 ).rstrip("/") + "/"
 html_extra_path = ["_extra"]
-html_static_path = ["_static"]
-html_css_files = ["gallery.css"]
+html_static_path = ["_static", "../../brand/lockup-dark.png"]
+html_logo = "../../brand/lockup-light.png"
+html_favicon = "../../brand/favicon.png"
+html_css_files = ["gallery.css", "layouttk.css"]
 templates_path = ["_templates"]
 
 RAW_BASE = "https://raw.githubusercontent.com/nanoOPC/layouttk/main/"
-DEFAULT_OG_IMAGE = RAW_BASE + "docs/images/siepic-openebl-mzi-delay-lines.png"
-DEFAULT_OG_IMAGE_ALT_EN = (
-    "SiEPIC openEBL silicon photonics MZI layout processed with layouttk"
-)
-DEFAULT_OG_IMAGE_ALT_ZH = "使用 layouttk 处理的 SiEPIC openEBL 硅光 MZI 版图示例"
+DEFAULT_OG_IMAGE = RAW_BASE + "brand/social.png"
+DEFAULT_OG_IMAGE_ALT_EN = "layouttk for GDSII and OASIS layout design and inspection"
+DEFAULT_OG_IMAGE_ALT_ZH = "layouttk 芯片与光子版图设计和审图工具"
 
 PAGE_OG_IMAGES = {
     "raster-images": (
@@ -56,14 +56,14 @@ PAGE_OG_IMAGES = {
 }
 
 DESCRIPTIONS = {
-    "desktop": "Build the native macOS, Windows or Linux desktop viewer to inspect, measure and compare GDSII and OASIS files using the shared Rust engine.",
+    "desktop": "Open, measure and compare GDSII and OASIS files with the native macOS, Windows and Linux desktop viewers. Trace instances and check conversion to either format.",
     "test-patterns": "Generate a line and space test matrix, alignment marks, overlay verniers and a parameter manifest in Python.",
     "photonics-design": "Place photonic components by port, check cross-sections and verify SiEPIC PinRec and DevRec information in GDSII and OASIS.",
     "handoff": "Prepare and check a SHA-256 layout manifest with process information and external verification results.",
-    "index": "Generate, convert, and verify GDSII and OASIS with layouttk. Extract layers and clip hierarchical layouts in Python, Rust, or a standalone CLI.",
+    "index": "Design, inspect and verify GDSII and OASIS layouts with layouttk. Explore native desktop viewers, Python, Rust, CLI and MCP tools for chip and photonic layouts.",
     "getting-started": "Create a hierarchical GDSII and OASIS file in Python, verify the placed geometry and check physical dimensions in KLayout.",
     "alternatives": "Compare layouttk with gdspy, gdstk, and KLayout for GDSII and OASIS processing, decode-time layer extraction, hierarchical clipping, and NumPy/PyTorch workflows.",
-    "command-line": "Use the layouttk CLI to extract GDSII or OASIS layers, clip windows while retaining hierarchy, verify deliveries, and run offline JSONL batches.",
+    "command-line": "Extract layers, clip windows and run offline JSONL batches with the CLI. Inspect GDSII and OASIS files, preflight conversions and compare layouts with MCP.",
     "interoperability": "Migrate gdspy scripts and convert gdstk OASIS to GDSII. Compare database units, preserve cell references and verify per-layer geometry with KLayout Python.",
     "gallery": "Explore verified GDSII and OASIS examples with SKY130, ASAP7, IHP SG13G2, Caravel and SiEPIC openEBL silicon photonics. Try gdspy, gdstk and KLayout workflows.",
     "silicon-photonics": "Preserve optical ports, curved waveguides and process-layer context when extracting or verifying GDSII and OASIS silicon photonics layouts.",
@@ -78,19 +78,19 @@ DESCRIPTIONS = {
     "ci": "Check layouttk's Linux, macOS, and Windows wheels with gdstk, KLayout, NumPy, and PyTorch using the release test matrix.",
     "releasing": "Build and verify layouttk distributions, publish to PyPI and crates.io, and recover an interrupted release.",
     "community-needs": "Review layouttk's user requirements for large layouts, exact coordinates, format interoperability, and reproducible geometry checks.",
-    "roadmap": "Compare current layouttk capabilities with planned test patterns, desktop review, MCP tools, photonic design, tapeout handoff and MULTIGON support.",
+    "roadmap": "Review layouttk milestones and acceptance criteria for native desktop editing, MCP, photonics, tapeout handoff and MULTIGON support.",
     "upstream-research-and-roadmap": "Read the initial layouttk milestones and the gdspy, gdstk, and KLayout evidence behind its file and geometry behavior.",
 }
 CHINESE_DESCRIPTIONS = {
-    "desktop": "构建 macOS、Windows 或 Linux 原生桌面查看器，用同一 Rust 引擎浏览、量测和比较 GDSII 与 OASIS 版图。",
+    "desktop": "在 macOS、Windows 和 Linux 原生桌面查看器中浏览、量测、比较 GDSII 与 OASIS 版图，追溯实例并预检格式转换。",
     "test-patterns": "用 Python 构建线宽和间距矩阵、对准标记、套刻游标与参数清单。",
     "photonics-design": "按端口放置和连接光子器件，在 GDSII 与 OASIS 中核对截面、PinRec 和 DevRec。",
     "handoff": "为版图制作带 SHA-256 的工艺交付清单，核对外部验证记录。",
-    "roadmap": "核对 layouttk 的现有能力，以及测试图形、独立桌面应用、MCP、光子设计、流片交付和 MULTIGON 的开发顺序与验收方法。",
-    "index": "用 layouttk 生成、提取、转换和核验 GDSII 与 OASIS 版图。提供 Python、Rust 与独立命令行的入门、接口和版图实例。",
+    "roadmap": "核对 layouttk 桌面编辑、MCP、硅光设计、流片交付和原生 MULTIGON 的开发顺序与验收方法。",
+    "index": "使用 layouttk 生成、审阅和核验 GDSII 与 OASIS 版图。学习原生桌面审图、Python、Rust、命令行和 MCP 工作流，复现芯片和硅光版图实例。",
     "getting-started": "使用 Python 生成 GDSII 和 OASIS 版图，并在 KLayout 中核对单元放置和尺寸。",
     "alternatives": "对比 layouttk 与 gdspy、gdstk、KLayout 在 GDSII/OASIS 读写、解码期抽层、保层级裁片、命令行自动化及 NumPy/PyTorch 场景下的选型与迁移。",
-    "command-line": "用 layouttk 命令行处理 GDSII 与 OASIS 版图，提取图层、保留层级裁片、核对交付，并通过 JSONL 批量执行。",
+    "command-line": "用 CLI 抽层、保留层级裁片并执行 JSONL 批处理。用 MCP 读取 GDSII 和 OASIS 的元数据、预检转换和比较版图。",
     "interoperability": "迁移 gdspy 脚本、将 gdstk OASIS 转为 GDSII，换算 DBU 并用 KLayout Python 核对引用与分层几何。",
     "gallery": "浏览 SKY130、ASAP7、IHP SG13G2、Caravel 和 SiEPIC openEBL 硅光版图。复现 GDSII 与 OASIS 的提取、阵列、裁剪和栅格化。",
     "public-layouts": "用公开 ASAP7 单元生成 OASIS，用 Pi 或 OpenCode 导出 PNG 和包围盒。",
@@ -109,7 +109,7 @@ ALTERNATIVES_FAQS_EN = [
     ),
     (
         "How does layouttk differ from KLayout?",
-        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.5.1 exports SVG and offline HTML. The source checkout also offers a read-only desktop viewer. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
+        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.6.0 offers SVG and offline HTML exports and a separate read-only desktop viewer. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
     ),
     (
         "How do I convert OASIS to GDSII without silent data loss?",
@@ -136,7 +136,7 @@ ALTERNATIVES_FAQS_ZH = [
     ),
     (
         "layouttk 和 KLayout 有什么区别？可以一起用吗？",
-        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.5.1 可导出 SVG 和离线 HTML，当前源码还提供只读桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
+        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.6.0 支持导出 SVG 和离线 HTML，还提供独立的只读桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
     ),
     (
         "如何把 OASIS 无损转换为 GDSII，避免静默丢数据？",
@@ -285,7 +285,7 @@ def page_metadata(app, pagename, templatename, context, doctree):
     target = "" if pagename == app.config.root_doc else app.builder.get_target_uri(pagename)
     pageurl = urljoin(base, target)
     context["pageurl"] = pageurl
-    peer = target if pagename in CHINESE_DESCRIPTIONS else ""
+    peer = target if pagename in CHINESE_DESCRIPTIONS and target else "index.html"
     context["language_switch"] = ("en", "English", "../" + peer) if chinese else (
         "zh-CN", "简体中文", "zh-CN/" + peer
     )

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="144" viewBox="0 0 576 144" role="img" aria-label="layouttk">
+  <title>layouttk</title>
+  <g transform="translate(9 15) scale(1.14)">
+  <defs>
+    <linearGradient id="face" x1=".3" y1="0" x2=".7" y2="1">
+      <stop stop-color="#1C81FB"/><stop offset=".55" stop-color="#244EE5"/><stop offset="1" stop-color="#191364"/>
+    </linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="99" height="99" rx="23" fill="url(#face)" stroke="#1C81FB" stroke-opacity=".75"/>
+  <g fill="none" stroke-linecap="round" stroke-width="8">
+    <circle cx="50" cy="50" r="17" stroke="white" stroke-width="9"/>
+    <path d="M20 18H57C73 18 70 42 85 42" stroke="#ABFBFF"/>
+    <path d="M80 82H43C27 82 30 58 15 58" stroke="#4DE8FF"/>
+  </g>
+  </g>
+  <g fill="none" stroke="#4564C9" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M156 33V99"/>
+    <circle cx="205" cy="76" r="23"/>
+    <path d="M228 53V99M251 53L273 99M296 53L270 111Q265 123 253 123"/>
+    <circle cx="333" cy="76" r="23"/>
+    <path d="M377 53V80C377 106 417 106 417 80V53M417 80V99M445 37V84Q445 99 460 99M433 55H459"/>
+    <path d="M486 37V84Q486 99 501 99M474 55H500M522 33V99M556 53L523 80M537 69L558 99" stroke="#2875CE"/>
+  </g>
+</svg>

@@ -3,12 +3,12 @@
 import re
 import subprocess
 import sys
-import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.error import URLError
 
 from check_docs import (
+    PUBLISHED_HOMEPAGE,
     QUICK_START,
     check_homepage_html,
     check_site_index,
@@ -139,7 +139,7 @@ def main(message):
         raise ValueError("Stage the updated manual before using manuals=updated.")
     if readmes == "updated" and not readmes_updated:
         raise ValueError("Stage the updated README before using readmes=updated.")
-    homepage = tomllib.loads(index_text("Cargo.toml"))["package"]["homepage"]
+    homepage = PUBLISHED_HOMEPAGE
     if not check_site(homepage, examples) and site != "release":
         raise ValueError(
             "Resolve the site mismatch or record site=release with the follow-up in Docs-Review."

@@ -1,7 +1,7 @@
 按端口连接硅光器件
 ====================
 
-使用当前源码构建的 Python 包。示例按
+在 Python 3.11 或更高版本中运行 ``python -m pip install "layouttk==0.6.0"``。示例按
 `SiEPIC 的 PinRec 与 DevRec 约定 <https://github.com/SiEPIC/SiEPIC-Tools/wiki/Component-and-PCell-Layout>`_
 生成双端口器件。层号和尺寸仅用于演示，实际设计请换成所选工艺设计套件（PDK）的定义。
 
@@ -60,7 +60,10 @@ DBU、截面标识、图层、宽度或落格后的端面边缘不匹配时，�
 复验环形谐振器的耦合间隙
 --------------------------
 
-在仓库根目录指定一个新输出目录。生成只需安装 layouttk 的 Python 包。第二条命令使用单独安装的 CLI。
+下载 :download:`ring_sweep.py <../../examples/photonics/ring_sweep.py>`
+和 :download:`verify_siepic.py <../../examples/photonics/verify_siepic.py>`，
+或使用仓库中 ``examples/photonics/`` 下的脚本。若单独下载脚本，请按保存位置调整命令中的路径。
+指定一个新输出目录，生成只需安装 layouttk 的 Python 包。第二条命令使用单独安装的 CLI。
 
 .. code-block:: sh
 

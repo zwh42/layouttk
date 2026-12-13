@@ -8,8 +8,8 @@ then rerun checks and prepare a tapeout package through the CLI or MCP.
 All interfaces should agree on physical dimensions, instance positions and
 diagnostics for the same file.
 
-Progress in this checkout (unreleased)
---------------------------------------
+What ships in 0.6.0
+-------------------
 
 * The :doc:`desktop viewer <desktop>` has read-only native interfaces for
   macOS (SwiftUI), Windows (WPF) and Linux (GTK4). The Rust core provides
@@ -81,19 +81,19 @@ choice of exact conversion or rounding.
   ``--format json`` and JSONL ``batch`` behavior. The
   `agent skill <https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md>`_
   provides reproducible examples.
-* **Local MCP server.** In 0.5.1, ``layouttk[mcp]`` exposed one read-only
-  tool, ``layout_metadata``. It shares the scanner behind ``inventory --summary``.
-  New tools reuse existing operations and return structured summaries.
+* **Local MCP server.** Install ``layouttk[mcp]`` for three read-only tools.
+  ``layout_metadata`` shares the scanner behind ``inventory --summary``.
+  ``layout_check`` preflights conversion and ``layout_verify`` compares files.
   Future write operations should also return output paths.
-* **Desktop GUI.** The read-only interfaces manage the viewport, layer
-  styles and selection. Plans include separate distribution and use of the
-  shared core for edits and writes. Python, CLI and MCP workflows remain
+* **Desktop GUI.** The separately distributed read-only interfaces manage
+  the viewport, layer styles and selection. Planned edits and writes will
+  use the shared core. Python, CLI and MCP workflows remain
   headless.
 
 Two checks to run today
 -----------------------
 
-Run the 0.5.1 CLI at the repository root with a fresh work directory.
+Run the 0.6.0 CLI at the repository root with a fresh work directory.
 The `public fixtures <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
 include provenance, hashes and licenses.
 
@@ -136,9 +136,9 @@ Generate a 3 × 3 matrix from a Python parameter table on a 1 nm grid. Each
 non-overlapping group occupies one subcell with ten vertical 10 µm lines on
 ``1/0``. Combine widths of 80, 100 and 120 nm with edge-to-edge gaps of
 100, 150 and 200 nm. Place IDs, alignment marks and two-layer verniers on
-other layers. These dimensions are regression inputs only. A
-`runnable example in the Chinese workflow guide <https://github.com/nanoOPC/layouttk/blob/main/docs/agent-workflows.zh-CN.md#复验线宽与间距矩阵>`_
-covers the lines and labels.
+other layers. These dimensions are regression inputs only. The
+:doc:`line and space example <test-patterns>` includes the script and two modified copies for
+comparison.
 
 * Deliver the script, GDSII, OASIS and a manifest listing each ID, subcell,
   origin in top-cell coordinates, width, gap and layer. Repeated runs with

@@ -25,6 +25,10 @@ jobs:
     needs: tag
     uses: ./.github/workflows/ci.yml
 
+  desktop:
+    needs: tag
+    uses: ./.github/workflows/desktop.yml
+
   cli-packages:
     needs: tag
     uses: ./.github/workflows/cli-packages.yml
@@ -67,7 +71,7 @@ jobs:
           skip-existing: true
 
   crates:
-    needs: [ci, cli-packages]
+    needs: [ci, cli-packages, desktop]
     runs-on: ubuntu-24.04
     environment:
       name: crates-io
@@ -126,7 +130,7 @@ jobs:
         run: python3 scripts/check_docs.py --homepage --wait 900
 
   github-release:
-    needs: [audit-homepage, cli-packages]
+    needs: [audit-homepage, cli-packages, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -142,6 +146,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          for archive in layouttk-desktop-{linux-x86_64.tar.gz,macos-arm64.zip,windows-x64.zip}; do
+            test -s "dist/$archive" || { echo "Missing $archive" >&2; exit 1; }
+          done
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json tagName; then
             notes="docs/release-notes/$GITHUB_REF_NAME.md"
             args=(--verify-tag --repo "$GITHUB_REPOSITORY")

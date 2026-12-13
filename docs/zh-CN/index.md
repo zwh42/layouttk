@@ -2,7 +2,7 @@
 
 layouttk 是用于处理 GDSII 和 OASIS 版图的开源工具，提供 Python 库、Rust 库和命令行。它能生成层级版图，按层筛选几何，提取顶层单元及其依赖，并预检格式转换。版图坐标以整数数据库单位（DBU）保存。
 
-当前源码可单独构建[原生桌面查看器](desktop.rst)。试着生成一组[环形谐振器](photonics-design.rst)或[线宽与间距测试图形](test-patterns.rst)，在查看器中量测并比较，再按[交付清单](handoff.rst)核对结果。
+可从 GitHub Releases 单独下载[原生桌面查看器](desktop.rst)预览版。试着生成一组[环形谐振器](photonics-design.rst)或[线宽与间距测试图形](test-patterns.rst)，在查看器中量测并比较，再按[交付清单](handoff.rst)核对结果。
 
 在 [GDSII 与 OASIS 版图示例集](gallery.rst)查看 SKY130、ASAP7 和硅光版图。从[快速入门](getting-started.md)生成一份可在 KLayout 中打开的版图。处理现有文件时，可先用[命令行](command-line.md)查看顶层单元、图层和精度。从 gdspy、gdstk 或 KLayout 迁移时，先查看[工具对比与选型](alternatives.rst)和[坐标单位与互操作示例](interoperability.md)。
 

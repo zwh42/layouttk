@@ -1,8 +1,8 @@
 # 面向 coding agent 与 Python 工作流的版图工具
 
-本页的 CLI 和 Python 示例可在 0.5.1 上运行，无需图形界面。迁移脚本时可参考[工具互操作](zh-CN/interoperability.md)，用 KLayout 的 `klayout.db` 独立读回并逐层核对。
+本页的 CLI 和 Python 示例可在 0.6.0 上运行，无需图形界面。迁移脚本时可参考[工具互操作](zh-CN/interoperability.md)，用 KLayout 的 `klayout.db` 独立读回并逐层核对。
 
-**当前源码新增的功能尚未发布。** 可单独构建[只读桌面查看器](zh-CN/desktop.rst)。从源码安装 Python 包后，可以[生成测试图形](zh-CN/test-patterns.rst)、[按端口连接光子器件](zh-CN/photonics-design.rst)和[核对交付清单](zh-CN/handoff.rst)。交付清单记录外部检查结果，工艺签核仍需由外部完成。后续目标和验收条件见[产品路线图](zh-CN/roadmap.md)。
+**0.6.0** 可从 GitHub Releases 单独下载[只读桌面查看器](zh-CN/desktop.rst)。从 PyPI 安装 Python 包后，可以[生成测试图形](zh-CN/test-patterns.rst)、[按端口连接光子器件](zh-CN/photonics-design.rst)和[核对交付清单](zh-CN/handoff.rst)。交付清单记录外部检查结果，工艺签核仍需由外部完成。后续目标和验收条件见[产品路线图](zh-CN/roadmap.md)。
 
 ## 现有实现能覆盖什么
 
@@ -13,7 +13,7 @@
 | Python 数组集成 | `PolygonBatch.from_layout()` 读单元内局部存储的普通多边形，`from_region()` 导出填充材料，`add_to()` 将数组复制进 Rust。 | NumPy 和 CPU PyTorch 可共享兼容缓冲区，设备传输显式复制。标签、属性和引用关系由 `Layout` 持有。 |
 | 图像与版图互换 | `raster.add_mask()`、`raster.to_mask()` 和 `raster.write_png()` 支持二值数组与窗口图像。 | 图像第 0 行在上方，按像素中心采样。灰度化与阈值由调用方决定。 |
 | CLI 自动化 | `create`、`edit`、`boolean`、`verify`、`clip` 等命令支持 `--format json` 和 JSONL `batch`。 | `verify` 需要兼容的物理网格。区分 `different`（发现差异）与 `error`（比较未完成）。 |
-| Agent 集成 | 0.5.1 的本地 MCP 通过 `layout_metadata` 查询 DBU（nm）、顶层单元、图层编号和内嵌名称。当前源码新增格式预检 `layout_check` 和版图比较 `layout_verify`。 | [MCP 服务](zh-CN/command-line.md)保持只读。生成、提取、裁片、转换等写操作使用 CLI 或 Python。 |
+| Agent 集成 | 本地 MCP 通过 `layout_metadata` 查询 DBU（nm）、顶层单元、图层编号和内嵌名称。另有格式预检 `layout_check` 和版图比较 `layout_verify`。 | [MCP 服务](zh-CN/command-line.md)保持只读。生成、提取、裁片、转换等写操作使用 CLI 或 Python。 |
 
 大文件筛层的性能主张以[仓库基准](en/benchmarks.md)的具体输入和输出为限。OASIS 的保留数据预算不等于进程 RSS 上限。将 `layouttk` 包装成 agent 工具时，返回摘要、诊断和输出文件路径即可，大块二进制版图与数组通过文件或 Python 缓冲区交接。
 
@@ -26,7 +26,7 @@
 
 ## 复验线宽与间距矩阵
 
-下面的 0.5.1 最小样例覆盖条纹、编号和两种故意引入的差异。在空目录中运行，Python 环境需要 `layouttk` 和用于独立读回的 `klayout`。要同时生成对准标记、双层游标和参数清单，可运行当前源码中的[完整样例](zh-CN/test-patterns.rst)。
+下面的 0.5.1 最小样例覆盖条纹、编号和两种故意引入的差异。在空目录中运行，Python 环境需要 `layouttk` 和用于独立读回的 `klayout`。要同时生成对准标记、双层游标和参数清单，可运行 0.6.0 的[完整样例](zh-CN/test-patterns.rst)。
 
 ```python
 import klayout.db as kdb

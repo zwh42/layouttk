@@ -202,6 +202,9 @@ class Navigator(Gtk.Paned):
 class Viewer(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="layouttk", default_width=1240, default_height=800)
+        theme = Gtk.IconTheme.get_for_display(self.get_display())
+        theme.add_search_path(str(Path(__file__).resolve().parent))
+        self.set_icon_name("layouttk")
         self.set_size_request(820, 540)
         self.engine = Engine()
         self.path = self.cell = None

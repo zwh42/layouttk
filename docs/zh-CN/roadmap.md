@@ -2,7 +2,7 @@
 
 **layouttk 的目标是让工程师用同一套工具设计、审阅和交付 GDSII / OASIS 版图。** 以一次试流片为例，工程师先用 Python 扫描参数、生成测试图形或光子器件，在独立桌面应用中检查尺寸和层级，再用 CLI 或 MCP 重跑检查并准备交付包。各入口对同一份文件应给出一致的物理尺寸、实例位置和诊断。
 
-## 当前源码进展（尚未发布）
+## 0.6.0 交付范围
 
 - [桌面审图](desktop.rst)已有 macOS SwiftUI、Windows WPF 和 Linux GTK4 三个只读界面。Rust 内核提供带索引的视口查询、版图比较和格式预检。在[一亿次放置的阵列基准](https://github.com/nanoOPC/layouttk/blob/main/desktop/benchmark.md)中，两种格式分别验证了 64 个小视窗。MCP 新增只读工具 `layout_check` 和 `layout_verify`。
 - Python 的 `patterns` 可生成[线宽与间距测试版图](test-patterns.rst)和清单。`photonics` 支持[按端口连接器件](photonics-design.rst)，可写入和读回 PinRec 与 DevRec 标记。
@@ -29,12 +29,12 @@ Rust 内核和公开 crate 负责文件、层级、几何、网格换算和目�
 
 - **PyPI 库**供工程师构建和编辑设计。`pip install layouttk` 提供 Python 3.11+ 库。NumPy、PyTorch、图像和 MCP 按需安装。
 - **独立 CLI**供终端、CI 和离线服务器使用，单独分发。保留已有参数、退出码、`--format json` 与 JSONL `batch`。仓库 [Skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) 提供可重放的操作示例。
-- **本地 MCP** 通过 `layouttk[mcp]` 安装。0.5.1 仅提供只读 `layout_metadata`，与 `inventory --summary` 共用扫描逻辑。新增工具复用已有操作，返回结构化摘要。后续写操作还应返回产物路径。
-- **独立桌面 GUI** 计划单独分发。只读界面管理视口、图层样式和选择状态。未来的编辑与写出将交给共享内核。Python、CLI 和 MCP 仍可在无显示环境中运行。
+- **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。这三项工具均为只读操作。后续写操作还应返回产物路径。
+- **独立桌面 GUI** 通过 GitHub Releases 单独分发。只读界面管理视口、图层样式和选择状态。未来的编辑与写出将交给共享内核。Python、CLI 和 MCP 仍可在无显示环境中运行。
 
 ## 两个现在就能复验的案例
 
-在仓库根目录使用 0.5.1 CLI，输出放在新的工作目录。样本来源、哈希和许可见[公开版图清单](https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts)。
+在仓库根目录使用 0.6.0 CLI，输出放在新的工作目录。样本来源、哈希和许可见[公开版图清单](https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts)。
 
 ```sh
 mkdir -p work
@@ -58,7 +58,7 @@ layouttk check tests/fixtures/public_layouts/openebl-mzi.oas --to gds --json
 
 ### 1. 交付可复现的线宽与间距测试版图
 
-用 Python 从一张参数表生成 3 × 3 矩阵。每组是一个子单元，在 `1/0` 层画 10 条平行竖线，线长 10 µm，线宽取 80、100、120 nm，相邻边间距取 100、150、200 nm。网格为 1 nm，各组互不重叠。在其他层放编号、对准标记和双层游标。这些数值只用于回归测试。[最小可运行样例](https://github.com/nanoOPC/layouttk/blob/main/docs/agent-workflows.zh-CN.md#复验线宽与间距矩阵)可复验条纹和编号。
+用 Python 从一张参数表生成 3 × 3 矩阵。每组是一个子单元，在 `1/0` 层画 10 条平行竖线，线长 10 µm，线宽取 80、100、120 nm，相邻边间距取 100、150、200 nm。网格为 1 nm，各组互不重叠。在其他层放编号、对准标记和双层游标。这些数值只用于回归测试。[线宽与间距示例](test-patterns.rst)提供生成脚本，并可生成两份用于比较的修改副本。
 
 - **产物**包括生成脚本、GDSII、OASIS 和清单。每行清单记录编号、子单元、顶层原点、线宽、间距和层。重跑时相同参数应得到同一组编号和几何。
 - **独立读回**时，用 KLayout 从参数表构造参照，逐层 XOR 应为空。读回 9 组、90 条线，`1/0` 总面积为 90 µm²。100 nm 线宽、150 nm 间距的一组横跨 `10 × 100 + 9 × 150 = 2350` nm。逐个核对编号、位置和引用。

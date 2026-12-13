@@ -48,7 +48,7 @@ A `Cell` retains its layout and addresses a definition by name. Edits through th
 
 ## Build a hierarchical mask with alignment marks
 
-Put the annular device and the alignment cross in reusable definitions. The block template accounts for the device's negative local coordinates and stores all six die placements in one reference array. The two vernier rows have distinct pitches and layer pairs. Read back both formats and check the dependency graph, bounds, area and central opening. The [Python API reference](https://docs.rs/layouttk/0.5.1/layouttk/guides/python_api/) maps these operations to gdsCAD.
+Put the annular device and the alignment cross in reusable definitions. The block template accounts for the device's negative local coordinates and stores all six die placements in one reference array. The two vernier rows have distinct pitches and layer pairs. Read back both formats and check the dependency graph, bounds, area and central opening. The [Python API reference](https://docs.rs/layouttk/0.6.0/layouttk/guides/python_api/) maps these operations to gdsCAD.
 
 ```python
 from layouttk import Layer, Layout, hierarchy, shapes, templates

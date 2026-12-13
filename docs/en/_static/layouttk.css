@@ -1,0 +1,186 @@
+/* Shared by both languages. Keep the layout viewer's circuit palette in navigation. */
+:root {
+  color-scheme: light dark;
+  --page: #fff;
+  --panel: #f5f8fd;
+  --ink: #101d36;
+  --body: #283850;
+  --muted: #50617b;
+  --rule: #d6dfec;
+  --accent: #244ee5;
+  --selected: #e0e9ff;
+  --code: #164a81;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0e1728;
+    --panel: #141f34;
+    --ink: #f2f7ff;
+    --body: #d4dff0;
+    --muted: #a3b6d1;
+    --rule: #30425f;
+    --accent: #50ceef;
+    --selected: #1c3753;
+    --code: #a5dfff;
+  }
+}
+
+body, h1, h2, h3, h4, h5, h6, input, button, select {
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.wy-body-for-nav, .wy-nav-content-wrap, .wy-nav-content {
+  background: var(--page);
+  color: var(--body);
+}
+
+.wy-nav-content { max-width: 62rem; margin: 0 auto; }
+.rst-content :is(h1,h2,h3,h4,h5,h6) { color: var(--ink); line-height: 1.28; }
+.rst-content h1 { font-size: clamp(1.75rem, 3.5vw, 2.4rem); letter-spacing: -.025em; }
+.rst-content h2 { margin-top: 1.65em; font-size: 1.45rem; }
+.rst-content p, .rst-content li { line-height: 1.7; }
+.rst-content p { margin-bottom: 1.1rem; }
+.rst-content a, .rst-content a:visited { color: var(--accent); }
+.rst-content p a:not(.btn,.headerlink), .rst-content a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: .06em;
+  text-underline-offset: .2em;
+}
+
+a:focus-visible, button:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.wy-nav-side, .wy-side-nav-search, .wy-nav-top {
+  background: var(--panel);
+  color: var(--ink);
+  border-right: 1px solid var(--rule);
+}
+
+.wy-side-nav-search {
+  padding: 1.5rem 1.25rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: .35rem;
+}
+
+/* RTD scrolls the selected chapter into view on page load. Keep it below search. */
+@media screen and (min-width: 769px) and (min-height: 40rem) {
+  .wy-side-nav-search { position: sticky; top: 0; }
+  .wy-side-scroll { scroll-padding-top: 12rem; }
+}
+
+.wy-side-nav-search > .layouttk-home img.logo { width: 170px; padding: 0; }
+.wy-side-nav-search input[type=text] {
+  background: var(--page);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: .5rem;
+  box-shadow: none;
+  font-size: .9rem;
+  padding: .55rem .8rem;
+}
+.wy-side-nav-search input::placeholder { color: var(--muted); }
+.wy-side-nav-search .switch-menus select { color: var(--body) !important; }
+.wy-side-nav-search .switch-menus option { background: var(--page); color: var(--ink) !important; }
+.wy-menu-vertical p.caption { color: var(--muted); letter-spacing: .07em; font-size: .76rem; padding-left: 1.35rem; }
+
+/* The upstream theme defines separate styles at every nested TOC depth. */
+.wy-nav-side .wy-menu-vertical li.current { background: transparent; }
+.wy-nav-side .wy-menu-vertical li a {
+  color: var(--body) !important;
+  background: transparent !important;
+  border: 0 !important;
+  line-height: 1.42;
+}
+.wy-nav-side .wy-menu-vertical li a:hover,
+.wy-nav-side .wy-menu-vertical li.current > a {
+  color: var(--accent) !important;
+  background: var(--selected) !important;
+}
+.wy-nav-side .wy-menu-vertical li.current > a { box-shadow: inset 3px 0 var(--accent); }
+.wy-nav-side .wy-menu-vertical li a .toctree-expand { color: inherit !important; }
+
+.manual-meta {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.wy-breadcrumbs, footer { color: var(--muted); font-size: .9rem; }
+.rst-content hr { border-color: var(--rule); }
+.rst-content :is(div[class^=highlight],.layout-gallery-card) { border: 1px solid var(--rule); border-radius: .6rem; }
+.rst-content :is(code.literal,tt.literal) {
+  color: var(--code);
+  background: var(--panel);
+  border-color: var(--rule);
+  border-radius: .28rem;
+}
+.rst-content div[class^=highlight] pre { line-height: 1.65; font-size: .86rem; padding: 1rem; }
+.rst-content table.docutils, .rst-content table.docutils :is(th,td) {
+  background: var(--page);
+  border-color: var(--rule);
+  color: var(--body);
+}
+.rst-content table.docutils thead th, .rst-content table.docutils:not(.field-list) tbody tr:nth-child(odd) td {
+  background: var(--panel);
+}
+.rst-content a.btn.btn-neutral {
+  border: 1px solid var(--rule);
+  box-shadow: none;
+  border-radius: .4rem;
+  background: var(--panel) !important;
+  color: var(--ink) !important;
+}
+.rst-content a.btn.btn-neutral:hover { background: var(--selected) !important; }
+
+@media (prefers-color-scheme: dark) {
+  .rst-content .admonition, .rst-content .admonition :is(code,tt),
+  .rst-content dl:not(.docutils) dt, .rst-content .class, .rst-content .sig {
+    background: var(--panel);
+    color: var(--body);
+  }
+  .rst-content .admonition .admonition-title,
+  .rst-content .admonition .admonition-title a { background: var(--selected); color: var(--ink); }
+  .rst-content :is(.highlighted,.highlight .hll) { color: #101d36; background: #ffe2a4; }
+  .rst-content .highlight, .rst-content .highlight pre { background: #101d36; color: #e3eaff; }
+  .rst-content .highlight span { color: inherit; }
+  .rst-content .highlight :is(.c,.c1,.cm,.cp,.cs) { color: #a3b6d1; }
+  .rst-content .highlight :is(.k,.kn,.kd,.kc,.ow,.o) { color: #cab4ff; }
+  .rst-content .highlight :is(.m,.mi,.mf,.nb,.nf,.nc,.nn) { color: #6cdcff; }
+  .rst-content .highlight :is(.s,.s1,.s2,.sd,.se,.sa,.si,.sh,.sb) { color: #83e9c7; }
+}
+
+@media screen and (max-width: 768px) {
+  .wy-nav-top {
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    padding: .45rem .8rem;
+    line-height: 44px;
+  }
+  .wy-nav-top .layouttk-home { display: block; margin: 0 auto; width: 126px; }
+  .wy-nav-top img.logo {
+    width: 100%;
+    height: auto;
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+    margin: 0;
+    vertical-align: middle;
+  }
+  .wy-nav-top .fa-bars {
+    float: left;
+    color: var(--ink);
+    font-size: 1.25rem;
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: transparent;
+  }
+  .wy-nav-side.shift :is(.wy-side-scroll,.wy-side-nav-search,.wy-menu-vertical) { width: 100%; }
+  .wy-nav-content-wrap .wy-nav-content { padding: 1.25rem; }
+  .rst-content { overflow-wrap: anywhere; }
+  .rst-content pre { overflow-wrap: normal; }
+}

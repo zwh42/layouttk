@@ -1,8 +1,11 @@
 Line and space test patterns
 ============================
 
-Use the source checkout with its Python package installed. From the repository
-root, run the example with a new output directory.
+Run ``python -m pip install "layouttk==0.6.0"`` with Python 3.11 or later.
+The :download:`line_space.py script <../../examples/test_patterns/line_space.py>`
+uses ``layouttk.patterns.line_space_matrix()``. Run it from the repository
+root with a new output directory. If you downloaded the script separately,
+replace ``examples/test_patterns/line_space.py`` with its local path.
 
 .. code-block:: sh
 

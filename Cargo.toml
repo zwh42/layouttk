@@ -1,9 +1,9 @@
 [package]
 name = "layouttk"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.95"
-description = "GDSII and OASIS layout toolkit for layer extraction, verification, and window clipping"
+description = "Generate, inspect and verify GDSII and OASIS layouts with integer-grid geometry, indexed viewports and hierarchical clipping"
 license = "MIT"
 repository = "https://github.com/nanoOPC/layouttk"
 homepage = "https://layouttk.readthedocs.io/"

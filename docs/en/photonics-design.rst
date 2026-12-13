@@ -1,7 +1,8 @@
 Connect silicon photonic components
 ====================================
 
-Use the Python package built from this checkout. The example follows the
+Run ``python -m pip install "layouttk==0.6.0"`` with Python 3.11 or later.
+The example follows the
 `SiEPIC PinRec and DevRec conventions <https://github.com/SiEPIC/SiEPIC-Tools/wiki/Component-and-PCell-Layout>`_
 for two-port components. The layer numbers and dimensions are synthetic.
 Replace them with your process design kit (PDK) definitions before use.
@@ -69,7 +70,10 @@ ports. See the :doc:`public layout samples <public-layouts>`.
 Verify a coupling-gap sweep
 ---------------------------
 
-From the repository root, choose a new output directory. Generation needs
+Download :download:`ring_sweep.py <../../examples/photonics/ring_sweep.py>`
+and :download:`verify_siepic.py <../../examples/photonics/verify_siepic.py>`
+or use the copies under ``examples/photonics/``. Adjust the script paths
+below if you saved them elsewhere. Choose a new output directory. Generation needs
 only layouttk. The second command uses the separately installed CLI.
 
 .. code-block:: sh

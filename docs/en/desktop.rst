@@ -1,17 +1,35 @@
 Native desktop inspection
 =========================
 
-The source preview opens GDSII and OASIS files directly for read-only inspection,
-measurement, instance tracing and comparison. Build the viewer separately.
-It runs locally without a browser, network service or MCP. The Python package
-and CLI still work without a display.
+The read-only viewer opens GDSII and OASIS files for measurement, instance
+tracing and comparison. It runs locally without a browser, server or MCP.
+The Python package and CLI still work without a display.
 
-Build and launch
-----------------
+Download the 0.6.0 preview
+---------------------------
 
-Run these commands from the repository root with Rust 1.95 or later. Keep
-the viewer and its private ``layouttk-engine`` from the same checkout.
-This development preview has no release installer.
+The viewer ships separately from the Python package and CLI. Choose a
+desktop archive from the `GitHub release <https://github.com/nanoOPC/layouttk/releases/tag/v0.6.0>`_,
+check its digest against ``SHA256SUMS`` and extract it. Keep the viewer and
+its private ``layouttk-engine`` together.
+
+* `macOS arm64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.6.0/layouttk-desktop-macos-arm64.zip>`_.
+  Open ``layouttk.app`` on Apple Silicon with macOS 15 or later.
+  The preview is ad hoc signed and has no Apple notarization.
+* `Windows x64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.6.0/layouttk-desktop-windows-x64.zip>`_.
+  Run ``Layouttk.exe`` from the extracted directory. The unsigned package
+  includes the .NET runtime.
+* `Linux x86_64 tar.gz <https://github.com/nanoOPC/layouttk/releases/download/v0.6.0/layouttk-desktop-linux-x86_64.tar.gz>`_.
+  Install the GTK dependencies below, then run ``./layouttk-viewer`` in the
+  extracted directory. This archive includes a compiled engine.
+
+Build from source and use the viewer
+------------------------------------
+
+For a local build, unpack the
+`0.6.0 source tree <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.6.0.tar.gz>`_
+and run the commands for your platform from its root with Rust 1.95 or later.
+If you downloaded a desktop archive, skip compilation.
 
 **macOS 15 or later** uses Swift 6, SwiftUI, AppKit and Core Graphics.
 Install Xcode or the command line tools with Swift 6. The build creates
@@ -53,6 +71,9 @@ The viewer runs independently of the layouttk wheel. On Ubuntu 24.04 run
    cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
    desktop/linux/layouttk-viewer tests/fixtures/public_layouts/openebl-mzi.oas
 
+To make a portable Linux archive for the build machine’s architecture, run
+``bash desktop/linux/build.sh``. The script prints the archive path.
+
 Use Ctrl+O to open, Ctrl+F to find a cell, Ctrl+0 to fit, Ctrl+M to toggle
 the ruler and Ctrl+Shift+O to compare. The header menu offers conversion checks.
 
@@ -67,7 +88,7 @@ Inspect a photonic circuit
 #. Preflight GDSII export. This example produces 29 diagnostics. Hiding layers
    leaves the result unchanged. Preflight checks the entire file against the
    target encoder. Process qualification is separate.
-#. Follow :doc:`photonics-design` to build a ring sweep. Inspect the core
+#. Follow the :doc:`photonics guide <photonics-design>` to build a ring sweep. Inspect the core
    at the three nominal gaps of 150, 200 and 250 nm. The ruler rounds pointer
    positions to integer DBU. For quantitative checks measure the contours
    read back from the exported file.
@@ -75,7 +96,7 @@ Inspect a photonic circuit
 Locate two different changes
 ----------------------------
 
-Generate the :doc:`test-patterns` sample with ``--variants``.
+Generate the :doc:`line and space sample <test-patterns>` with ``--variants``.
 Open ``original.gds`` and select ``TOP``. The center group spans 2350 nm.
 Return to ``TOP`` before each comparison.
 

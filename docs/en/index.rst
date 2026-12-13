@@ -7,9 +7,10 @@ layer during decoding and extract a top cell with its dependencies. Coordinates
 use integer database units (DBU), and the physical grid spacing travels with
 the layout.
 
-Build the :doc:`desktop` preview separately. Generate a :doc:`ring sweep <photonics-design>`
-or a :doc:`line and space matrix <test-patterns>`, inspect and compare the
-results, then check the :doc:`handoff` manifest.
+Download the :doc:`desktop viewer <desktop>` preview separately from GitHub Releases.
+Generate a :doc:`ring sweep <photonics-design>` or a
+:doc:`line and space matrix <test-patterns>`, inspect and compare the results,
+then check the :doc:`handoff manifest <handoff>`.
 
 Browse the :doc:`GDSII and OASIS layout gallery <gallery>` for SKY130, ASAP7
 and silicon-photonics examples. Use :doc:`getting-started` to create and

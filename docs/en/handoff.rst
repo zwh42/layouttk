@@ -6,7 +6,8 @@ process checklist. The receipt records the SHA-256 of the exact file bytes,
 the grid, top cells and layer/type pairs. A complete receipt means that
 the supplied checklist was satisfied. Foundry signoff remains external.
 
-Run this synthetic example in an empty directory with the Python package.
+Install the package with ``python -m pip install "layouttk==0.6.0"`` on
+Python 3.11 or later. Run this synthetic example in an empty directory.
 It creates a small layout and models a failed external check.
 
 .. code-block:: python

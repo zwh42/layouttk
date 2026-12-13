@@ -4,6 +4,16 @@
 
 各 API 的输入、输出和可见差异可在 [Python 真实版图示例](python-visual-workflows.rst)中对照。示例可运行，并用 KLayout 独立读回。
 
+## 测试图形、硅光器件与交付核对
+
+使用 `from layouttk import patterns, photonics, handoff` 导入模块。0.6.0 的基础 Python 包已包含这三个模块。
+
+| 任务 | API | 结果 |
+| --- | --- | --- |
+| [生成线宽与间距矩阵](test-patterns.rst) | `patterns.line_space_matrix(widths, gaps, count=10, length=10_000)` | 返回新版图和可写入 JSON 的清单，记录尺寸、编号和顶层 DBU 坐标。 |
+| [连接光子器件](photonics-design.rst) | `photonics.straight`、`taper`、`bend`、`ring_bus`、`Component.place`、`Component.connect` | 放置器件后返回父单元坐标中的端口字典。用 `read_ports` 读取局部标记，用 `check_connection` 核对放置后的一对端口。 |
+| [核对交付清单](handoff.rst) | `handoff.manifest(path, **policy)`、`handoff.Evidence`、`handoff.verify(path, receipt)` | 清单含文件摘要、检查项和外部报告状态。核对函数返回布尔值，代工厂签核仍需另行完成。 |
+
 ## 从 KLayout Python 或 Ruby 迁移
 
 KLayout 用独立 Python 模块 `klayout.db` 和 Ruby 宏命名空间 `RBA` 访问同一版图数据库。可以按下表把常用文件和几何操作迁移到 layouttk Python，或在终端调用 CLI。[KLayout 脚本接口](https://www.klayout.de/doc-qt5/programming/index.html) · [KLayout 数据库模型](https://www.klayout.de/doc-qt5/programming/database_api.html)
