@@ -92,6 +92,8 @@ jobs:
   mirror:
     needs: [tag, ci, cli-packages, desktop]
     if: needs.tag.outputs.manifest != ''
+    permissions:
+      contents: write  # Read draft assets and publish the verified draft.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -107,13 +109,10 @@ jobs:
           MANIFEST: ${{ needs.tag.outputs.manifest }}
         run: |
           python3 -m pip install packaging
-          bash scripts/verify_mirror.sh
           python3 scripts/check_docs.py --online --wait 1500
           python3 scripts/check_docs.py --homepage --wait 900
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: verified-mirror
-          path: dist/*
+          bash scripts/verify_mirror.sh
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$(cat release-id)" -F draft=false --jq .html_url
 
   crates:
     needs: [tag, ci, cli-packages, desktop]
@@ -176,10 +175,7 @@ jobs:
         run: python3 scripts/check_docs.py --homepage --wait 900
 
   github-release:
-    needs: [tag, audit-homepage, mirror, cli-packages, desktop]
-    if: >-
-      !cancelled() &&
-      (needs.audit-homepage.result == 'success' || needs.mirror.result == 'success')
+    needs: [audit-homepage, cli-packages, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -189,7 +185,6 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: ${{ needs.tag.outputs.manifest && 'verified-mirror' || '*' }}
           path: dist
           merge-multiple: true
       - name: Publish GitHub release notes and assets

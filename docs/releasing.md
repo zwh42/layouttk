@@ -24,7 +24,7 @@ Dependabot 每周检查 Cargo 依赖和已固定提交的 GitHub Actions。合�
 
 ## 复用已验证的发行包
 
-两个注册表仍信任 `zwh42/layouttk` 时，先向该仓库推送常规附注标签。Release 成功后，核对归档并计算整个 `SHA256SUMS` 文件的 SHA-256。在单独检出的 `nanoOPC/layouttk` 中对同一提交创建同名附注标签，在标签说明末尾另起一段写入 `Mirror-SHA256: <摘要>`。不得替换已有远端标签。主仓库会重跑 CI 和打包检查，验证清单摘要，逐字节比对 crate，核对 PyPI、crates.io 和两处文档，再附上原始文件。此流程不申请注册表发布凭据。两个注册表均已登记主仓库后，直接在主仓库使用不带该字段的常规标签。
+两个注册表仍信任 `zwh42/layouttk` 时，先向该仓库推送常规附注标签。Release 成功后，核对归档并计算整个 `SHA256SUMS` 文件的 SHA-256。在单独检出的 `nanoOPC/layouttk` 中对同一提交创建同名附注标签，在标签说明末尾另起一段写入 `Mirror-SHA256: <摘要>`。不得替换已有远端标签。推送主仓库标签后，立即用 `gh release create "$tag" --repo nanoOPC/layouttk --verify-tag --draft --notes-file "docs/release-notes/$tag.md" dist/*` 暂存已核对的 13 个文件，确保镜像任务开始时草稿已就绪。主仓库会重跑 CI 和打包检查，验证清单摘要，逐字节比对 crate，核对 PyPI、crates.io 和两处文档，再附上原始文件。此流程不申请注册表发布凭据。两个注册表均已登记主仓库后，直接在主仓库使用不带该字段的常规标签。
 
 ## 两个注册表的首次设置
 
