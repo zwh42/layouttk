@@ -9,21 +9,21 @@ The Python package and CLI still work without a display.
    :alt: Instance path and bounds of a selected SiEPIC interferometer waveguide
    :width: 100%
 
-Download the 0.8.0 preview
+Download the 0.9.0 preview
 ---------------------------
 
 The viewer ships separately from the Python package and CLI. Choose a
-desktop archive from the `GitHub release <https://github.com/nanoOPC/layouttk/releases/tag/v0.8.0>`_,
+desktop archive from the `GitHub release <https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0>`_,
 check its digest against ``SHA256SUMS`` and extract it. Keep the viewer and
 its private ``layouttk-engine`` together.
 
-* `macOS arm64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-macos-arm64.zip>`_.
+* `macOS arm64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip>`_.
   Open ``layouttk.app`` on Apple Silicon with macOS 15 or later.
   The preview is ad hoc signed and has no Apple notarization.
-* `Windows x64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-windows-x64.zip>`_.
+* `Windows x64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip>`_.
   Run ``Layouttk.exe`` from the extracted directory. The unsigned package
   includes the .NET runtime.
-* `Linux x86_64 tar.gz <https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-linux-x86_64.tar.gz>`_.
+* `Linux x86_64 tar.gz <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz>`_.
   Install the GTK dependencies below, then run ``./layouttk-viewer`` in the
   extracted directory. This archive includes a compiled engine.
 
@@ -31,7 +31,7 @@ Build from source and use the viewer
 ------------------------------------
 
 For a local build, unpack the
-`0.8.0 source tree <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.8.0.tar.gz>`_
+`0.9.0 source tree <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.9.0.tar.gz>`_
 and run the commands for your platform from its root with Rust 1.95 or later.
 If you downloaded a desktop archive, skip compilation.
 
@@ -47,7 +47,7 @@ an ad hoc signed app for the host architecture.
 
 **Start a layout on macOS**
 
-Use the macOS archive above or build from the 0.8.0 source tree.
+Use the macOS archive above or build from the 0.9.0 source tree.
 
 #. Choose New Layout or press Command+N. Enter a top cell, DBU in nm and initial layers, for example TOP, 0.5 and ``1/0 7/2``. Coordinates and dimensions must be multiples of this unit. Snapping can be changed separately. Older projects use 1 nm per DBU.
 #. Press B and drag or click opposite corners. Hold Shift for a square. Enter the lower left, width and height in nm to place or adjust a precise box. Press P to add polygon vertices and click the first vertex or press Return to finish.
@@ -153,7 +153,7 @@ in the :doc:`command-line` guide.
 Enterprise Linux 8 preview
 --------------------------------------
 
-Version 0.7.0 adds a separate `EL8 x86_64 <https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
+Version 0.7.0 adds a separate `EL8 x86_64 <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
 archive. It bundles a static musl engine. Install the distribution's GTK 3
 bindings with ``sudo dnf install python3 python3-gobject python3-cairo gtk3``.
 Extract the whole directory and launch ``./layouttk-viewer examples/sky130-inv.gds``.

@@ -7,7 +7,7 @@ Run these commands from the repository root with Python 3.11 or later to install
 
 .. code-block:: sh
 
-   python -m pip install 'layouttk[image]==0.8.0' klayout==0.30.14
+   python -m pip install 'layouttk[image]==0.9.0' klayout==0.30.14
    python examples/public_layouts/python_visual_workflows.py all work/python-layouts
 
 Replace ``all`` with the case name shown under a heading to run it separately. Each case writes its files and ``report.json`` under its own output directory. For the optional CPU PyTorch version, install the ``torch`` extra and run ``arrays`` or ``all`` with ``--torch``.

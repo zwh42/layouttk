@@ -19,7 +19,7 @@ Each release rebuilds and installs its own wheels on three GitHub-hosted platfor
 
 ## Reproduce a wheel check
 
-Download the wheel for your platform and the matching source distribution from the [PyPI file list](https://pypi.org/project/layouttk/0.8.0/#files). Unpack the source distribution for the tests and guides. Create an empty virtual environment, activate it, and run the following from the unpacked source root. Set the wheel pathname to the file you downloaded.
+Download the wheel for your platform and the matching source distribution from the [PyPI file list](https://pypi.org/project/layouttk/0.9.0/#files). Unpack the source distribution for the tests and guides. Create an empty virtual environment, activate it, and run the following from the unpacked source root. Set the wheel pathname to the file you downloaded.
 
 ```sh
 python -m pip install --force-reinstall "${wheel}[mcp]"
@@ -39,4 +39,4 @@ After reviewing the affected APIs, CLI options, installation instructions and ex
 Docs-Review: manuals=updated readmes=updated site=release New mask API documented in both languages. Add the gallery links with the website release.
 ```
 
-Use `updated` when staging a manual or README edit and `unchanged` when the code change needs no edit there. Use `site=unchanged` when the published content can stay as it is, or `site=release` with the follow-up when site changes or an offline check need to wait. Before publishing, check the website repository's `_pages/layouttk.md`, `_pages/layouttk-en.md` and `_pages/layouttk-llms.txt`. [Release verification](https://docs.rs/layouttk/0.8.0/layouttk/guides/releasing/)
+Use `updated` when staging a manual or README edit and `unchanged` when the code change needs no edit there. Use `site=unchanged` when the published content can stay as it is, or `site=release` with the follow-up when site changes or an offline check need to wait. Before publishing, check the website repository's `_pages/layouttk.md`, `_pages/layouttk-en.md` and `_pages/layouttk-llms.txt`. [Release verification](https://docs.rs/layouttk/0.9.0/layouttk/guides/releasing/)

@@ -55,6 +55,82 @@ fn selected_layers(layers: Option<&Bound<'_, PyAny>>) -> PyResult<Option<BTreeSe
     Ok(Some(selection))
 }
 
+fn clip_windows(windows: Vec<(XY, XY)>) -> crate::Result<Vec<crate::file_workflows::Window>> {
+    windows
+        .into_iter()
+        .map(|(lower, upper)| crate::file_workflows::Window::new(point(lower), point(upper)))
+        .collect()
+}
+
+/// A fixed material snapshot. Reopen to verify the source before another session.
+#[pyclass(name = "ClipIndex", module = "layouttk._native", frozen)]
+struct PyClipIndex(crate::file_workflows::ClipIndex);
+
+#[pymethods]
+impl PyClipIndex {
+    #[new]
+    #[pyo3(signature=(path, cache, *, layers=None, oas_budget_bytes=crate::DEFAULT_OAS_BUDGET))]
+    fn new(
+        py: Python<'_>,
+        path: PathBuf,
+        cache: PathBuf,
+        layers: Option<&Bound<'_, PyAny>>,
+        oas_budget_bytes: usize,
+    ) -> PyResult<Self> {
+        let layers = selected_layers(layers)?;
+        Ok(Self(py.detach(|| {
+            crate::file_workflows::ClipIndex::open(
+                path,
+                cache,
+                crate::ReadOptions {
+                    layers: layers.as_ref(),
+                    oas_budget_bytes,
+                },
+            )
+        })?))
+    }
+
+    #[getter]
+    fn reused(&self) -> bool {
+        self.0.reused()
+    }
+
+    #[getter]
+    fn blocks(&self) -> usize {
+        self.0.blocks()
+    }
+
+    /// Return (layout, number of material blocks read) in the requested window order.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature=(top, windows, *, placement_limit=crate::hierarchy::DEFAULT_EXPANSION_LIMIT, output_vertex_limit=4_000_000, tolerance_dbu=0.25, keep_hierarchy=false))]
+    fn clip(
+        &self,
+        py: Python<'_>,
+        top: &str,
+        windows: Vec<(XY, XY)>,
+        placement_limit: usize,
+        output_vertex_limit: usize,
+        tolerance_dbu: f64,
+        keep_hierarchy: bool,
+    ) -> PyResult<(PyLayout, usize)> {
+        let windows = clip_windows(windows)?;
+        let (inner, count) = py.detach(|| {
+            self.0.clip(
+                top,
+                &windows,
+                crate::file_workflows::ClipOptions {
+                    read: self.0.read_options(),
+                    placement_limit,
+                    output_vertex_limit,
+                    tolerance_dbu,
+                    keep_hierarchy,
+                },
+            )
+        })?;
+        Ok((PyLayout { inner }, count))
+    }
+}
+
 #[pyclass(name = "Layout", module = "layouttk._native")]
 pub(crate) struct PyLayout {
     pub(crate) inner: Layout,
@@ -62,6 +138,13 @@ pub(crate) struct PyLayout {
 
 #[pymethods]
 impl PyLayout {
+    fn _clip_windows_json(&self, windows: Vec<(XY, XY)>, keep_hierarchy: bool) -> PyResult<String> {
+        let windows = clip_windows(windows)?;
+        let reports =
+            crate::file_workflows::clip_window_reports(&self.inner, &windows, keep_hierarchy);
+        serde_json::to_string(&reports).map_err(|error| LayoutError::new_err(error.to_string()))
+    }
+
     fn _check_outline_budget(&self, py: Python<'_>, cell: &str, limit: u64) -> PyResult<()> {
         py.detach(|| crate::file_workflows::check_outline_budget(&self.inner, cell, limit, 0.25))?;
         Ok(())
@@ -196,11 +279,8 @@ impl PyLayout {
         tolerance_dbu: f64,
         keep_hierarchy: bool,
     ) -> PyResult<Self> {
-        use crate::file_workflows::{ClipOptions, Window, clip_file};
-        let windows = windows
-            .into_iter()
-            .map(|(lower, upper)| Window::new(point(lower), point(upper)))
-            .collect::<crate::Result<Vec<_>>>()?;
+        use crate::file_workflows::{ClipOptions, clip_file};
+        let windows = clip_windows(windows)?;
         let selection = selected_layers(layers)?;
         let options = ClipOptions {
             read: crate::ReadOptions {
@@ -977,19 +1057,23 @@ fn element_dict<'py>(py: Python<'py>, element: &Element) -> PyResult<Bound<'py, 
 }
 
 #[pyfunction]
+#[pyo3(signature=(path, oas_budget_bytes, top=None, layers=None))]
 fn _inventory_summary_json(
     py: Python<'_>,
     path: PathBuf,
     oas_budget_bytes: usize,
+    top: Option<&str>,
+    layers: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<String> {
+    let layers = selected_layers(layers)?;
     py.detach(|| {
         let inventory = crate::file_workflows::inventory(
             crate::ReadOptions {
                 oas_budget_bytes,
-                ..Default::default()
+                layers: layers.as_ref(),
             },
             path,
-            None,
+            top,
         )?;
         serde_json::to_string(&inventory.summary())
             .map_err(|error| LayoutError::new_err(error.to_string()))
@@ -999,6 +1083,7 @@ fn _inventory_summary_json(
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyLayout>()?;
+    m.add_class::<PyClipIndex>()?;
     m.add_function(wrap_pyfunction!(_inventory_summary_json, m)?)?;
     m.add_function(wrap_pyfunction!(metadata::_verify_json, m)?)?;
     crate::python_geometry::register(m)?;

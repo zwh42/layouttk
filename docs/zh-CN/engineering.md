@@ -1,6 +1,6 @@
 # 查询、修改和验证版图
 
-安装 `layouttk==0.8.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.8.0`。独立 CLI 从 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.8.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
+安装 `layouttk==0.9.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.9.0`。独立 CLI 从 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
 
 ## 定位图形并检查存储记录
 
@@ -54,7 +54,38 @@ for index, core, tile in store.scan(((0, 0), (100, 100)), workers=2):
     print(index, core, tile.cell_names)
 ```
 
-首次读取一个块时执行 Rust 两遍裁剪，将顶层坐标中的材料存成扁平的 OASIS 单元 WIN_1。SQLite 索引包含原文件 SHA-256、版本、过滤层、块大小、外扩量和预算。重开相同缓存可续跑，`fetch(i,j)` 可随机读取。scan 返回所有与窗口相交的完整网格块。汇总前要按核心区和请求边界裁剪，外扩量应覆盖操作的影响半径。并行处理时每个工作线程各用一份预算。缓存只保存材料，不保留文字或层级。尚无源文件记录偏移索引，冷缓存每批缺失块共用一次两遍扫描和一组裁剪预算。`batch_size` 可取 1 到 64，默认 8。
+默认对每批缺失块执行 Rust 两遍裁剪，将顶层坐标中的材料存成扁平的 OASIS 单元 WIN_1。SQLite 索引包含原文件 SHA-256、版本、过滤层、块大小、外扩量和预算。重开相同缓存可续跑，`fetch(i,j)` 可随机读取。scan 返回所有与窗口相交的完整网格块。汇总前要按核心区和请求边界裁剪，外扩量应覆盖操作的影响半径。并行处理时每个工作线程各用一份预算。缓存只保存材料，不保留文字或层级。尚无源文件记录偏移索引，冷缓存每批缺失块共用一次两遍扫描和一组裁剪预算。`batch_size` 可取 1 到 64，默认 8。
+
+### 不同窗口复用同一份源索引（0.9.0）
+
+使用 0.9.0 的 CLI 和 wheel，输入沿用“测量和检查”中的 mask.oas。SQLite 复用已经完成的网格块。另加一个 `.lti` 文件后，新窗口也能复用源文件的解码结果。
+
+```python
+from layouttk import ClipIndex
+from layouttk.tiles import TileStore
+
+idx = ClipIndex("mask.oas", "mask.lti")
+roi, read = idx.clip("TOP", [((-5, 0), (25, 100)), ((45, 0), (75, 100))])
+print(idx.reused, read, idx.blocks)
+assert roi.cell_names == ["WIN_1", "WIN_2"]
+store = TileStore("mask.oas", "TOP", "windows.sqlite", size=50, halo=5, index="mask.lti")
+for key, core, tile in store.scan(((0, 0), (100, 100)), workers=2, batch_size=1):
+    print(key, core, tile.cell_names)
+```
+
+首次打开解码一遍。重开时核对源文件全部字节、软件版本、筛选层与 OASIS 读取预算。不匹配或目录损坏时会报错并保留索引。源文件改变后请另选路径。打开的句柄读取固定快照，多个线程可以共用。每次读取都会校验命中块。仅使用可信本地文件，操作期间应保持文件稳定。校验和用于发现损坏，无法鉴别伪造的缓存。
+
+索引按源顺序保存压缩材料块、引用图和紧凑重复。每块最多保存 4 个局部包围盒。偏移指向缓存内部。图形交错排列时，单个窗口可能命中大多数块。索引可能比压缩输入更大。内存还需容纳引用图、块目录、每个线程的解码缓冲和输出。编码后的目录上限 512 MiB，单块解压上限 256 MiB，两者与 OASIS 读取预算分开计算。Rust 开启 `maintenance` 特性后可用 `file_workflows::ClipIndex::open`，将 `index.read_options()` 传给 `ClipOptions.read`。两种裁片路径均已修正缩小实例时绝对线宽 GDSII 路径的边界判断。
+
+将下面的单步任务保存为 clip.json，依次运行 `layouttk-flow validate clip.json`、`layouttk-flow plan clip.json`、`layouttk-flow run clip.json`。plan 只查清单和指纹，不创建文件。run 无需将源版图整体载入内存。显式指定 `index` 时，即使省略版图输出也会建索引。检查 `report.results[0].windows` 与可选的 `index` 统计。
+
+```json
+{"version":1,"input":"mask.oas","cell":"TOP","operations":[{"op":"clip","windows":[[[-5,0],[25,100]],[[45,0],[75,100]]],"index":"mask.lti"}],"output":"pair.oas"}
+```
+
+每次提供 1 至 64 个窗口，依次填写根 DBU 中的左下角和右上角。可选字段包括 `layers`、`keep_hierarchy`、`output_vertex_limit`（默认 400 万）、`tolerance_dbu`（默认 0.25）和 `oas_budget_bytes`（默认 512 MiB）。任务的放置上限 `limit` 默认 10 万。输出省略文字与源属性。窗口报告只统计直接记录，保层级时另列引用数。
+
+用 `{"path":"mask.oas","cell":"TOP","windows":[[[-5,0],[25,100]],[[45,0],[75,100]]]}` 调用 MCP 的 `layout_clip` 预演。启用输出根后，向 `layout_export` 传入相同参数，另附返回的 `input_sha256` 和新文件名 `filename`。核对 `report.clip` 与预演报告。MCP 始终执行两遍裁片，不接受缓存路径或修复优化参数，容差固定为 0.25 DBU，输出最多 400 万顶点。请求默认放置上限 10 万，还受服务端读取与放置预算限制。
 
 ## 参数化设计与曲线
 

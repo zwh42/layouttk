@@ -149,15 +149,18 @@ enum Command {
         #[arg(long, default_value_t = 0.25)]
         tolerance_dbu: f64,
     },
-    /// Scan a file twice and write one clipped cell per requested window.
+    /// Write one clipped cell per window, using two scans or a reusable index.
     #[command(
         after_help = "Example: layouttk clip chip.oas roi.oas --top TOP --layer 7/0 --window=0,0,1000,800\nRepeat --window for multiple windows. Each produces a cell named WIN_1, WIN_2 and so on, including empty windows. The JSON report maps windows to cells. Compact regular arrays are pruned before expansion. By default output is flat filled polygons in the original top-cell coordinates. Add --keep-hierarchy to retain subcells and compact arrays strictly inside a window."
     )]
     Clip {
-        /// GDSII or OASIS input file. The command scans it twice.
+        /// GDSII or OASIS input file.
         input: PathBuf,
         /// Layout to write. Use a .gds or .oas suffix.
         output: PathBuf,
+        /// Build or verify a trusted local .lti material index for this source and layer selection.
+        #[arg(long, value_name = "CACHE.lti")]
+        index: Option<PathBuf>,
         /// Cell whose coordinate system defines all windows.
         #[arg(long)]
         top: String,
@@ -714,6 +717,7 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
         Command::Clip {
             input,
             output,
+            index,
             top,
             windows,
             layers,
@@ -722,43 +726,42 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
             tolerance_dbu,
             keep_hierarchy,
         } => {
+            if output.exists() && output.canonicalize()? == input.canonicalize()? {
+                return Err("choose an output distinct from the input".into());
+            }
             let layers = layers.into_iter().collect();
-            let layout = file_workflows::clip_file(
-                input,
-                &top,
-                &windows,
-                ClipOptions {
-                    read: selection(&layers, options),
-                    placement_limit,
-                    output_vertex_limit,
-                    tolerance_dbu,
-                    keep_hierarchy,
-                },
-            )?;
+            let options = ClipOptions {
+                read: selection(&layers, options),
+                placement_limit,
+                output_vertex_limit,
+                tolerance_dbu,
+                keep_hierarchy,
+            };
+            let mut stats = None;
+            let layout = if let Some(cache) = index {
+                let index = file_workflows::ClipIndex::open(&input, &cache, options.read)?;
+                let (layout, read) = index.clip(&top, &windows, options)?;
+                stats = Some(serde_json::json!({
+                    "file": cache.to_string_lossy(),
+                    "reused": index.reused(),
+                    "blocks": index.blocks(),
+                    "blocks_read": read,
+                }));
+                layout
+            } else {
+                file_workflows::clip_file(input, &top, &windows, options)?
+            };
             layouttk::write(&layout, &output)?;
-            let rows: Vec<_> = windows
-                .iter()
-                .zip(&layout.cells)
-                .map(|(window, cell)| {
-                    if keep_hierarchy {
-                        let references = cell
-                            .elements
-                            .iter()
-                            .filter(|e| matches!(e.unadorned(), layouttk::Element::Reference { .. }))
-                            .count();
-                        let polygons = cell.elements.len() - references;
-                        serde_json::json!({"cell": cell.name, "window": window, "polygons": polygons, "references": references})
-                    } else {
-                        serde_json::json!({"cell": cell.name, "window": window, "polygons": cell.elements.len()})
-                    }
-                })
-                .collect();
+            let rows = file_workflows::clip_window_reports(&layout, &windows, keep_hierarchy);
             let mut report = serde_json::json!({
                 "file": output.to_string_lossy(), "top": top, "dbu_nm": layout.dbu_meters * 1e9,
                 "dbu_meters": layout.dbu_meters,
                 "output_kind": if keep_hierarchy { "hierarchical" } else { "flat_polygons" },
                 "tolerance_dbu": tolerance_dbu, "windows": rows,
             });
+            if let Some(stats) = stats {
+                report["index"] = stats;
+            }
             if keep_hierarchy {
                 report["retained_cells"] =
                     serde_json::json!(layout.cells.len().saturating_sub(windows.len()));

@@ -1828,3 +1828,83 @@ fn select_doctor_repair_optimize_and_output_preservation() {
     ));
     assert_eq!(audit["report"]["result"]["layers"][0]["placed_shapes"], 8);
 }
+
+#[test]
+fn indexed_clip_reuses_blocks_and_protects_both_files() {
+    use layouttk::file_workflows::{ClipIndex, ClipOptions, Window, clip_file};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("mask.oas");
+    let cache = root.join("mask.lti");
+    let mut layout = Layout::new("MASK", 1e-9).unwrap();
+    layout.add_cell("TOP").unwrap();
+    for i in 0..3000 {
+        layout
+            .add_element(
+                "TOP",
+                Element::Circle {
+                    layer: Layer {
+                        number: 1,
+                        datatype: 0,
+                    },
+                    center: Point { x: i * 30, y: 0 },
+                    radius: 7,
+                },
+            )
+            .unwrap();
+    }
+    layouttk::write_compressed_oasis(&layout, &path).unwrap();
+    let args = [
+        "clip",
+        "mask.oas",
+        "cut.oas",
+        "--top",
+        "TOP",
+        "--window=-10,-10,10,10",
+        "--index",
+        "mask.lti",
+        "--format",
+        "json",
+    ];
+    for warm in [false, true] {
+        let report = parsed(success(root, &args));
+        let stats = &report["report"]["index"];
+        assert_eq!(stats["reused"], warm);
+        assert_eq!(stats["blocks_read"], 1);
+        assert!(stats["blocks"].as_u64().unwrap() > 1);
+        assert_eq!(report["report"]["windows"][0]["polygons"], 1);
+    }
+    let index = ClipIndex::open(&path, &cache, Default::default()).unwrap();
+    let windows = [Window::new(Point { x: 59990, y: -10 }, Point { x: 60010, y: 10 }).unwrap()];
+    let (result, count) = index.clip("TOP", &windows, ClipOptions::default()).unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(
+        result,
+        clip_file(&path, "TOP", &windows, ClipOptions::default()).unwrap()
+    );
+    let original = std::fs::read(root.join("cut.oas")).unwrap();
+    let saved = std::fs::read(&cache).unwrap();
+    for extra in [["--layer", "1/0"], ["--output-vertex-limit", "2"]] {
+        let failed = run(root, &[args.as_slice(), &extra].concat());
+        assert!(!failed.status.success());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&failed.stdout).unwrap()["status"],
+            "error"
+        );
+    }
+    layout.add_cell("NEW").unwrap();
+    layouttk::write(&layout, &path).unwrap();
+    let stale = run(root, &args);
+    assert!(!stale.status.success());
+    assert!(
+        serde_json::from_slice::<Value>(&stale.stdout).unwrap()["report"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("fingerprint")
+    );
+    assert_eq!(std::fs::read(&cache).unwrap(), saved);
+    assert_eq!(std::fs::read(root.join("cut.oas")).unwrap(), original);
+    let mut same = args;
+    same[2] = "mask.oas";
+    assert!(!run(root, &same).status.success());
+}

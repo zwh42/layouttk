@@ -6,7 +6,7 @@
 
 ## 测试图形、硅光器件与交付核对
 
-使用 `from layouttk import patterns, photonics, handoff` 导入模块。0.8.0 的基础 Python 包已包含这三个模块。
+使用 `from layouttk import patterns, photonics, handoff` 导入模块。0.9.0 的基础 Python 包已包含这三个模块。
 
 | 任务 | API | 结果 |
 | --- | --- | --- |
@@ -36,6 +36,8 @@ KLayout 的 `layout.layer` 返回内部图层索引，`dbu` 用 µm 表示。lay
 | `Layout(name, dbu_nm=1)` | 用每个 DBU 的纳米数创建版图，默认是 1 nm。构造时可二选一输入 `dbu_nm` 或 `dbu_meters`，并通过同名只读属性查看两种单位。 |
 | `Layout.read(path, layers=..., top=...)` | 检测格式，解码时筛选层号和用途号，读完后保留指定根单元及其依赖。省略两个选择参数可读取全部受支持的内容。 |
 | `Layout.clip_file(path, top, windows, layers=..., keep_hierarchy=False)` | 对可寻址文件扫描两遍并递归剪枝紧凑阵列，返回根坐标下的 `WIN_1`、`WIN_2` 等窗口单元。设置 `keep_hierarchy=True` 可保留完全落在窗口内的子单元和紧凑规则子阵列。展开项数和输出顶点总数有显式上限。 |
+| `ClipIndex(path, cache, layers=..., oas_budget_bytes=...)` | 0.9.0 新增。新建或打开可信本地 `.lti` 材料快照。重开时检查源文件内容、版本、筛选层和读取预算。用 `reused` 和 `blocks` 查看复用情况与总块数。 |
+| `index.clip(top, windows, keep_hierarchy=False)` | 返回 `(layout, blocks_read)`。根 DBU、窗口顺序与 `Layout.clip_file` 一致，`placement_limit` 默认 100 万，`output_vertex_limit` 默认 400 万，`tolerance_dbu` 默认 0.25。各次结果互相独立，重开索引才会重新核对源文件。 |
 | `Layout.from_bytes(data, layers=...)` / `layout.to_bytes("oas")` | 读写内存中的完整文件。需要选根时，解码后调用 `extract(name)`。 |
 | `layout.write(path, regrid_factor=1)` | 按扩展名选择编码器，成功编码后替换目标文件。 |
 | `layout.diagnostics("gds")` / `layout.check_write("gds")` | 前者列出转换诊断，后者运行目标编码器并在首个失败位置抛出异常。诊断可包含严重程度、单元、元素、图层和字段。 |
@@ -53,7 +55,7 @@ KLayout 的 `layout.layer` 返回内部图层索引，`dbu` 用 µm 表示。lay
 | `cell.elements()` / `cell.layers(recursive=False)` | 获取直接存储元素的快照或局部图层列表。`cell.layers()` 默认递归包含子单元图层。 |
 | `cell.add_reference(target, origin, angle_deg=..., reflect_x=...)` | 放置同一版图中的单元。规则阵列还可指定 `columns`、`rows`、`column_step`、`row_step`。 |
 | `layout.set_repetition(name, index, offsets)` | 给存储记录设置 OASIS 附加偏移，基准位置隐含在原记录中。相同偏移保留多次放置。省略重复参数可清除重复。 |
-| `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)], grid_dbu=5, limit=1_000_000, max_examples=20)` | 0.8.0 。只读字典快照，字段同 CLI 的 `report.result`。用 `cells` 查看各单元放置次数，`passes` 判断所需图形层和坐标检查是否通过。默认不要求任何层，也不展开检查网格。 |
+| `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)], grid_dbu=5, limit=1_000_000, max_examples=20)` | 0.9.0 。只读字典快照，字段同 CLI 的 `report.result`。用 `cells` 查看各单元放置次数，`passes` 判断所需图形层和坐标检查是否通过。默认不要求任何层，也不展开检查网格。 |
 | `hierarchy.dependencies(layout, name)` / `layout.extract(name)` | 查询引用依赖时无需展开阵列。`extract` 返回包含目标根及其依赖的独立版图。 |
 | `hierarchy.import_cells(dst, src, roots, conflict="rename")` | 导入单元并返回源名称到目标名称的映射。默认冲突策略会报错。可通过 `names`、`layers` 和 `text_layers` 显式映射。 |
 | `hierarchy.placed_elements`、`hierarchy.labels`、`hierarchy.paths`、`hierarchy.polygons` | 遍历放置后的数据，可限制遍历深度或展开数量。`hierarchy.tags` 无需逐实例展开即可列出图层。 |

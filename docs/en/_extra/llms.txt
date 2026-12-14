@@ -12,9 +12,9 @@ Core model invariants: coordinates are signed 64-bit integer database units (`i6
 
 Install via `python -m pip install layouttk` (Python 3.11+), `brew install nanoopc/layouttk/layouttk` (macOS/Linux CLI), or `cargo install layouttk --locked` (Rust 1.95+).
 
-## Workflows in 0.8.0
+## Workflows in 0.9.0
 
-Install `layouttk` from PyPI for the Python modules, or `layouttk[mcp]` for the local MCP service. Get the native desktop preview and standalone CLI separately from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.8.0).
+Install `layouttk` from PyPI for the Python modules, or `layouttk[mcp]` for the local MCP service. Get the native desktop preview and standalone CLI separately from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0).
 
 - [Desktop viewer](https://layouttk.readthedocs.io/en/latest/desktop.html) opens layouts for read-only review on macOS, Windows and Linux.
 - [Line and space tests](https://layouttk.readthedocs.io/en/latest/test-patterns.html) generate a parameter sweep, a manifest and two comparison cases.
@@ -32,6 +32,7 @@ Install `layouttk` from PyPI for the Python modules, or `layouttk[mcp]` for the 
 - [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/): Chinese installation, CLI, Python, interoperability and raster guides.
 - [Getting started](https://layouttk.readthedocs.io/en/latest/getting-started.html): Create and verify your first GDSII and OASIS layout.
 - [GDSII and OASIS layout gallery](https://layouttk.readthedocs.io/en/latest/gallery.html): SKY130, ASAP7, IHP SG13G2, Caravel and SiEPIC openEBL layouts with reproducible workflows. [Simplified Chinese gallery](https://layouttk.readthedocs.io/en/latest/zh-CN/gallery.html).
+- [CLI on npm](https://www.npmjs.com/package/layouttk) · After npm approval, run `npx layouttk@0.9.0 --version` on macOS arm64, Linux x64 or Windows x64 with Node.js 18+.
 - [CLI guide](https://layouttk.readthedocs.io/en/latest/command-line.html): Inspect `.gds` and `.oas` files with `inventory`, select layer and datatype pairs with `extract --layer`, and verify deliveries. Use `clip --keep-hierarchy` for subcells and compact regular sub-arrays strictly inside a window. Pass `--format json` for one versioned result or run an ordered JSONL job with `layouttk batch`. The standalone CLI includes both languages under `layouttk guide`.
 - [Layout metadata and MCP](https://layouttk.readthedocs.io/en/latest/command-line.html#inventory-and-verify-a-handoff): Read nanometres per DBU, top-cell names, layer/type pairs, and embedded OASIS names with `layouttk inventory INPUT --summary --format json` or the optional `layout_metadata` MCP tool.
 - [Convert OASIS to GDSII](https://layouttk.readthedocs.io/en/latest/command-line.html#convert-oasis-to-gdsii): Run `layouttk check input.oas --to gds --json` before `layouttk convert input.oas output.gds`. Check `geometry_equal` and `stored_equal` separately with `verify`. [Simplified Chinese](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html#oasis-gdsii).
@@ -56,7 +57,11 @@ Install `layouttk` from PyPI for the Python modules, or `layouttk[mcp]` for the 
 - [Repository agent skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md): CLI and Python workflows for coding agents.
 
 
-## Engineering tools in 0.8.0
+## Indexed clipping in 0.9.0
+
+Check layouttk describe --json clip for --index. Use ClipIndex or TileStore with a trusted local .lti path for new windows on the same input. The clip operation runs alone in layouttk-flow. MCP layout_clip previews up to 64 material windows without writing an index. Repeat its arguments with input_sha256 and a new filename in layout_export when enabled.
+
+## Engineering tools in 0.9.0
 
 [Engineering workflows](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md) cover query select, doctor, repair, optimize and the Python wheel's layouttk-flow validate, plan and run commands. Check the MCP tool list for layout_query, layout_measure, layout_doctor, layout_drc and layout_diff. Only an explicit --output-root enables layout_export. It requires the input SHA-256 and a new output basename.
 

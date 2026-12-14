@@ -61,7 +61,7 @@ def test_mcp_lists_typed_metadata_and_reads_both_formats(layouts):
     async def check():
         async with connect(layouts) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-            assert set(tools) == {"layout_metadata", "layout_check", "layout_verify", "layout_audit", "layout_query", "layout_measure", "layout_doctor", "layout_drc", "layout_diff"}
+            assert set(tools) == {"layout_metadata", "layout_check", "layout_verify", "layout_audit", "layout_query", "layout_measure", "layout_doctor", "layout_drc", "layout_diff", "layout_clip"}
             for tool in tools.values():
                 assert tool.annotations.read_only_hint
                 assert not tool.annotations.open_world_hint
@@ -375,3 +375,74 @@ def test_maintenance_preview_matches_exclusive_export(layouts, tmp_path):
     fixed = db.Layout()
     fixed.read(str(tmp_path / "fixed.gds"))
     assert fixed.top_cell().shapes(fixed.layer(1, 0)).size() == 1
+
+
+@pytest.mark.parametrize("name", ["named chip.oas", "unnamed chip.gds"])
+def test_clip_preview_matches_restricted_export(layouts, tmp_path, name):
+    import klayout.db as db
+    from layouttk import flow
+
+    async def check():
+        params = dict(
+            cell="TOP",
+            windows=[[[8, 8], [16, 17]], [[-5, -5], [0, 0]]],
+            layers=[[67, 20]],
+        )
+        args = dict(path=name, **params)
+        async with connect(layouts) as client:
+            preview = await call(client, "layout_clip", **args)
+            assert preview["report"]["windows"][0]["polygons"] == 1
+            assert preview["report"]["windows"][1]["polygons"] == 0
+            assert (
+                preview["report"]
+                == flow.execute(
+                    dict(
+                        version=1,
+                        input=str(layouts / name),
+                        cell="TOP",
+                        operations=[
+                            dict(
+                                op="clip",
+                                windows=params["windows"],
+                                layers=params["layers"],
+                            )
+                        ],
+                    )
+                )["results"][0]
+            )
+            for invalid in (
+                {"windows": []},
+                {"windows": [[[0, 0], [1, 0]]]},
+                {"output_vertex_limit": 3},
+                {"path": "../outside.oas"},
+                {"windows": [[[False, 0], [5, 6]]]},
+            ):
+                assert (await client.call_tool("layout_clip", args | invalid)).is_error
+        async with connect(layouts, "--placement-limit", "1") as client:
+            assert (
+                await client.call_tool("layout_clip", args | {"limit": 100})
+            ).is_error
+        target = tmp_path / "clip.oas"
+        async with connect(layouts, "--output-root", str(tmp_path)) as client:
+            export = dict(
+                **args, input_sha256=preview["input_sha256"], filename=target.name
+            )
+            for bad in (
+                dict(input_sha256="stale"),
+                dict(cell=None),
+                dict(optimize=True),
+                dict(windows=None),
+                dict(filename="../clip.oas"),
+            ):
+                assert (await client.call_tool("layout_export", export | bad)).is_error
+                assert not target.exists()
+            done = await call(client, "layout_export", **export)
+            assert done["report"]["clip"] == preview["report"]
+            assert (await client.call_tool("layout_export", export)).is_error
+        result = db.Layout()
+        result.read(str(target))
+        assert result.dbu == pytest.approx(0.0005)
+        assert result.cell("WIN_1").bbox() == db.Box(10, 10, 16, 17)
+        assert result.cell("WIN_2").is_empty()
+
+    asyncio.run(check())

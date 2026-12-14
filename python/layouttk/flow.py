@@ -4,19 +4,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import drc, hierarchy, spatial
-from ._native import Layout
+from ._native import ClipIndex, Layout, _inventory_summary_json
+from .analysis import _box
 from .curves import CurveMask
 from .design import manhattan
 from .tiles import fingerprint, _stamp
 
 # Required and optional keys per operation. Do not evaluate user expressions.
 _FIELDS = {
+    "clip": (
+        "windows",
+        "layers keep_hierarchy index output_vertex_limit tolerance_dbu oas_budget_bytes",
+    ),
     "select": ("", "layers kind window source text min_area max_area max_results"),
     "measure": ("layer", "other"),
     "audit": ("", "required_layers grid_dbu max_examples"),
@@ -29,7 +35,7 @@ _FIELDS = {
     "route": ("start end width layer", "obstacles clearance bend_cost"),
     "curve": ("control layer", "tolerance max_segment"),
 }
-_WRITES = {"snap", "repair", "optimize", "route", "curve"}
+_WRITES = {"clip", "snap", "repair", "optimize", "route", "curve"}
 
 
 def maintain(
@@ -63,6 +69,8 @@ def validate(job):
     for key in ("input", "cell"):
         if not isinstance(job.get(key), str) or not job[key]:
             raise ValueError(f"missing {key}")
+    if "sha256" in job and not isinstance(job["sha256"], str):
+        raise ValueError("input fingerprint must be a string")
     limit = job.get("limit", 100_000)
     if type(limit) is not int or limit <= 0:
         raise ValueError("positive integer limit required")
@@ -78,11 +86,46 @@ def validate(job):
         keys = set(step) - {"op"}
         if keys - set(required + optional) or not set(required) <= keys:
             raise ValueError(f"unexpected or missing fields for {op} at index {i}")
+        if op == "clip":
+            if len(steps) != 1:
+                raise ValueError("file clip must be the only operation")
+            windows = step["windows"]
+            if not isinstance(windows, list) or not 1 <= len(windows) <= 64:
+                raise ValueError("clip requires 1..64 windows")
+            for window in windows:
+                if (
+                    not isinstance(window, (list, tuple))
+                    or len(window) != 2
+                    or any(
+                        not isinstance(point, (list, tuple))
+                        or len(point) != 2
+                        or any(type(n) is not int for n in point)
+                        for point in window
+                    )
+                ):
+                    raise ValueError("clip windows require two integer DBU corners")
+                _box(window)
+            if "layers" in step and not step["layers"]:
+                raise ValueError("clip layers must not be empty")
+            if "index" in step and Path(step["index"]).suffix != ".lti":
+                raise ValueError("clip index requires a .lti filename")
+            for key in ("output_vertex_limit", "oas_budget_bytes"):
+                if key in step and (
+                    type(step[key]) is not int or not 0 < step[key] < 2**63
+                ):
+                    raise ValueError(f"clip requires a positive {key} below 2**63")
+            tolerance = step.get("tolerance_dbu", 0.25)
+            if (
+                type(tolerance) not in (int, float)
+                or not math.isfinite(tolerance)
+                or tolerance <= 0
+            ):
+                raise ValueError("clip tolerance_dbu must be positive and finite")
         if op == "snap" and (
             type(step["grid_dbu"]) is not int or not 1 <= step["grid_dbu"] < 2**32
         ):
             raise ValueError("snap requires a positive 32-bit integer pitch")
-        for flag in ("fold_cells", "simplify", "deduplicate"):
+        for flag in ("fold_cells", "simplify", "deduplicate", "keep_hierarchy"):
             if flag in step and type(step[flag]) is not bool:
                 raise ValueError(f"{flag} must be boolean")
         if op == "drc":
@@ -144,15 +187,83 @@ def publish(layout, target, *, compressed=False, replace=False):
         return result
 
 
+def clip_snapshot(
+    path,
+    cell,
+    windows,
+    *,
+    layers=None,
+    keep_hierarchy=False,
+    index=None,
+    limit=100_000,
+    output_vertex_limit=4_000_000,
+    tolerance_dbu=0.25,
+    oas_budget_bytes=512 * 1024**2,
+    sha256=None,
+    plan=False,
+):
+    """Fingerprint and clip a file directly, without retaining all source shapes."""
+    path = Path(path)
+    before = _stamp(path)
+    digest = fingerprint(path)
+    if sha256 is not None and sha256 != digest:
+        raise ValueError("input fingerprint mismatch")
+    windows = [(tuple(lower), tuple(upper)) for lower, upper in windows]
+    if layers is not None:
+        layers = [spatial.pair(tag) for tag in layers]
+    read = dict(layers=layers, oas_budget_bytes=oas_budget_bytes)
+    options = dict(
+        placement_limit=limit,
+        output_vertex_limit=output_vertex_limit,
+        tolerance_dbu=tolerance_dbu,
+        keep_hierarchy=keep_hierarchy,
+    )
+    report = dict(
+        top=cell,
+        output_kind="hierarchical" if keep_hierarchy else "flat_polygons",
+        tolerance_dbu=tolerance_dbu,
+    )
+    if plan:
+        summary = json.loads(
+            _inventory_summary_json(path, oas_budget_bytes, cell, layers)
+        )
+        report.update(dbu_nm=summary["dbu_nm"], window_count=len(windows))
+        layout = None
+    else:
+        if index is None:
+            layout = Layout.clip_file(path, cell, windows, **read, **options)
+        else:
+            cache = ClipIndex(path, index, **read)
+            layout, count = cache.clip(cell, windows, **options)
+            report["index"] = dict(
+                file=str(index),
+                reused=cache.reused,
+                blocks=cache.blocks,
+                blocks_read=count,
+            )
+        report.update(
+            dbu_nm=layout.dbu_nm,
+            dbu_meters=layout.dbu_meters,
+            windows=json.loads(layout._clip_windows_json(windows, keep_hierarchy)),
+        )
+        if keep_hierarchy:
+            report["retained_cells"] = len(layout.cell_names) - len(windows)
+    if before != _stamp(path):
+        raise ValueError("input changed during clipping")
+    return digest, layout, report
+
+
 def execute(job, *, plan=False, replace=False):
     info = validate(job)
     path = Path(job["input"])
-    digest, layout = snapshot(path)
-    if "sha256" in job and job["sha256"] != digest:
-        raise ValueError("input fingerprint mismatch")
     cell = job["cell"]
-    if cell not in layout.cell_names:
-        raise ValueError(f"unknown cell {cell!r}")
+    clipping = info["operations"] == ["clip"]
+    if not clipping:
+        digest, layout = snapshot(path)
+        if "sha256" in job and job["sha256"] != digest:
+            raise ValueError("input fingerprint mismatch")
+        if cell not in layout.cell_names:
+            raise ValueError(f"unknown cell {cell!r}")
     output = info["output"]
     if output:
         target = Path(output)
@@ -163,6 +274,29 @@ def execute(job, *, plan=False, replace=False):
             raise ValueError("output must differ from all inputs")
         if target.exists() and not replace:
             raise FileExistsError(output)
+    if clipping:
+        params = dict(job["operations"][0])
+        params.pop("op")
+        digest, layout, result = clip_snapshot(
+            path,
+            cell,
+            limit=info["limit"],
+            plan=plan,
+            sha256=job.get("sha256"),
+            **params,
+        )
+        info.update(
+            input_sha256=digest,
+            cell=cell,
+            dbu_nm=result["dbu_nm"],
+            input_bytes=path.stat().st_size,
+            results=[result],
+        )
+        if not plan:
+            info["passes"] = True
+            if output:
+                info["artifact"] = publish(layout, output, replace=replace)
+        return info
     audit = hierarchy.audit(layout, cell)
     info.update(
         input_sha256=digest,

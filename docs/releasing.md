@@ -22,6 +22,10 @@ Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。�
 
 Dependabot 每周检查 Cargo 依赖和已固定提交的 GitHub Actions。合入依赖更新前，按第一步刷新许可证汇编。RustSec 检查在每次 CI 运行时读取最新公告库；升级其 CLI 时，应同步更新工作流中的版本和官方 Linux 归档的 SHA-256。[Dependabot 配置](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference) · [RustSec cargo-audit](https://github.com/rustsec/rustsec/releases/tag/cargo-audit%2Fv0.23.0)
 
+## 复用已验证的发行包
+
+两个注册表仍信任 `zwh42/layouttk` 时，先向该仓库推送常规附注标签。Release 成功后，核对归档并计算整个 `SHA256SUMS` 文件的 SHA-256。在单独检出的 `nanoOPC/layouttk` 中对同一提交创建同名附注标签，在标签说明末尾另起一段写入 `Mirror-SHA256: <摘要>`。不得替换已有远端标签。主仓库会重跑 CI 和打包检查，验证清单摘要，逐字节比对 crate，核对 PyPI、crates.io 和两处文档，再附上原始文件。此流程不申请注册表发布凭据。两个注册表均已登记主仓库后，直接在主仓库使用不带该字段的常规标签。
+
 ## 两个注册表的首次设置
 
 在 GitHub 仓库 Settings → Environments 创建 `pypi` 和 `crates-io`。为这两个环境选择允许部署的标签模式 `v*`。仓库规则集可以限制谁有权创建、修改及删除这些标签。[GitHub 环境设置](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
@@ -76,5 +80,8 @@ python3 scripts/package_npm.py dist/cli dist/npm
 cd dist
 archive=$(npm pack ./npm --ignore-scripts)
 npm exec --yes --package="./$archive" -- layouttk --version
-npm publish "./$archive" --access public
+npm stage publish "./$archive" --access public
+npm stage list
 ```
+
+待 npm 校验结束后，用 `npm stage view STAGE_ID` 核对版本、标签和文件摘要，再运行 `npm stage approve STAGE_ID` 完成双重验证。将 `STAGE_ID` 替换成暂存 ID。使用 `npm view layouttk version dist.shasum` 核对公开结果，并在空目录中用 `npx layouttk --version` 验证安装。

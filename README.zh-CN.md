@@ -5,7 +5,7 @@
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/">中文手册</a> ·
-  <a href="https://github.com/nanoOPC/layouttk/releases/tag/v0.8.0">下载</a> ·
+  <a href="https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0">下载</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/gallery.html">示例集</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/roadmap.html">路线图</a>
 </p>
@@ -27,7 +27,7 @@
 
 ## 桌面 GUI
 
-**下载桌面预览版** · [macOS 15+ arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-macos-arm64.zip) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-windows-x64.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-linux-x86_64.tar.gz) · [EL8 x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-desktop-linux-el8-x86_64.tar.gz)
+**下载桌面预览版** · [macOS 15+ arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz) · [EL8 x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz)
 
 ![macOS 上的 layouttk 显示 SiEPIC 干涉仪，左右分别是单元与图层列表和选中波导的实例信息](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/images/desktop-macos-zh.png)
 
@@ -44,8 +44,8 @@
 | 用途 | 安装命令或下载链接 |
 | --- | --- |
 | [Python 库](https://pypi.org/project/layouttk/) | `python -m pip install layouttk`，支持 CPython 3.11 及以上版本。核心几何运算与文件读写无需第三方 Python 依赖。 |
-| [独立命令行工具](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | [macOS arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-0.8.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-0.8.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.8.0/layouttk-0.8.0-x86_64-unknown-linux-musl.tar.gz) |
-| [npm 本地包](https://github.com/nanoOPC/layouttk/blob/main/docs/releasing.md) | 从已核验的 CLI 压缩包生成安装包，再用 `npm install -g ./layouttk-0.8.0.tgz` 安装。 |
+| [独立命令行工具](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | [macOS arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-unknown-linux-musl.tar.gz) |
+| [npm CLI](https://www.npmjs.com/package/layouttk) | npm 审批通过后，可用 Node.js 18+ 运行 `npx layouttk@0.9.0 --version`，或用 `npm install -g layouttk@0.9.0` 安装。支持上面列出的三种 CLI 平台。 |
 | [Rust 库](https://crates.io/crates/layouttk) | 用 `cargo add layouttk` 添加依赖，或用 `cargo install layouttk --locked` 安装 CLI。需要 Rust 1.95 及以上版本。 |
 | [MCP 服务](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | `python -m pip install "layouttk[mcp]"` |
 
@@ -54,7 +54,7 @@
 
 - 数组运算可安装 `layouttk[numpy]`，张量运算可安装 `layouttk[torch]`。图像工作流用 `python -m pip install "layouttk[image]"` 安装 NumPy 和 Pillow。
 - 在 Apple Silicon 或 Linux x86_64 上使用 Homebrew 时，先运行 `brew tap nanoopc/layouttk https://github.com/nanoOPC/layouttk`，再运行 `brew install nanoopc/layouttk/layouttk`。
-- 从 [PyPI](https://pypi.org/project/layouttk/0.8.0/#files) 下载 macOS arm64、Windows x64 或 Linux x86_64（glibc 2.28+）的 wheel。用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。
+- 从 [PyPI](https://pypi.org/project/layouttk/0.9.0/#files) 下载 macOS arm64、Windows x64 或 Linux x86_64（glibc 2.28+）的 wheel。用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。
 - Linux x86_64 静态 CLI 面向 Linux 3.2 及以上版本，无需 AVX 或 AVX2。CLI 压缩包内含中英文指南、命令参数说明和 Agent Skill。
 - 在仓库根目录运行 `cargo install --locked --path .` 构建 CLI，运行 `python -m pip install .` 构建 Python 库。
 
@@ -124,6 +124,8 @@ python examples/test_patterns/line_space.py work/lines --variants
 | 渲染窗口或导出预览 | `raster png`、`view html` | `raster.to_mask()`、`raster.write_png()`、`to_svg()`、`write_viewer()` |
 
 处理大文件时，`inventory` 直接扫描记录，无需构造全部几何对象。`clip` 通过两遍扫描跳过窗口外的阵列区块。参见[筛层基准](docs/benchmarks.md)和[一亿次放置的视窗测试](desktop/benchmark.md)。
+
+**0.9.0** 支持对同一文件反复裁片时复用磁盘索引。可用 `clip --index mask.lti`、Python `ClipIndex` 或 `TileStore(..., index="mask.lti")`。指纹核对、预算与磁盘开销见[索引裁片与 MCP 预演](docs/zh-CN/engineering.md)。
 
 | SiEPIC openEBL 硅光 MZI 直接渲染 PNG | NumPy 二维数组转为 OASIS（KLayout 打开效果） |
 | :---: | :---: |
@@ -223,7 +225,7 @@ fn extract() -> layouttk::Result<()> {
 }
 ```
 
-`layouttk::file_workflows::{inventory, verify, clip_file}` 提供文件扫描、交付核验和两遍扫描裁片功能。[Rust API](https://docs.rs/layouttk/0.8.0/layouttk/)
+`layouttk::file_workflows::{inventory, verify, clip_file}` 提供文件扫描、交付核验和两遍扫描裁片功能。[Rust API](https://docs.rs/layouttk/0.9.0/layouttk/)
 
 </details>
 

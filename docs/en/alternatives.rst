@@ -6,7 +6,7 @@ and conversion. The Python 3.11+ library, Rust crate, standalone CLI and
 optional local MCP server run without a display. Engineers can migrate
 ``gdspy`` and ``gdstk`` scripts and use KLayout to check the results.
 
-Version 0.8.0 supports SVG and offline HTML previews, a separate native
+Version 0.9.0 supports SVG and offline HTML previews, a separate native
 :doc:`desktop viewer <desktop>` and
 Python workflows for :doc:`test patterns <test-patterns>`,
 :doc:`photonic devices <photonics-design>` and :doc:`handoff checks <handoff>`.
@@ -131,7 +131,7 @@ How does layouttk differ from KLayout?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use layouttk for scripted generation, layer extraction, clipping and
-conversion preflight. Version 0.8.0 offers SVG and offline HTML exports
+conversion preflight. Version 0.9.0 offers SVG and offline HTML exports
 and a separate native desktop viewer. KLayout
 provides interactive editing, independent read-back and DRC/LVS engines.
 

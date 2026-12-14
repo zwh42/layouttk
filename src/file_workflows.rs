@@ -7,7 +7,45 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::Path;
 
+#[cfg(feature = "maintenance")]
+pub use crate::hierarchy::windows::ClipIndex;
 pub use crate::hierarchy::windows::{ClipOptions, Window, clip_file};
+
+/// Direct records in one output window. References may each place an array.
+#[derive(Serialize)]
+pub struct ClipWindowReport<'a> {
+    pub cell: &'a str,
+    pub window: Window,
+    pub polygons: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub references: Option<usize>,
+}
+
+/// Describe the ordered WIN cells of a clip result, excluding retained definitions.
+pub fn clip_window_reports<'a>(
+    layout: &'a Layout,
+    windows: &[Window],
+    keep_hierarchy: bool,
+) -> Vec<ClipWindowReport<'a>> {
+    windows
+        .iter()
+        .zip(&layout.cells)
+        .map(|(&window, cell)| {
+            let references = keep_hierarchy.then(|| {
+                cell.elements
+                    .iter()
+                    .filter(|e| matches!(e.unadorned(), Element::Reference { .. }))
+                    .count()
+            });
+            ClipWindowReport {
+                cell: &cell.name,
+                window,
+                polygons: cell.elements.len() - references.unwrap_or_default(),
+                references,
+            }
+        })
+        .collect()
+}
 
 #[derive(Default, Serialize)]
 pub struct CellInventory {

@@ -46,3 +46,9 @@ When listed by the server, call `layout_check` with `{"path":"chip.oas","to":"gd
 ## Maintenance in 0.8.0
 
 For a read-only preview, call `layout_doctor` with `{"path":"mask.oas","simplify":true,"deduplicate":true}`. Inspect examples and counts. Deduplication includes references. With explicit user intent and an enabled output root, pass identical options, the returned input_sha256 and a fresh filename to layout_export. Compare report.maintenance to the preview and verify the output separately. Use optimize only with OASIS and fold_cells only with optimize when alias loss is intended. layout_query defaults to 100000 expanded records and placements, subject to the server cap.
+
+## Repeated windows (0.9.0)
+
+Check `layouttk describe --json clip` for `--index`. With the practice chip.oas, run `layouttk clip chip.oas window.oas --top TOP --layer 67/20 --window=260,80,340,150 --index chip.lti --format json`. Confirm WIN_1 covers 3200 DBU² with `layouttk query area window.oas --cell WIN_1`. Repeat with a new output and window. Check `report.index.reused`, `blocks_read` and `blocks`. Choose a fresh trusted cache path for different input bytes, layers, version or read budget. The index may be larger than the source. Use ordinary clip for one-off work.
+
+For the same task, check `layouttk-flow describe` for `clip` and use a single step `{"op":"clip","layers":[[67,20]],"windows":[[[260,80],[340,150]]],"index":"chip.lti"}`. Plan does not create files. Run can create an explicit index even without an output. For MCP use `layout_clip` with `{"path":"chip.oas","cell":"TOP","layers":[[67,20]],"windows":[[[260,80],[340,150]]]}`. With an enabled output root and requested export, repeat those arguments in `layout_export` with the returned input_sha256 and a fresh filename. Compare report.clip with the preview, then read back the file. Do not pass index paths or maintenance flags. Clip omits text and properties.

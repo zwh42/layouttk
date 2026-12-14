@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
-from ._native import Layout, __version__
+from ._native import ClipIndex, Layout, __version__
 from .analysis import _box
 from .spatial import pair
 from .hierarchy import rename_cell
@@ -37,6 +37,7 @@ class TileStore:
         cache,
         *,
         size,
+        index=None,
         layers=None,
         halo=0,
         limit=100_000,
@@ -62,8 +63,16 @@ class TileStore:
         self.sha256 = fingerprint(self.path)
         self._check()
         self.key = json.dumps(
-            [1, __version__, self.sha256, cell, size, halo, self.options]
+            [2, __version__, self.sha256, cell, size, halo, self.options]
         )
+        self.index = None
+        if index is not None:
+            if Path(index).resolve() == self.cache:
+                raise ValueError("clip index must be separate from tile cache")
+            self.index = ClipIndex(
+                self.path, index, layers=self.layers, oas_budget_bytes=oas_budget_bytes
+            )
+            self._check()
         with closing(sqlite3.connect(self.cache)) as conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS tiles (
                 source TEXT, x INTEGER, y INTEGER, data BLOB, digest BLOB,
@@ -102,9 +111,18 @@ class TileStore:
                 else:
                     missing.append(((x, y), window))
             if missing:
-                clip = Layout.clip_file(
-                    self.path, self.cell, [w for _, w in missing], **self.options
-                )
+                windows = [w for _, w in missing]
+                if self.index is None:
+                    clip = Layout.clip_file(
+                        self.path, self.cell, windows, **self.options
+                    )
+                else:
+                    clip, _ = self.index.clip(
+                        self.cell,
+                        windows,
+                        placement_limit=self.options["placement_limit"],
+                        output_vertex_limit=self.options["output_vertex_limit"],
+                    )
                 self._check()
                 with conn:
                     for i, ((x, y), _) in enumerate(missing, 1):

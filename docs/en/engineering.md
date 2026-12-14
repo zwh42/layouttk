@@ -1,6 +1,6 @@
 # Inspect, modify and validate a layout
 
-Install `layouttk==0.8.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.8.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.8.0).
+Install `layouttk==0.9.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.9.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0).
 
 Run the Python example under **Calculate and check** first to create mask.oas in a fresh working directory.
 
@@ -56,7 +56,38 @@ for index, core, tile in store.scan(((0, 0), (100, 100)), workers=2):
     print(index, core, tile.cell_names)
 ```
 
-Each miss uses the two-pass Rust window reader and stores a flat OASIS WIN_1 in root coordinates. The SQLite index includes the full-file SHA-256, version, filters, pitch, halo and budgets. Reopen the same cache to resume. Use `fetch(i,j)` for random access. The scan returns whole aligned tiles intersecting the window. Trim halo and boundary tiles before summing. A halo needs to cover the interaction radius of the operation. Parallelism multiplies per-worker budgets. This is a cache of clipped material, without labels or hierarchy. It does not index raw source offsets. A cold scan reads the source once per batch of missing tiles. A batch shares one set of clip budgets. Set `batch_size` to 1–64 (default 8).
+By default each batch of misses uses the two-pass Rust window reader and stores a flat OASIS WIN_1 in root coordinates. The SQLite index includes the full-file SHA-256, version, filters, pitch, halo and budgets. Reopen the same cache to resume. Use `fetch(i,j)` for random access. The scan returns whole aligned tiles intersecting the window. Trim halo and boundary tiles before summing. A halo needs to cover the interaction radius of the operation. Parallelism multiplies per-worker budgets. This is a cache of clipped material, without labels or hierarchy. It does not index raw source offsets. A batch shares one set of clip budgets. Set `batch_size` to 1–64 (default 8).
+
+### Reuse a source index across different windows (0.9.0)
+
+Use the 0.9.0 CLI and wheel. The examples use mask.oas from **Calculate and check**. A SQLite cache reuses finished tiles. A separate `.lti` file lets new windows share the source decode.
+
+```python
+from layouttk import ClipIndex
+from layouttk.tiles import TileStore
+
+idx = ClipIndex("mask.oas", "mask.lti")
+roi, read = idx.clip("TOP", [((-5, 0), (25, 100)), ((45, 0), (75, 100))])
+print(idx.reused, read, idx.blocks)
+assert roi.cell_names == ["WIN_1", "WIN_2"]
+store = TileStore("mask.oas", "TOP", "windows.sqlite", size=50, halo=5, index="mask.lti")
+for key, core, tile in store.scan(((0, 0), (100, 100)), workers=2, batch_size=1):
+    print(key, core, tile.cell_names)
+```
+
+The first open decodes the source once. Reopening checks all source bytes, the package version, selected layers and OASIS read budget. A mismatch or damaged directory fails without replacing the index. Use a new path after changing the source. An open handle reads a snapshot, including across worker threads. Each request checks the selected blocks before decoding. Use only trusted local files and keep them stable during operations. Checksums detect corruption and do not authenticate a cache.
+
+The index stores compressed material blocks in source order, with up to four local bounding boxes per block, the reference graph and compact repetitions. Entries point into the cache. Interleaved shapes can make most blocks overlap the same window. Allow disk space for the cache, which can exceed a compressed input. Memory includes the graph, block directory, per-worker decoding buffers and output. The encoded directory is limited to 512 MiB and an uncompressed block to 256 MiB. These are separate from the OASIS read budget. Rust exposes `file_workflows::ClipIndex::open` with the `maintenance` feature. Use `index.read_options()` for `ClipOptions.read`. Both indexed and ordinary clipping account for absolute-width GDSII paths in reduced instances.
+
+Save this standalone job as clip.json. Run `layouttk-flow validate clip.json`, `layouttk-flow plan clip.json` and `layouttk-flow run clip.json`. Plan reads the inventory and fingerprint without creating files. Run skips a full in-memory load. Explicit `index` builds a cache even when the layout output is omitted. Inspect `report.results[0].windows` and the optional `index` statistics.
+
+```json
+{"version":1,"input":"mask.oas","cell":"TOP","operations":[{"op":"clip","windows":[[[-5,0],[25,100]],[[45,0],[75,100]]],"index":"mask.lti"}],"output":"pair.oas"}
+```
+
+Use 1–64 pairs of ordered corners in root DBU. Optional fields are `layers`, `keep_hierarchy`, `output_vertex_limit` (4 million), `tolerance_dbu` (0.25) and `oas_budget_bytes` (512 MiB). The job placement `limit` defaults to 100,000. Text and source properties are omitted. Window rows count direct records, with separate reference counts in hierarchical mode.
+
+For MCP, preview `layout_clip` with `{"path":"mask.oas","cell":"TOP","windows":[[[-5,0],[25,100]],[[45,0],[75,100]]]}`. With an enabled output root, pass the same arguments, the returned `input_sha256` and a new `filename` to `layout_export`. Compare `report.clip` to the preview report. MCP always uses two passes, accepts no cache path or maintenance flags for clipping, fixes tolerance at 0.25 DBU, caps output at 4 million vertices and applies the server read and placement limits. The default request limit is 100,000.
 
 ## Design and curves
 

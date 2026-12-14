@@ -18,7 +18,12 @@ milestones cover density, fill, process definitions, pattern search, physical
 connectivity and lithography metrics. See the
 `acceptance matrix (Chinese) <https://github.com/nanoOPC/layouttk/blob/main/docs/development-plan.zh-CN.md>`_.
 
-What ships in 0.8.0
+Version 0.9.0 adds a reusable disk index, standalone clip jobs,
+MCP previews and restricted window exports. See :doc:`engineering` and the
+:doc:`benchmarks` for 1 GiB GDSII and one million OASIS rectangles.
+Raw record reuse and 100 GB validation remain open.
+
+What ships in 0.9.0
 -------------------
 
 * The :doc:`desktop viewer <desktop>` has read-only native interfaces for
@@ -33,7 +38,9 @@ What ships in 0.8.0
   PinRec and DevRec markers.
 * The :doc:`handoff module <handoff>` ties manually supplied external check
   results to the layout digest. Process signoff remains external.
-  Desktop editing, MCP writes and native MULTIGON remain open.
+  macOS supports creating and exporting designs. MCP exports require an
+  explicit output root. Editing existing files on desktop and native
+  MULTIGON exchange remain open.
 
 Capabilities and gaps at the 0.5.1 release
 ------------------------------------------
@@ -104,7 +111,7 @@ choice of exact conversion or rounding.
 Two checks to run today
 -----------------------
 
-Run the 0.8.0 CLI at the repository root with a fresh work directory.
+Run the 0.9.0 CLI at the repository root with a fresh work directory.
 The `public fixtures <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
 include provenance, hashes and licenses.
 

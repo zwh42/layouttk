@@ -2,7 +2,7 @@
 
 用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
 
-按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.8.0。 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
+按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.9.0。 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
 
 ## 从已有版图提取一层
 
@@ -24,7 +24,7 @@
 
 ## 其他安装方式
 
-使用 Node.js 18 及以上版本，可从[三个 CLI 压缩包构建 npm 包](https://github.com/nanoOPC/layouttk/blob/main/docs/releasing.md)，再运行 `npm install -g ./layouttk-0.8.0.tgz`。
+npm 审批通过后，可用 Node.js 18 及以上版本运行 `npx layouttk@0.9.0 --version`，也可用 `npm install -g layouttk@0.9.0` 全局安装。[npm 包](https://www.npmjs.com/package/layouttk)内含 macOS arm64、Linux x64 和 Windows x64 的原生命令行工具，无需 Python 或 Rust。
 
 可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 
@@ -151,6 +151,7 @@ codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts
 
 | 工具 | 参数示例 | 如何读取 `structuredContent` |
 | --- | --- | --- |
+| `layout_clip`（0.9.0） | `{"path":"mask.oas","cell":"TOP","windows":[[[0,0],[40,100]]]}` | 核对 `report.windows` 和 `input_sha256`。导出时，向 `layout_export` 传相同参数、该指纹与新文件名 `filename`。 |
 | `layout_audit` | `{"path":"mask.oas","cell":"TOP","required_layers":[[67,20]],"grid_dbu":5}` | 读取 `report.passes`、`report.missing_layers` 和 `report.grid`。 |
 | `layout_check` | `{"path":"mask.gds","to":"oas","regrid_factor":2}` | 读 `report.can_write` 和逐字段的 `report.diagnostics`。目标格式无法表示时，返回 `status: "error"` 和 `can_write: false`。预检不写文件。 |
 | `layout_verify` | `{"left":"mask.gds","right":"mask.oas","left_top":"TOP","right_top":"TOP","layers":[[67,20]]}` | 完成比较后，`status` 为 `equal` 或 `different`。分别读 `report.geometry_equal`、`report.stored_equal`、`report.cell_differences` 和 `report.layer_differences`。 |
@@ -186,6 +187,15 @@ layouttk clip mask.oas clips-hier.oas --top TOP --layer 67/20 \
 输出为原子写入的一份文件，每个窗口对应 `WIN_1`、`WIN_2` 等单元并保持原根坐标。空窗和重复窗按输入顺序写入 JSON 报告。默认输出平坦多边形（`output_kind: "flat_polygons"`）。加上 `--keep-hierarchy` 后，完全落在窗口内部的子单元及其紧凑规则子阵列会原样保留为引用（`output_kind: "hierarchical"`），仅跨窗口边界的图形会被裁剪。
 
 用 `--output-vertex-limit` 限定输出单元的顶点总数。跨边界的路径和圆按 `--tolerance-dbu` 轮廓化，省略文字与源属性。已在内存中的版图可使用 `analysis.clip_windows`，需要完整保留标签和属性时请使用 `extract`。
+
+**0.9.0** 可运行 `layouttk clip --help` 确认支持 `--index`。输出路径须与输入不同。对相同筛选层和 OASIS 预算的多次裁片，可指定一个新的本地索引路径。
+
+```sh
+layouttk clip mask.oas left.oas --top TOP --window=-5,0,25,100 --index mask.lti --format json
+layouttk clip mask.oas right.oas --top TOP --window=45,0,75,100 --index mask.lti --format json
+```
+
+首次调用解码一次，创建压缩的材料快照。第二次读取源文件字节以核对指纹，只解码索引中可能命中的块。检查 `report.index.reused`、`blocks_read` 和 `blocks`。源内容、版本、筛选层或读取预算变化时请改用新路径。已有索引不会被覆盖。索引可能比输入大，输出失败时已建好的索引仍会保留。只使用可信的本地缓存。省略 `--index` 时沿用两遍裁片。
 
 用[快速入门](getting-started.md)生成的 `pad.oas` 试一次。`7/0` 层上放置后的 `PAD` 完全落在这个窗口内部。
 

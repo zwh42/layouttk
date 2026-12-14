@@ -178,6 +178,11 @@ _Tolerance = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 _Tag = tuple[_U32, _U32]
 _Samples = Annotated[int, Field(strict=True, ge=0, le=1000)]
 _Window = tuple[tuple[int, int], tuple[int, int]]
+_Dbu = Annotated[int, Field(strict=True, ge=-(2**63), le=2**63 - 1)]
+_Corner = tuple[_Dbu, _Dbu]
+_Windows = Annotated[list[tuple[_Corner, _Corner]], Field(min_length=1, max_length=64)]
+_ClipLimit = Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
+_VertexLimit = Annotated[int, Field(strict=True, gt=0, le=4_000_000)]
 
 
 class _Rule(TypedDict):
@@ -300,11 +305,43 @@ class _DiffResult(_TaskResult):
     report: _DiffReport
 
 
+class _Point(TypedDict):
+    x: int
+    y: int
+
+
+class _Bounds(TypedDict):
+    lower: _Point
+    upper: _Point
+
+
+class _WindowResult(TypedDict):
+    cell: str
+    window: _Bounds
+    polygons: int
+    references: NotRequired[int]
+
+
+class _ClipReport(TypedDict):
+    top: str
+    dbu_meters: float
+    dbu_nm: float
+    output_kind: Literal["hierarchical", "flat_polygons"]
+    tolerance_dbu: float
+    windows: list[_WindowResult]
+    retained_cells: NotRequired[int]
+
+
+class _ClipResult(_TaskResult):
+    report: _ClipReport
+
+
 class _Artifact(TypedDict):
     file: str
     sha256: str
     size_bytes: int
     maintenance: NotRequired[_DoctorReport]
+    clip: NotRequired[_ClipReport]
 
 
 class _ExportResult(_TaskResult):
@@ -577,6 +614,48 @@ def _server(
             )
             return result(digest, dict(report, right_sha256=other_hash))
 
+    def clip(
+        path,
+        cell,
+        windows,
+        layers,
+        keep_hierarchy,
+        limit,
+        output_vertex_limit,
+        digest=None,
+    ):
+        return flow.clip_snapshot(
+            source_file(path),
+            cell,
+            windows,
+            layers=layers,
+            keep_hierarchy=keep_hierarchy,
+            limit=min(limit, placement_limit),
+            output_vertex_limit=output_vertex_limit,
+            oas_budget_bytes=oas_budget_bytes,
+            sha256=digest,
+        )
+
+    @server.tool(structured_output=True, annotations=read_only)
+    def layout_clip(
+        path: str,
+        cell: str,
+        windows: _Windows,
+        layers: _Layers | None = None,
+        keep_hierarchy: StrictBool = False,
+        limit: _ClipLimit = 100_000,
+        output_vertex_limit: _VertexLimit = 4_000_000,
+    ) -> _ClipResult:
+        """Preview 1..64 material windows in cell DBU, with lower and upper corners.
+        No text or properties. Output counts are direct records per window. The server
+        placement cap applies. Repeat the options and input_sha256 with layout_export.
+        """
+        with _tool_errors():
+            digest, _, report = clip(
+                path, cell, windows, layers, keep_hierarchy, limit, output_vertex_limit
+            )
+            return result(digest, report)
+
     if output_root is not None:
 
         @server.tool(
@@ -594,10 +673,16 @@ def _server(
             simplify: StrictBool = False,
             deduplicate: StrictBool = False,
             fold_cells: StrictBool = False,
+            windows: _Windows | None = None,
+            layers: _Layers | None = None,
+            keep_hierarchy: StrictBool = False,
+            limit: _ClipLimit = 100_000,
+            output_vertex_limit: _VertexLimit = 4_000_000,
         ) -> _ExportResult:
             """Export to a new basename in the server output directory. Pin the input with layout_query's SHA-256.
             Preview the same flags with layout_doctor first. Optimize requires OASIS.
-            Deduplication includes references. Folding loses alias names. Never overwrites.
+            For a material clip, use cell and windows with the same options as layout_clip,
+            without maintenance flags. Deduplication includes references. Folding loses alias names. Never overwrites.
             """
             with _tool_errors():
                 if (
@@ -606,6 +691,28 @@ def _server(
                     or any(c in filename for c in "/\\:")
                 ):
                     raise ValueError("use a plain output filename")
+                if windows is not None:
+                    if not cell or simplify or deduplicate or optimize or fold_cells:
+                        raise ValueError("clip requires cell and no maintenance flags")
+                    digest, layout, report = clip(
+                        path,
+                        cell,
+                        windows,
+                        layers,
+                        keep_hierarchy,
+                        limit,
+                        output_vertex_limit,
+                        input_sha256,
+                    )
+                    artifact = flow.publish(layout, output_root / filename)
+                    return result(digest, dict(artifact, clip=report))
+                if (
+                    layers is not None
+                    or keep_hierarchy
+                    or limit != 100_000
+                    or output_vertex_limit != 4_000_000
+                ):
+                    raise ValueError("clip options require windows")
                 digest, layout = snapshot(path)
                 if input_sha256 != digest:
                     raise ValueError("input fingerprint mismatch")

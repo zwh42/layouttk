@@ -65,3 +65,17 @@ A separate layouttk 0.2.0 experiment used KLayout to write a single-cell OASIS f
 | 1,000,000 | 1,467,607 | 0.21 s | 4.38 MiB |
 
 These are single measurements on an Apple M4 with the release CLI. Run `layouttk --oas-budget-bytes 4096 clip source.oas output.oas --top TOP --layer 7/0 --window=0,0,5,10` on the two fixtures. The OASIS budget covers retained decoder data. RSS also includes decoder buffers, the process and the output. The experiment uses fixed small output from a flat synthetic source. For datasets with dense window overlap or large compact arrays, measure those workloads separately.
+
+## Repeated window benchmark (0.9.0)
+
+Run `python scripts/benchmark_clip_index.py --format gds --records 16777216` or `python scripts/benchmark_clip_index.py --format oas` with the local release wheel and KLayout. The default inputs have one cell, no arrays, and 10 × 8 DBU rectangles ordered by X with a 20 DBU pitch and varying Y. Each phase opens a fresh process and writes eight different windows of 100 rectangles each. KLayout read each output and checked counts and empty XOR against separately constructed rectangles.
+
+| Input | Input bytes | Index bytes | Two scans per window | Build and clip | Reopen and clip | Peak RSS in phase order (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GDSII, 16,777,216 records | 1,073,741,930 | 322,968,131 | 71.68 s | 7.79 s | 0.55 s | 27.2 / 50.9 / 50.1 |
+| OASIS, 1,000,000 records | 3,472,996 | 18,435,591 | 1.99 s | 0.41 s | 0.012 s | 29.1 / 31.3 / 28.9 |
+| GDSII, 1,000,000 interleaved records | 64,000,110 | 20,977,257 | 2.68 s | 0.47 s | 0.039 s | 27.4 / 29.3 / 29.2 |
+
+Single runs on macOS arm64 with Python 3.11.15, Rust 1.100.1 and KLayout 0.30.14 on December 14, 2026. Times include opening the index once per phase. Reopening includes checking the complete source fingerprint. RSS includes the interpreter. Generation and verification are separate. The OS file cache was not flushed. Parts of the 1 GiB run overlapped other builds and tests, so timings are indicative. The 1 GiB GDSII requests read 13 blocks in total from a directory of 39,517. Interleaved records can reduce pruning. The OASIS index used more disk than its input.
+
+Use `--format gds --interleaved` to have layouttk write the same geometry in alternating order from opposite ends of the X range. Up to four local boxes per block avoid false hits in the central gap. The eight requests read 10 blocks in total, down from 7,822 with a single box in the prototype. Arbitrary ordering can still require every block.

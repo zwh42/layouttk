@@ -2,7 +2,7 @@
 
 Use `layouttk` to inspect GDSII files (`.gds`, `.gdsii`) and OASIS files (`.oas`, `.oasis`), extract layer pairs, convert formats, or clip a layout window. Run `inventory` first to find the top cell, layers, and physical grid spacing.
 
-Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.8.0. [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
+Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.9.0. [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
 
 ## Extract one layer from an existing layout
 
@@ -24,7 +24,7 @@ Try three complete tasks with the standalone CLI. Extract a layer for delivery, 
 
 ## Other ways to install
 
-With Node.js 18 or later, [build a local npm package](https://github.com/nanoOPC/layouttk/blob/main/docs/en/releasing.md) from the three CLI archives, then run `npm install -g ./layouttk-0.8.0.tgz`.
+After npm approval, use Node.js 18 or later to run `npx layouttk@0.9.0 --version` or install globally with `npm install -g layouttk@0.9.0`. The [npm package](https://www.npmjs.com/package/layouttk) includes native CLIs for macOS arm64, Linux x64 and Windows x64. No Python or Rust installation is required.
 
 With Rust installed, you can run `cargo install layouttk --locked`.
 
@@ -96,11 +96,11 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.8.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.8.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.8.0/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.9.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.9.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.9.0/layouttk/guides/raster_images/).
 
 ### Convert OASIS to GDSII
 
-Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.8.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
+Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.9.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
 
 ```sh
 layouttk check mask.oas --to gds --json
@@ -151,6 +151,7 @@ Check the server's tool list before use. See [engineering jobs](https://github.c
 
 | Tool | Example arguments | Read from `structuredContent` |
 | --- | --- | --- |
+| `layout_clip` (0.9.0) | `{"path":"mask.oas","cell":"TOP","windows":[[[0,0],[40,100]]]}` | Read `report.windows` and `input_sha256`. For export, repeat these arguments with that digest and a new `filename` in `layout_export`. |
 | `layout_audit` | `{"path":"mask.oas","cell":"TOP","required_layers":[[67,20]],"grid_dbu":5}` | Inspect `report.passes`, `report.missing_layers` and `report.grid`. |
 | `layout_check` | `{"path":"mask.gds","to":"oas","regrid_factor":2}` | `report.can_write` and field-level `report.diagnostics`. A target constraint gives `status: "error"` and `can_write: false`. The server creates no file. |
 | `layout_verify` | `{"left":"mask.gds","right":"mask.oas","left_top":"TOP","right_top":"TOP","layers":[[67,20]]}` | `status` is `equal` or `different`. Check `report.geometry_equal`, `report.stored_equal`, `report.cell_differences` and `report.layer_differences` separately. |
@@ -187,7 +188,16 @@ Output is one atomically replaced file with window cells `WIN_1`, `WIN_2`, and s
 
 Use `--output-vertex-limit` to limit the total stored vertices across output cells. Paths and circles clipped at boundaries are outlined at `--tolerance-dbu`, and labels and source properties are omitted. Use the in-memory `analysis.clip_windows` for already loaded layouts and `extract` when you need full labels and properties.
 
-Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.8.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
+**New in 0.9.0.** Check `layouttk clip --help` for `--index`. Use a different output from the input. For repeated requests with the same layers and OASIS budget, choose a fresh local cache path.
+
+```sh
+layouttk clip mask.oas left.oas --top TOP --window=-5,0,25,100 --index mask.lti --format json
+layouttk clip mask.oas right.oas --top TOP --window=45,0,75,100 --index mask.lti --format json
+```
+
+The first call decodes once and creates a compressed material snapshot. The second reads the source bytes to check its fingerprint and decodes only candidate blocks from the index. Inspect `report.index.reused`, `blocks_read` and `blocks`. A different source, version, layer selection or read budget requires a new cache path. The index is never replaced. It can outlive a failed output operation and may be larger than the input. Use trusted local caches only. Omit `--index` for ordinary two-pass clipping.
+
+Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.9.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
 
 ```sh
 layouttk clip mask.oas roi-hier.oas --top TOP --layer 7/0 --window=1900,2900,3100,3600 --keep-hierarchy --format json

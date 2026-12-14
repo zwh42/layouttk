@@ -2,6 +2,7 @@
 
 from . import hierarchy
 from ._native import (
+    ClipIndex,
     Layout,
     LayoutError,
     UnsupportedFeatureError,
@@ -42,6 +43,7 @@ from . import analysis, handoff, patterns, photonics, raster, shapes, templates
 __all__ = [
     "analysis",
     "Cell",
+    "ClipIndex",
     "Curve",
     "FlexPath",
     "GdsWriter",

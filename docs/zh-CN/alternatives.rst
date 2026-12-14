@@ -3,7 +3,7 @@ layouttk 与 gdspy、gdstk、KLayout 对比与选型
 
 **layouttk** 用同一套 Rust 内核生成、检查和转换 GDSII 与 OASIS 版图。Python 3.11+ 库、Rust crate、独立 CLI 和可选的本地 MCP 服务均可在无显示环境运行。工程师可以迁移 ``gdspy`` 和 ``gdstk`` 脚本，再用 KLayout 独立核验结果。
 
-0.8.0 支持 SVG 和离线 HTML 预览，还提供独立的 :doc:`桌面查看器 <desktop>`，以及用 Python 生成 :doc:`测试图形 <test-patterns>`、连接 :doc:`光子器件 <photonics-design>` 和 :doc:`核对交付文件 <handoff>` 的工作流。
+0.9.0 支持 SVG 和离线 HTML 预览，还提供独立的 :doc:`桌面查看器 <desktop>`，以及用 Python 生成 :doc:`测试图形 <test-patterns>`、连接 :doc:`光子器件 <photonics-design>` 和 :doc:`核对交付文件 <handoff>` 的工作流。
 
 核心能力对比
 ------------
@@ -96,7 +96,7 @@ gdspy 停止维护后，Python 处理 GDSII 和 OASIS 版图应该用什么？
 layouttk 和 KLayout 有什么区别？可以一起用吗？
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.8.0 支持导出 SVG 和离线 HTML，还提供独立的桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。
+可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.9.0 支持导出 SVG 和离线 HTML，还提供独立的桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。
 
 如何把 OASIS 无损转换为 GDSII，避免静默丢数据？
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -118,7 +118,7 @@ AI Coding Agent 如何在离线或内网环境中稳定调用 layouttk？
 
 独立 CLI 支持结构化 ``--format json`` 输出、JSONL 顺序批处理 ``layouttk batch``、离线参数自省 ``layouttk describe --json``、内置中英文手册 ``layouttk guide`` 以及随包附带的 Agent Skill（``.agents/skills/layouttk/SKILL.md``）。Linux x86_64 静态 musl、macOS arm64 与 Windows x64 发行包均无需 Python、Rust 或联网即可运行。
 
-本地 MCP 服务默认只读。0.8.0 可显式设置输出目录以启用新文件导出。可以用 ``layout_metadata`` 查询元数据，用 ``layout_check`` 预检格式和 ``layout_verify`` 比较版图。写文件使用 CLI 或 Python。详见 :doc:`command-line`。
+本地 MCP 服务默认只读。0.9.0 可显式设置输出目录以启用新文件导出。可以用 ``layout_metadata`` 查询元数据，用 ``layout_check`` 预检格式和 ``layout_verify`` 比较版图。写文件使用 CLI 或 Python。详见 :doc:`command-line`。
 
 延伸阅读
 --------

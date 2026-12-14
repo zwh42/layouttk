@@ -1,3 +1,8 @@
+#[cfg(feature = "maintenance")]
+mod index;
+#[cfg(feature = "maintenance")]
+pub use index::ClipIndex;
+
 use super::{
     Cell, Placement, Position, as_point, compose, linear, repeat_count, transform_element,
 };
@@ -68,6 +73,7 @@ impl Window {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "maintenance", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Aabb {
     pub(super) min_x: i128,
     pub(super) min_y: i128,
@@ -145,6 +151,15 @@ impl Aabb {
             }
         }
         Ok(out.expect("four corners"))
+    }
+
+    fn placed(self, placement: Placement, abs_pad: i128) -> Result<Self> {
+        let hull = self.transform(placement)?;
+        Ok(if placement.transform.magnification < 1.0 {
+            hull.pad(abs_pad)
+        } else {
+            hull
+        })
     }
 
     pub(super) fn expand_local_repetition(self, rep: &Repetition) -> Self {
@@ -606,7 +621,7 @@ fn flat_placements(
     let limit_msg = format!("clip placement expansion exceeds limit {limit}");
     while let Some((cell, placement)) = stack.pop() {
         if let Some(local_bb) = local_bounds[cell] {
-            let placed_local = local_bb.transform(placement)?;
+            let placed_local = local_bb.placed(placement, cell_abs_pad[cell])?;
             if placed_local.overlaps_any(windows) {
                 result[cell].push(placement);
             }
@@ -734,7 +749,7 @@ fn hierarchical_plan(
         let mut stack = vec![(root, Placement::identity())];
         while let Some((cell, placement)) = stack.pop() {
             if let Some(local_bb) = local_bounds[cell] {
-                let placed_local = local_bb.transform(placement)?;
+                let placed_local = local_bb.placed(placement, cell_abs_pad[cell])?;
                 if placed_local.overlaps_window(window) {
                     straddling[cell].push((placement, w_idx));
                 }
@@ -1063,12 +1078,7 @@ fn clip_element_at_placement(
     };
 
     if rep.is_none() {
-        let hull = base_bb.transform(placement)?;
-        let hull = if abs_pad > 0 && placement.transform.magnification < 1.0 {
-            hull.pad(abs_pad)
-        } else {
-            hull
-        };
+        let hull = base_bb.placed(placement, abs_pad)?;
         if !hull.overlaps_any(active_windows) {
             return Ok(());
         }
@@ -1123,6 +1133,38 @@ pub fn clip_file(
     windows: &[Window],
     options: ClipOptions<'_>,
 ) -> Result<Layout> {
+    validate_clip(windows, &options)?;
+    let mut file = File::open(path)?;
+    let mut first = Sha1::new();
+    let plan = ClipPlan::scan(
+        HashedInput {
+            file: &mut file,
+            hash: &mut first,
+        },
+        options.read,
+        |_, _, _, _| Ok(()),
+    )?;
+    let read = options.read;
+    plan.clip(top, windows, options, |selected, _, filter| {
+        let mut second = Sha1::new();
+        file.rewind()?;
+        read.read_filtered_cells(
+            HashedInput {
+                file: &mut file,
+                hash: &mut second,
+            },
+            true,
+            Some(selected),
+            filter,
+        )?;
+        if first.finalize() != second.finalize() {
+            return Err(Error::invalid("input changed between the two clip scans"));
+        }
+        Ok(())
+    })
+}
+
+fn validate_clip(windows: &[Window], options: &ClipOptions<'_>) -> Result<()> {
     if windows.is_empty() || options.placement_limit == 0 || options.output_vertex_limit == 0 {
         return Err(Error::invalid(
             "clip requires windows and positive resource limits",
@@ -1132,229 +1174,261 @@ pub fn clip_file(
         return Err(Error::invalid("tolerance must be positive and finite"));
     }
 
-    let mut file = File::open(path)?;
-    let mut first = Sha1::new();
-    let mut local_bounds: Vec<Option<Aabb>> = Vec::new();
-    let mut local_abs_pad: Vec<i128> = Vec::new();
-    let (graph, _) = options.read.read_filtered(
-        HashedInput {
-            file: &mut file,
-            hash: &mut first,
-        },
-        false,
-        &mut |cell, element| {
+    Ok(())
+}
+
+// Both file scans and indexed reads use this same placement and output plan.
+#[cfg_attr(feature = "maintenance", derive(serde::Serialize, serde::Deserialize))]
+struct ClipPlan {
+    graph: Layout,
+    local_bounds: Vec<Option<Aabb>>,
+    local_abs_pad: Vec<i128>,
+}
+
+type BlockTest<'a> = dyn Fn(usize, Aabb, i128) -> Result<bool> + 'a;
+
+impl ClipPlan {
+    fn scan(
+        input: impl Read,
+        read: ReadOptions<'_>,
+        mut observe: impl FnMut(usize, &Element, Option<Aabb>, i128) -> Result<()>,
+    ) -> Result<Self> {
+        let mut local_bounds: Vec<Option<Aabb>> = Vec::new();
+        let mut local_abs_pad: Vec<i128> = Vec::new();
+        let (graph, _) = read.read_filtered(input, false, &mut |cell, element| {
             if cell >= local_bounds.len() {
                 local_bounds.resize(cell + 1, None);
                 local_abs_pad.resize(cell + 1, 0);
             }
             if material(element) {
                 let (bb, abs_pad) = shape_bounds_and_abs_pad(element);
+                observe(cell, element, bb, abs_pad)?;
                 if let Some(bb) = bb {
                     Aabb::include_option(&mut local_bounds[cell], bb);
                 }
                 local_abs_pad[cell] = local_abs_pad[cell].max(abs_pad);
             }
             Ok(matches!(element.unadorned(), Element::Reference { .. }))
-        },
-    )?;
-    local_bounds.resize(graph.cells.len(), None);
-    local_abs_pad.resize(graph.cells.len(), 0);
-    let (cell_bounds, cell_abs_pad) = compute_cell_bounds(&graph, &local_bounds, &local_abs_pad)?;
-
-    let mut output = Layout::new("CLIPS", graph.dbu_meters)?;
-    for index in 1..=windows.len() {
-        output.add_cell(format!("WIN_{index}"))?;
+        })?;
+        local_bounds.resize(graph.cells.len(), None);
+        local_abs_pad.resize(graph.cells.len(), 0);
+        Ok(Self {
+            graph,
+            local_bounds,
+            local_abs_pad,
+        })
     }
 
-    if !options.keep_hierarchy {
-        let placements = flat_placements(
-            &graph,
+    fn clip(
+        &self,
+        top: &str,
+        windows: &[Window],
+        options: ClipOptions<'_>,
+        scan: impl FnOnce(&[bool], &BlockTest<'_>, &mut crate::ElementFilter<'_>) -> Result<()>,
+    ) -> Result<Layout> {
+        let Self {
+            graph,
+            local_bounds,
+            local_abs_pad,
+        } = self;
+        let (cell_bounds, cell_abs_pad) = compute_cell_bounds(graph, local_bounds, local_abs_pad)?;
+        let mut output = Layout::new("CLIPS", graph.dbu_meters)?;
+        for index in 1..=windows.len() {
+            output.add_cell(format!("WIN_{index}"))?;
+        }
+
+        if !options.keep_hierarchy {
+            let placements = flat_placements(
+                graph,
+                top,
+                local_bounds,
+                &cell_bounds,
+                &cell_abs_pad,
+                windows,
+                options.placement_limit,
+            )?;
+            let selected_cells: Vec<bool> = placements.iter().map(|v| !v.is_empty()).collect();
+            let mut target = Output {
+                windows,
+                cells: &mut output.cells,
+                remaining: options.output_vertex_limit,
+            };
+            scan(
+                &selected_cells,
+                &|cell, bb, pad| {
+                    for &placement in &placements[cell] {
+                        if bb.placed(placement, pad)?.overlaps_any(windows) {
+                            return Ok(true);
+                        }
+                    }
+                    Ok(false)
+                },
+                &mut |cell, element| {
+                    let Some(cell_placements) =
+                        placements.get(cell).filter(|values| !values.is_empty())
+                    else {
+                        return Ok(false);
+                    };
+                    if !material(element) {
+                        return Ok(false);
+                    }
+                    for &p in cell_placements {
+                        clip_element_at_placement(
+                            element,
+                            p,
+                            windows,
+                            None,
+                            options.placement_limit,
+                            options.tolerance_dbu,
+                            &mut target,
+                        )?;
+                    }
+                    Ok(false)
+                },
+            )?;
+
+            return Ok(output);
+        }
+
+        // Hierarchy-preserving mode.
+        let plan = hierarchical_plan(
+            graph,
             top,
-            &local_bounds,
+            local_bounds,
             &cell_bounds,
             &cell_abs_pad,
             windows,
             options.placement_limit,
         )?;
-        let selected_cells: Vec<bool> = placements.iter().map(|v| !v.is_empty()).collect();
+
+        // Allocate collision-free names for retained source cells (WIN_1..=WIN_N are reserved).
+        let mut reserved: BTreeSet<String> =
+            (1..=windows.len()).map(|i| format!("WIN_{i}")).collect();
+        for (ci, keep) in plan.retain_full.iter().enumerate() {
+            if *keep && !reserved.contains(&graph.cells[ci].name) {
+                reserved.insert(graph.cells[ci].name.clone());
+            }
+        }
+        let mut cell_name_map: BTreeMap<usize, String> = BTreeMap::new();
+        let mut retained_out_idx: Vec<Option<usize>> = vec![None; graph.cells.len()];
+        for (ci, keep) in plan.retain_full.iter().enumerate() {
+            if !*keep {
+                continue;
+            }
+            let orig = &graph.cells[ci].name;
+            let final_name = if (1..=windows.len()).any(|i| format!("WIN_{i}") == *orig) {
+                let mut allocated = String::new();
+                for suffix in 1u64.. {
+                    let candidate = format!("{orig}_{suffix}");
+                    if reserved.insert(candidate.clone()) {
+                        allocated = candidate;
+                        break;
+                    }
+                }
+                allocated
+            } else {
+                orig.clone()
+            };
+            cell_name_map.insert(ci, final_name.clone());
+            output.add_cell(&final_name)?;
+            retained_out_idx[ci] = Some(output.cells.len() - 1);
+        }
+
+        // Map source cell names to their retained output names for reference rewrites.
+        let src_index: HashMap<_, _> = graph
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.name.as_str(), i))
+            .collect();
+        for (ci, out_idx) in retained_out_idx.iter().enumerate() {
+            let Some(out_idx) = *out_idx else {
+                continue;
+            };
+            for e in &graph.cells[ci].elements {
+                if let Element::Reference {
+                    cell: target_name,
+                    origin,
+                    transform,
+                    array,
+                } = e.unadorned()
+                {
+                    let ti = src_index[target_name.as_str()];
+                    output.cells[out_idx].elements.push(Element::Reference {
+                        cell: cell_name_map[&ti].clone(),
+                        origin: *origin,
+                        transform: *transform,
+                        array: array.clone(),
+                    });
+                }
+            }
+        }
+        for (w_idx, refs) in plan.kept_refs.into_iter().enumerate() {
+            for (ti, origin, transform, array) in refs {
+                output.cells[w_idx].elements.push(Element::Reference {
+                    cell: cell_name_map[&ti].clone(),
+                    origin,
+                    transform,
+                    array,
+                });
+            }
+        }
+
+        let selected_cells: Vec<bool> = (0..graph.cells.len())
+            .map(|ci| plan.retain_full[ci] || !plan.straddling[ci].is_empty())
+            .collect();
+
         let mut target = Output {
             windows,
             cells: &mut output.cells,
             remaining: options.output_vertex_limit,
         };
-        let mut second = Sha1::new();
-        file.rewind()?;
-        options.read.read_filtered_cells(
-            HashedInput {
-                file: &mut file,
-                hash: &mut second,
+        scan(
+            &selected_cells,
+            &|cell, bb, pad| {
+                if plan.retain_full[cell] {
+                    return Ok(true);
+                }
+                for &(placement, i) in &plan.straddling[cell] {
+                    if bb.placed(placement, pad)?.overlaps_window(windows[i]) {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
             },
-            true,
-            Some(&selected_cells),
             &mut |cell, element| {
-                let Some(cell_placements) =
-                    placements.get(cell).filter(|values| !values.is_empty())
-                else {
-                    return Ok(false);
-                };
                 if !material(element) {
                     return Ok(false);
                 }
-                for &p in cell_placements {
-                    clip_element_at_placement(
-                        element,
-                        p,
-                        windows,
-                        None,
-                        options.placement_limit,
-                        options.tolerance_dbu,
-                        &mut target,
-                    )?;
+                if let Some(out_idx) = retained_out_idx.get(cell).copied().flatten() {
+                    let cost = element_vertex_cost(element);
+                    target.remaining = target
+                        .remaining
+                        .checked_sub(cost)
+                        .ok_or_else(|| Error::invalid("clip output vertex budget exceeded"))?;
+                    target.cells[out_idx]
+                        .elements
+                        .push(element.unadorned().clone());
+                }
+                if let Some(placements) = plan.straddling.get(cell) {
+                    for &(p, w_idx) in placements {
+                        clip_element_at_placement(
+                            element,
+                            p,
+                            windows,
+                            Some(w_idx),
+                            options.placement_limit,
+                            options.tolerance_dbu,
+                            &mut target,
+                        )?;
+                    }
                 }
                 Ok(false)
             },
         )?;
-        if first.finalize() != second.finalize() {
-            return Err(Error::invalid("input changed between the two clip scans"));
-        }
-        return Ok(output);
-    }
 
-    // Hierarchy-preserving mode.
-    let plan = hierarchical_plan(
-        &graph,
-        top,
-        &local_bounds,
-        &cell_bounds,
-        &cell_abs_pad,
-        windows,
-        options.placement_limit,
-    )?;
-
-    // Allocate collision-free names for retained source cells (WIN_1..=WIN_N are reserved).
-    let mut reserved: BTreeSet<String> = (1..=windows.len()).map(|i| format!("WIN_{i}")).collect();
-    for (ci, keep) in plan.retain_full.iter().enumerate() {
-        if *keep && !reserved.contains(&graph.cells[ci].name) {
-            reserved.insert(graph.cells[ci].name.clone());
-        }
+        Ok(output)
     }
-    let mut cell_name_map: BTreeMap<usize, String> = BTreeMap::new();
-    let mut retained_out_idx: Vec<Option<usize>> = vec![None; graph.cells.len()];
-    for (ci, keep) in plan.retain_full.iter().enumerate() {
-        if !*keep {
-            continue;
-        }
-        let orig = &graph.cells[ci].name;
-        let final_name = if (1..=windows.len()).any(|i| format!("WIN_{i}") == *orig) {
-            let mut allocated = String::new();
-            for suffix in 1u64.. {
-                let candidate = format!("{orig}_{suffix}");
-                if reserved.insert(candidate.clone()) {
-                    allocated = candidate;
-                    break;
-                }
-            }
-            allocated
-        } else {
-            orig.clone()
-        };
-        cell_name_map.insert(ci, final_name.clone());
-        output.add_cell(&final_name)?;
-        retained_out_idx[ci] = Some(output.cells.len() - 1);
-    }
-
-    // Map source cell names to their retained output names for reference rewrites.
-    let src_index: HashMap<_, _> = graph
-        .cells
-        .iter()
-        .enumerate()
-        .map(|(i, c)| (c.name.as_str(), i))
-        .collect();
-    for (ci, out_idx) in retained_out_idx.iter().enumerate() {
-        let Some(out_idx) = *out_idx else {
-            continue;
-        };
-        for e in &graph.cells[ci].elements {
-            if let Element::Reference {
-                cell: target_name,
-                origin,
-                transform,
-                array,
-            } = e.unadorned()
-            {
-                let ti = src_index[target_name.as_str()];
-                output.cells[out_idx].elements.push(Element::Reference {
-                    cell: cell_name_map[&ti].clone(),
-                    origin: *origin,
-                    transform: *transform,
-                    array: array.clone(),
-                });
-            }
-        }
-    }
-    for (w_idx, refs) in plan.kept_refs.into_iter().enumerate() {
-        for (ti, origin, transform, array) in refs {
-            output.cells[w_idx].elements.push(Element::Reference {
-                cell: cell_name_map[&ti].clone(),
-                origin,
-                transform,
-                array,
-            });
-        }
-    }
-
-    let selected_cells: Vec<bool> = (0..graph.cells.len())
-        .map(|ci| plan.retain_full[ci] || !plan.straddling[ci].is_empty())
-        .collect();
-
-    let mut target = Output {
-        windows,
-        cells: &mut output.cells,
-        remaining: options.output_vertex_limit,
-    };
-    let mut second = Sha1::new();
-    file.rewind()?;
-    options.read.read_filtered_cells(
-        HashedInput {
-            file: &mut file,
-            hash: &mut second,
-        },
-        true,
-        Some(&selected_cells),
-        &mut |cell, element| {
-            if !material(element) {
-                return Ok(false);
-            }
-            if let Some(out_idx) = retained_out_idx.get(cell).copied().flatten() {
-                let cost = element_vertex_cost(element);
-                target.remaining = target
-                    .remaining
-                    .checked_sub(cost)
-                    .ok_or_else(|| Error::invalid("clip output vertex budget exceeded"))?;
-                target.cells[out_idx]
-                    .elements
-                    .push(element.unadorned().clone());
-            }
-            if let Some(placements) = plan.straddling.get(cell) {
-                for &(p, w_idx) in placements {
-                    clip_element_at_placement(
-                        element,
-                        p,
-                        windows,
-                        Some(w_idx),
-                        options.placement_limit,
-                        options.tolerance_dbu,
-                        &mut target,
-                    )?;
-                }
-            }
-            Ok(false)
-        },
-    )?;
-    if first.finalize() != second.finalize() {
-        return Err(Error::invalid("input changed between the two clip scans"));
-    }
-    Ok(output)
 }
 
 impl Layout {
