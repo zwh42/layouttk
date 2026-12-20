@@ -4,13 +4,13 @@
 
 ## 下一阶段
 
-[完整开发计划和验收矩阵](https://github.com/nanoOPC/layouttk/blob/main/docs/development-plan.zh-CN.md)覆盖空间测量、诊断和修复、超大文件、轻量 DRC、层级压缩、参数化布线、曲线和掩模、Agent 工作流与 EL8 桌面兼容。候选版本仅用于排期。
+[完整开发计划和验收矩阵](https://github.com/zwh42/layouttk/blob/main/docs/development-plan.zh-CN.md)覆盖空间测量、诊断和修复、超大文件、轻量 DRC、层级压缩、参数化布线、曲线和掩模、Agent 工作流与 EL8 桌面兼容。候选版本仅用于排期。
 
 0.9.0 已支持[跨窗口复用磁盘索引](engineering.md)、单步裁片任务、MCP 裁片预演和受限导出。已对 1 GiB 非阵列 GDSII 和百万图形 OASIS 独立读回。原始记录复用与百 GB 验收仍待完成。
 
 ## 0.9.0 交付范围
 
-- [桌面审图](desktop.rst)已有 macOS SwiftUI、Windows WPF 和 Linux GTK4 三个只读界面。Rust 内核提供带索引的视口查询、版图比较和格式预检。在[一亿次放置的阵列基准](https://github.com/nanoOPC/layouttk/blob/main/desktop/benchmark.md)中，两种格式分别验证了 64 个小视窗。MCP 新增只读工具 `layout_check` 和 `layout_verify`。
+- [桌面审图](desktop.rst)已有 macOS SwiftUI、Windows WPF 和 Linux GTK4 三个只读界面。Rust 内核提供带索引的视口查询、版图比较和格式预检。在[一亿次放置的阵列基准](https://github.com/zwh42/layouttk/blob/main/desktop/benchmark.md)中，两种格式分别验证了 64 个小视窗。MCP 新增只读工具 `layout_check` 和 `layout_verify`。
 - Python 的 `patterns` 可生成[线宽与间距测试版图](test-patterns.rst)和清单。`photonics` 支持[按端口连接器件](photonics-design.rst)，可写入和读回 PinRec 与 DevRec 标记。
 - [交付核对](handoff.rst)模块 `handoff` 将人工提供的外部检查结果关联到版图文件摘要。工艺签核仍由外部完成。macOS 可新建设计并导出，MCP 可显式启用新文件导出。已有文件的桌面编辑和原生 MULTIGON 仍待开发。
 
@@ -27,20 +27,20 @@
 | 处理曲线与跨格式交付 | 支持 OASIS 1.0 原生圆、重复、名称表和类型化属性。路径构造可按容差采样，目标编码器能诊断不可表示的字段。 | 原生 MULTIGON 需单独的模型和编解码。转成多边形时需要可量测的误差界限。 |
 | 准备流片文件 | `check` 预检目标编码，`verify` 分开比较放置几何和存储记录。 | 需要按选定工艺核对层表、制造网格、顶层和交付清单，关联代工方要求的外部验证结果。 |
 
-[gdspy 功能对照](https://github.com/nanoOPC/layouttk/blob/main/docs/gdspy-coverage.md) · [迁移与互操作](interoperability.md) · [Python 构建示例](python-workflows.md) · [硅光交付约定](silicon-photonics.md)
+[gdspy 功能对照](https://github.com/zwh42/layouttk/blob/main/docs/gdspy-coverage.md) · [迁移与互操作](interoperability.md) · [Python 构建示例](python-workflows.md) · [硅光交付约定](silicon-photonics.md)
 
 ## 一个内核，四种使用方式
 
 Rust 内核和公开 crate 负责文件、层级、几何、网格换算和目标格式校验。存储坐标使用有符号整数数据库单位（DBU）。每个结果都应能说明一个 DBU 的物理长度、选定的根单元和层，以及坐标属于单元定义还是放置后的实例。跨网格时显式选择精确换算或舍入。
 
 - **PyPI 库**供工程师构建和编辑设计。`pip install layouttk` 提供 Python 3.11+ 库。NumPy、PyTorch、图像和 MCP 按需安装。
-- **独立 CLI**供终端、CI 和离线服务器使用，单独分发。保留已有参数、退出码、`--format json` 与 JSONL `batch`。仓库 [Skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) 提供可重放的操作示例。
-- **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。0.7.0 新增只读 `layout_audit`，按根统计阵列并检查缺层和坐标。参见 [KLayout 调研](https://github.com/nanoOPC/layouttk/blob/main/docs/klayout-research.zh-CN.md)和[设计](https://github.com/nanoOPC/layouttk/blob/main/docs/klayout-design.zh-CN.md)。0.9.0  [Agent 工作流](engineering.md)也提供输入指纹和受限的新文件导出。
+- **独立 CLI**供终端、CI 和离线服务器使用，单独分发。保留已有参数、退出码、`--format json` 与 JSONL `batch`。仓库 [Skill](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) 提供可重放的操作示例。
+- **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。0.7.0 新增只读 `layout_audit`，按根统计阵列并检查缺层和坐标。参见 [KLayout 调研](https://github.com/zwh42/layouttk/blob/main/docs/klayout-research.zh-CN.md)和[设计](https://github.com/zwh42/layouttk/blob/main/docs/klayout-design.zh-CN.md)。0.9.0  [Agent 工作流](engineering.md)也提供输入指纹和受限的新文件导出。
 - **独立桌面 GUI** 通过 GitHub Releases 单独分发。只读界面管理视口、图层样式和选择状态。macOS 另有新建设计与导出入口。Python、CLI 和 MCP 仍可在无显示环境中运行。
 
 ## 两个现在就能复验的案例
 
-在仓库根目录使用 0.9.0 CLI，输出放在新的工作目录。样本来源、哈希和许可见[公开版图清单](https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts)。
+在仓库根目录使用 0.9.0 CLI，输出放在新的工作目录。样本来源、哈希和许可见[公开版图清单](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts)。
 
 ```sh
 mkdir -p work
@@ -69,13 +69,13 @@ layouttk check tests/fixtures/public_layouts/openebl-mzi.oas --to gds --json
 - **产物**包括生成脚本、GDSII、OASIS 和清单。每行清单记录编号、子单元、顶层原点、线宽、间距和层。重跑时相同参数应得到同一组编号和几何。
 - **独立读回**时，用 KLayout 从参数表构造参照，逐层 XOR 应为空。读回 9 组、90 条线，`1/0` 总面积为 90 µm²。100 nm 线宽、150 nm 间距的一组横跨 `10 × 100 + 9 × 150 = 2350` nm。逐个核对编号、位置和引用。
 - **脚本迁移**用同一参数表对照 gdspy 的 GDSII 和 gdstk 的 GDSII、OASIS。固定物理网格，增加一组旋转阵列，分别核对步距、方向、标签和逐层几何。记录需要改写的 API 和无法保留的字段。
-- **反例测试**将原件分别与两份修改过的副本做全层比较。只改一个 TEXT 编号时，`geometry_equal` 为真，`stored_equal` 为假，报告指出文字所在单元。把一条竖线水平移动 1 DBU 时，总面积不变，`1/0` 层的 XOR 面积应为 20,000 DBU²。参见[模板测试](https://github.com/nanoOPC/layouttk/blob/main/tests/test_mask_templates.py)。
+- **反例测试**将原件分别与两份修改过的副本做全层比较。只改一个 TEXT 编号时，`geometry_equal` 为真，`stored_equal` 为假，报告指出文字所在单元。把一条竖线水平移动 1 DBU 时，总面积不变，`1/0` 层的 XOR 面积应为 20,000 DBU²。参见[模板测试](https://github.com/zwh42/layouttk/blob/main/tests/test_mask_templates.py)。
 
 ### 2. 在独立桌面应用中定位差异
 
 首版直接打开两种文件，提供单元树、图层开关、平移缩放、测距、点选和差异定位。复用文件清单和窗口查询，为连续浏览缓存层级边界与空间索引。点选结果保留实例路径、阵列下标、局部坐标和顶层坐标。
 
-**验收**时无需先导出 HTML。打开第一步的两种格式，都能量出 2350 nm。分别与修改过的副本比较，跳到偏移的条纹和改名的标签。再用[一亿次宏单元放置的回归样本](https://github.com/nanoOPC/layouttk/blob/main/tests/test_file_workflows.py)连续查看相邻小窗，逐窗与参考裁片比较。记录首次显示时间、后续视口延迟、峰值内存和扫描次数。平移时不得逐帧重扫文件或展开全部实例，取消后旧视口结果不得覆盖新视口。
+**验收**时无需先导出 HTML。打开第一步的两种格式，都能量出 2350 nm。分别与修改过的副本比较，跳到偏移的条纹和改名的标签。再用[一亿次宏单元放置的回归样本](https://github.com/zwh42/layouttk/blob/main/tests/test_file_workflows.py)连续查看相邻小窗，逐窗与参考裁片比较。记录首次显示时间、后续视口延迟、峰值内存和扫描次数。平移时不得逐帧重扫文件或展开全部实例，取消后旧视口结果不得覆盖新视口。
 
 审图通过后再开放编辑。先支持移动实例、修改标签、撤销、重做和另存。用同一子单元的两个实例确认只移动选中的放置，撤销后几何与记录均恢复。写出失败后原文件字节不变。
 
@@ -83,7 +83,7 @@ layouttk check tests/fixtures/public_layouts/openebl-mzi.oas --to gds --json
 
 先扩展 MCP 的只读查询、格式预检和比较，再接入生成、抽层、裁片和转换。写操作指定输出目录、目标路径与覆盖策略，沿用输入大小、解码和展开预算。
 
-**验收时**用真实 stdio 客户端与 CLI 对照上述文件。分别覆盖相等、发现差异、格式不可写和比较未完成。检查字段、单元、层和诊断一致。拒绝越界路径、未经允许的覆盖和超预算请求，失败后保留旧目标。参见[协议测试](https://github.com/nanoOPC/layouttk/blob/main/tests/test_mcp.py)。
+**验收时**用真实 stdio 客户端与 CLI 对照上述文件。分别覆盖相等、发现差异、格式不可写和比较未完成。检查字段、单元、层和诊断一致。拒绝越界路径、未经允许的覆盖和超预算请求，失败后保留旧目标。参见[协议测试](https://github.com/zwh42/layouttk/blob/main/tests/test_mcp.py)。
 
 ### 4. 按端口连接光子器件
 

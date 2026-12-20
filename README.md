@@ -1,18 +1,18 @@
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/banner.jpg" width="520" alt="layouttk">
+  <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/banner.jpg" width="520" alt="layouttk">
 </h1>
 <p align="center"><strong>GDSII and OASIS for chips, masks and photonics</strong></p>
 <p align="center">
-  <strong>English</strong> · <a href="https://github.com/nanoOPC/layouttk/blob/main/README.zh-CN.md">简体中文</a> ·
+  <strong>English</strong> · <a href="https://github.com/zwh42/layouttk/blob/main/README.zh-CN.md">简体中文</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/">Manual</a> ·
-  <a href="https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0">Downloads</a> ·
+  <a href="https://github.com/zwh42/layouttk/releases/tag/v0.9.0">Downloads</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/gallery.html">Gallery</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/roadmap.html">Roadmap</a>
 </p>
 <p align="center">
   <a href="https://pypi.org/project/layouttk/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/layouttk?logo=pypi&amp;logoColor=white"></a>
   <a href="https://crates.io/crates/layouttk"><img alt="crates.io version" src="https://img.shields.io/crates/v/layouttk?logo=rust"></a>
-  <a href="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/zwh42/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/zwh42/layouttk/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
 **layouttk** lets you design in Python, inspect layouts in a native desktop app and verify deliveries from the command line. All three use the same Rust core and integer database units (DBU).
@@ -27,9 +27,9 @@
 
 ## Desktop GUI
 
-**Download the desktop preview** · [macOS 15+ arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz) · [EL8 x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz)
+**Download the desktop preview** · [macOS 15+ arm64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip) · [Windows x64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip) · [Linux x86_64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz) · [EL8 x86_64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz)
 
-![layouttk on macOS showing a SiEPIC interferometer, the cell tree, layers and the selected waveguide’s instance path](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/images/desktop-macos.png)
+![layouttk on macOS showing a SiEPIC interferometer, the cell tree, layers and the selected waveguide’s instance path](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/desktop-macos.png)
 
 **Trace a waveguide.** Open the bundled `openebl-mzi.oas`, isolate layer `1/0` and select the folded waveguide near the top. The inspector shows its cell, instance path and bounds before and after placement. Switch to the ruler to measure a gap.
 
@@ -44,7 +44,7 @@ Extract the full desktop archive to keep the local engine with the app. The CLI 
 | Use | Install or download |
 | --- | --- |
 | [Python library](https://pypi.org/project/layouttk/) | `python -m pip install layouttk` for CPython 3.11+. Core geometry and file I/O have no third-party Python dependencies. |
-| [Standalone CLI](https://layouttk.readthedocs.io/en/latest/command-line.html) | [macOS arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-unknown-linux-musl.tar.gz) |
+| [Standalone CLI](https://layouttk.readthedocs.io/en/latest/command-line.html) | [macOS arm64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-0.9.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-unknown-linux-musl.tar.gz) |
 | [npm CLI](https://www.npmjs.com/package/layouttk) | After npm approval, run `npx layouttk@0.9.0 --version` with Node.js 18+ or install with `npm install -g layouttk@0.9.0`. Supports the three CLI platforms above. |
 | [Rust crate](https://crates.io/crates/layouttk) | `cargo add layouttk` for the library or `cargo install layouttk --locked` for the CLI. Requires Rust 1.95+. |
 | [MCP server](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) | `python -m pip install "layouttk[mcp]"` |
@@ -53,7 +53,7 @@ Extract the full desktop archive to keep the local engine with the app. The CLI 
 <summary>Python extras, Homebrew, offline installs and source builds</summary>
 
 - Install `layouttk[numpy]` for arrays, `layouttk[torch]` for tensors or `layouttk[image]` for NumPy and Pillow. For example, run `python -m pip install "layouttk[image]"`.
-- For Homebrew on Apple Silicon or Linux x86_64, run `brew tap nanoopc/layouttk https://github.com/nanoOPC/layouttk` followed by `brew install nanoopc/layouttk/layouttk`.
+- For Homebrew on Apple Silicon or Linux x86_64, run `brew tap zwh42/layouttk https://github.com/zwh42/layouttk` followed by `brew install zwh42/layouttk/layouttk`.
 - Download a [wheel](https://pypi.org/project/layouttk/0.9.0/#files) for macOS arm64, Windows x64 or Linux x86_64 (glibc 2.28+). Install offline with `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl`.
 - The static Linux x86_64 CLI targets Linux 3.2+ without AVX or AVX2. CLI archives include both language guides, a command schema and the Agent Skill.
 - From the repository root, build the CLI with `cargo install --locked --path .` and the Python library with `python -m pip install .`.
@@ -99,7 +99,7 @@ layouttk clip pad.oas roi.oas --top TOP --layer 7/0 --window 2100,3100,2600,3400
 
 ## Photonics and test patterns
 
-Use the [ring sweep](https://github.com/nanoOPC/layouttk/blob/v0.9.0/examples/photonics/ring_sweep.py) and [line-space matrix](https://github.com/nanoOPC/layouttk/blob/v0.9.0/examples/test_patterns/line_space.py) from the repository root with the Python library and CLI installed. Choose new output directories.
+Use the [ring sweep](https://github.com/zwh42/layouttk/blob/v0.9.0/examples/photonics/ring_sweep.py) and [line-space matrix](https://github.com/zwh42/layouttk/blob/v0.9.0/examples/test_patterns/line_space.py) from the repository root with the Python library and CLI installed. Choose new output directories.
 
 ```sh
 python examples/photonics/ring_sweep.py work/rings
@@ -107,7 +107,7 @@ layouttk verify work/rings/ring-sweep.gds work/rings/ring-sweep.oas
 python examples/test_patterns/line_space.py work/lines --variants
 ```
 
-- **[Silicon photonics](https://layouttk.readthedocs.io/en/latest/photonics-design.html)** · In `RING_SWEEP`, the three waveguide-to-ring gaps measure 150, 200 and 250 nm from bottom to top. The [KLayout regression](https://github.com/nanoOPC/layouttk/blob/v0.9.0/tests/test_photonics.py) measures the exported geometry. The [SiEPIC check](https://github.com/nanoOPC/layouttk/blob/v0.9.0/examples/photonics/verify_siepic.py) compares all 36 placed ports against `pins.json`. Replace the example layers and cross-sections with those from your PDK.
+- **[Silicon photonics](https://layouttk.readthedocs.io/en/latest/photonics-design.html)** · In `RING_SWEEP`, the three waveguide-to-ring gaps measure 150, 200 and 250 nm from bottom to top. The [KLayout regression](https://github.com/zwh42/layouttk/blob/v0.9.0/tests/test_photonics.py) measures the exported geometry. The [SiEPIC check](https://github.com/zwh42/layouttk/blob/v0.9.0/examples/photonics/verify_siepic.py) compares all 36 placed ports against `pins.json`. Replace the example layers and cross-sections with those from your PDK.
 - **[Test patterns](https://layouttk.readthedocs.io/en/latest/test-patterns.html)** · Open `work/lines/original.gds` in the viewer and select `TOP`. The center group, `W100_S150`, spans 2350 nm. Compare with `text.oas` to find a changed label or `shift.oas` to locate a 1 nm line displacement that leaves total area unchanged.
 - **[Handoff](https://layouttk.readthedocs.io/en/latest/handoff.html)** · `handoff.manifest()` records the file digest, grid, top cells, layer pairs and external check results. `handoff.verify()` detects a changed file or incomplete checklist. Run DRC, LVS and process signoff with the tools and rules required by the foundry.
 
@@ -123,13 +123,13 @@ python examples/test_patterns/line_space.py work/lines --variants
 | Exchange polygons with numerical code | `query polygons --placed` | `PolygonBatch.from_layout()`, `PolygonBatch.from_region()` |
 | Render a window or export a preview | `raster png`, `view html` | `raster.to_mask()`, `raster.write_png()`, `to_svg()`, `write_viewer()` |
 
-For large files, `inventory` scans records without materializing shapes. `clip` uses two passes and skips array blocks outside the window. See the [layer filtering measurements](https://docs.rs/layouttk/0.9.0/layouttk/guides/benchmarks/) and [100 million placement viewport test](https://github.com/nanoOPC/layouttk/blob/v0.9.0/desktop/benchmark.md).
+For large files, `inventory` scans records without materializing shapes. `clip` uses two passes and skips array blocks outside the window. See the [layer filtering measurements](https://docs.rs/layouttk/0.9.0/layouttk/guides/benchmarks/) and [100 million placement viewport test](https://github.com/zwh42/layouttk/blob/v0.9.0/desktop/benchmark.md).
 
-**New in 0.9.0.** For repeated windows on the same file, use `clip --index mask.lti`, Python `ClipIndex` or `TileStore(..., index="mask.lti")`. See [indexed clipping and MCP preview](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md) for snapshot checks, limits and disk costs.
+**New in 0.9.0.** For repeated windows on the same file, use `clip --index mask.lti`, Python `ClipIndex` or `TileStore(..., index="mask.lti")`. See [indexed clipping and MCP preview](https://github.com/zwh42/layouttk/blob/main/docs/en/engineering.md) for snapshot checks, limits and disk costs.
 
 | SiEPIC openEBL MZI rendered directly to PNG | NumPy image array converted to OASIS (viewed in KLayout) |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/images/openebl-mzi-1-0.png" width="400" alt="Layer 1/0 rendered by layouttk from the SiEPIC openEBL MZI OASIS layout"> | <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="320" alt="KLayout with mona-lisa.oas open, displaying layer 67/20 in cell TOP"> |
+| <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/openebl-mzi-1-0.png" width="400" alt="Layer 1/0 rendered by layouttk from the SiEPIC openEBL MZI OASIS layout"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="320" alt="KLayout with mona-lisa.oas open, displaying layer 67/20 in cell TOP"> |
 | [Public layout examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Visual Python workflows](https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html) | [NumPy-to-OASIS Mona Lisa walkthrough](https://layouttk.readthedocs.io/en/latest/raster-images.html) |
 
 <details>
@@ -189,7 +189,7 @@ assert vertices.shape == (3, 2) and boundaries.tolist() == [0, 3]
 <details>
 <summary>Convert a binary image to OASIS</summary>
 
-Install `layouttk[image]` and download [mona-lisa.jpg](https://raw.githubusercontent.com/nanoOPC/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg). This example chooses its own threshold. Each nonzero pixel fills a 10 nm square, with row zero at the top of the image.
+Install `layouttk[image]` and download [mona-lisa.jpg](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg). This example chooses its own threshold. Each nonzero pixel fills a 10 nm square, with row zero at the top of the image.
 
 ```python
 import numpy as np
@@ -205,7 +205,7 @@ raster.add_mask(layout, "TOP", Layer(67, 20), mask, pixel_size=10)
 layout.write("mona-lisa.oas")
 ```
 
-[Round-trip script and OASIS output](https://github.com/nanoOPC/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [Raster guide](https://docs.rs/layouttk/0.9.0/layouttk/guides/raster_images/) · [Public domain C2RMF scan](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
+[Round-trip script and OASIS output](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [Raster guide](https://docs.rs/layouttk/0.9.0/layouttk/guides/raster_images/) · [Public domain C2RMF scan](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg)
 
 </details>
 
@@ -235,9 +235,9 @@ Pass `--format json` to read a structured CLI result or use `layouttk batch job.
 
 Register `layouttk-mcp --root /path/to/layouts` as a local stdio server. Version 0.7.0 adds read-only `layout_audit` alongside `layout_metadata`, `layout_check` and `layout_verify`. Use `layouttk query audit mask.oas --cell TOP --require-layer 7/0 --format json` or `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)])` to count devices and detect missing material. Check `report.can_write` after preflight, and `geometry_equal` and `stored_equal` after comparison. Preview repairs and optimization with `layout_doctor` or in all three desktop apps. [Export a new file](https://layouttk.readthedocs.io/en/latest/engineering.html) with `layout_export` only when `--output-root` is set. The default `layout_query` limit is now 100,000.
 
-**Engineering workflows** · [Spatial queries, repair, optimization, DRC, tiles, routing, curves and JSON jobs](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md).
+**Engineering workflows** · [Spatial queries, repair, optimization, DRC, tiles, routing, curves and JSON jobs](https://github.com/zwh42/layouttk/blob/main/docs/en/engineering.md).
 
-[Agent Skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) · [ASAP7 and SiEPIC examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Offline exercises](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [Example bundle](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip) · [llms.txt](https://layouttk.readthedocs.io/en/latest/llms.txt) · [Full index](https://layouttk.readthedocs.io/en/latest/llms-full.txt)
+[Agent Skill](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) · [ASAP7 and SiEPIC examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html) · [Offline exercises](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/workflows.en.md) · [Example bundle](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip) · [llms.txt](https://layouttk.readthedocs.io/en/latest/llms.txt) · [Full index](https://layouttk.readthedocs.io/en/latest/llms-full.txt)
 
 ## Format limits and migration
 
@@ -259,6 +259,6 @@ When porting a gdspy or gdstk script, check units, angle conventions and roundin
 
 ## License and acknowledgments
 
-layouttk is released under the [MIT License](https://github.com/nanoOPC/layouttk/blob/main/LICENSE). Its design draws on **Lucas H. Gabrielli’s [gdspy](https://github.com/heitzmann/gdspy) and [gdstk](https://github.com/heitzmann/gdstk)** (the ASCII polygon font derives from `gdspy.Text` and the Hobby spline adapts `gdspy`’s equations) and on **Matthias Köfferlein and the [KLayout](https://www.klayout.de/doc/programming/database_api.html) community** (layer identifiers, hierarchical queries, region operators, and independent file verification).
+layouttk is released under the [MIT License](https://github.com/zwh42/layouttk/blob/main/LICENSE). Its design draws on **Lucas H. Gabrielli’s [gdspy](https://github.com/heitzmann/gdspy) and [gdstk](https://github.com/heitzmann/gdstk)** (the ASCII polygon font derives from `gdspy.Text` and the Hobby spline adapts `gdspy`’s equations) and on **Matthias Köfferlein and the [KLayout](https://www.klayout.de/doc/programming/database_api.html) community** (layer identifiers, hierarchical queries, region operators, and independent file verification).
 
-[Attribution](https://github.com/nanoOPC/layouttk/blob/main/NOTICE) · [Third-party licenses](https://docs.rs/crate/layouttk/0.9.0/source/THIRD-PARTY-LICENSES.txt) · [Rust stdlib notices](https://docs.rs/crate/layouttk/0.9.0/source/licenses/RUST-STDLIB-1.100.1.html)
+[Attribution](https://github.com/zwh42/layouttk/blob/main/NOTICE) · [Third-party licenses](https://docs.rs/crate/layouttk/0.9.0/source/THIRD-PARTY-LICENSES.txt) · [Rust stdlib notices](https://docs.rs/crate/layouttk/0.9.0/source/licenses/RUST-STDLIB-1.100.1.html)

@@ -32,6 +32,6 @@ raster.write_png(restored, "TOP", layer, window, "mask-window.png", pixel_size=p
 
 ## 把《蒙娜丽莎》变成 OASIS 版图
 
-安装 `layouttk[image]`，把原图放在脚本旁边，运行 `python image_to_oasis.py`。脚本用 NumPy 将灰度值 ≥ 128 的像素写到 `TOP` 的 `67/20` 层，再读回 `mona-lisa.oas`，逐像素核对全部 330 × 492 个像素并保存二值 PNG。依赖安装后可断网运行。[Python 脚本、原图和输出](https://github.com/nanoOPC/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [下载离线实例包](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+安装 `layouttk[image]`，把原图放在脚本旁边，运行 `python image_to_oasis.py`。脚本用 NumPy 将灰度值 ≥ 128 的像素写到 `TOP` 的 `67/20` 层，再读回 `mona-lisa.oas`，逐像素核对全部 330 × 492 个像素并保存二值 PNG。依赖安装后可断网运行。[Python 脚本、原图和输出](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk/assets/mona-lisa) · [下载离线实例包](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
 
 矢量几何与数组之间的坐标、数据类型和所有权约定见 [Python API](python-api.md)。

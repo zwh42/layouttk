@@ -76,7 +76,7 @@ def check_distributions(directory, cargo):
 
 
 def registry_json(url):
-    request = Request(url, headers={"User-Agent": "layouttk release verification (github.com/nanoOPC/layouttk)"})
+    request = Request(url, headers={"User-Agent": "layouttk release verification (github.com/zwh42/layouttk)"})
     try:
         with urlopen(request, timeout=30) as response:
             return json.load(response)

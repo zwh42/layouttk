@@ -78,7 +78,7 @@ Each group records the ID, cell name, line layer, width, gap, span, origin
 and label anchor in top-cell coordinates. Later layout edits leave the
 snapshot unchanged.
 
-The `migration tests <https://github.com/nanoOPC/layouttk/blob/main/tests/test_patterns.py>`_
+The `migration tests <https://github.com/zwh42/layouttk/blob/main/tests/test_patterns.py>`_
 also place the center group in a rotated 2 × 2 array. For a 90° rotation,
 spacing (5000, 13000) in gdspy and gdstk becomes parent-coordinate steps
 (0, 5000) and (−13000, 0) in layouttk. gdspy and layouttk use degrees for

@@ -33,7 +33,7 @@
 
 - **按任务读取。** Agent Skills 将简短的使用条件放在 `SKILL.md`，把可按需读取的步骤和样例放在 `references/`、`assets/`。layouttk 实例包也用这种目录结构。抽层、裁片和核验共用一份合成版图。阅读所需任务即可开始。 [Agent Skills 规范](https://agentskills.io/specification) · [OpenAI 的 Skill 构建指南](https://developers.openai.com/plugins/build/skills)
 - **给出可核验的完成条件。** Claude Code 建议给 Agent 一个能返回通过或失败的检查。layouttk 把验收条件写进每段任务，包括输出文件、单元和图层，或者窗口的实际尺寸和面积。核验示例同时演练相同和不同的交付。CI 执行指南原样列出的命令，断言 JSON 字段和退出码。 [Claude Code 的核验建议](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run) · [OpenAI 的 Skill 评估实践](https://developers.openai.com/blog/eval-skills)
-- **让实例与工具一起交付。** Google Workspace CLI 将 Skill 随工具交付，方便部署时取得一致版本。layouttk 用户可下载独立实例包，搭配 0.3.1 CLI，在内网使用同一批文件、提示词和命令。`inventory`、`query` 和 `verify` 的结构化结果让 Agent 可以引用证据。 [Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli#install-packaged-agent-skills) · [GitHub CLI 的 JSON 示例](https://cli.github.com/manual/gh_help_formatting) · [下载 layouttk 实例包](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+- **让实例与工具一起交付。** Google Workspace CLI 将 Skill 随工具交付，方便部署时取得一致版本。layouttk 用户可下载独立实例包，搭配 0.3.1 CLI，在内网使用同一批文件、提示词和命令。`inventory`、`query` 和 `verify` 的结构化结果让 Agent 可以引用证据。 [Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli#install-packaged-agent-skills) · [GitHub CLI 的 JSON 示例](https://cli.github.com/manual/gh_help_formatting) · [下载 layouttk 实例包](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
 
 ## layouttk 0.2.0 的断网审计
 
@@ -68,7 +68,7 @@ layouttk clip chip.oas roi.oas --top TOP --layer 67/20 --window=0,0,80,35
 | **P1 · 本地机器可读契约** | 候选命令 `layouttk schema create` 输出当前 `create` 输入的 JSON Schema，候选 `layouttk describe --json` 输出当前二进制的命令、参数、默认值、单位、输出类型与退出约定。优先解决 `create`，按实际消费需求增补报告 schema。 | 在无网、无缓存环境返回静态 JSON。命令定义从现有 Clap 配置构建，输入契约与实现同版并用正反例核对。工具版本、`create` 的输入 `version` 和 JSON 报告的 `schema_version` 各自有清晰含义。已有 `check --json` 等接口保持兼容。正数 DBU、窗口方向、引用解析和 GDSII/OASIS 可表示性等跨字段约束由现有执行校验决定。 |
 | **P2 · 按需安装 Skill** | 如果只部署一个文件的用户仍需要宿主自动发现，再考虑仿照 `gwscli` 从二进制导出同版本 Skill。归档版先提供目录复制或 `gh skill install --from-local` 的说明。 | 安装由用户显式触发，只写指定目录。Skill 从 `layouttk --version` 和本地帮助开始，覆盖抽层、裁片、核验，并说明何时使用 Python。 |
 
-**发布渠道的取舍。** GitHub Release 的独立归档覆盖无网搬运与旧 Linux。Homebrew 适合联网安装。PyPI 和 Release wheel 服务 Python 调用者，离线安装说明可用 `pip install --no-index --no-deps /path/to/wheel` 并注明 Python 与平台要求。`.deb`、`.rpm`、WinGet 或 OCI 镜像可以服务已有这些部署渠道的组织，排在可迁移归档之后。旧 Linux 的 CLI 资产继续用 CPU 指令集、内核实测和链接方式描述兼容范围。[现有 CLI 安装说明](zh-CN/command-line.md) · [当前发行页](https://github.com/nanoOPC/layouttk/releases)
+**发布渠道的取舍。** GitHub Release 的独立归档覆盖无网搬运与旧 Linux。Homebrew 适合联网安装。PyPI 和 Release wheel 服务 Python 调用者，离线安装说明可用 `pip install --no-index --no-deps /path/to/wheel` 并注明 Python 与平台要求。`.deb`、`.rpm`、WinGet 或 OCI 镜像可以服务已有这些部署渠道的组织，排在可迁移归档之后。旧 Linux 的 CLI 资产继续用 CPU 指令集、内核实测和链接方式描述兼容范围。[现有 CLI 安装说明](zh-CN/command-line.md) · [当前发行页](https://github.com/zwh42/layouttk/releases)
 
 ## 发布回归如何验收
 

@@ -27,7 +27,7 @@ html_favicon = "../../brand/favicon.png"
 html_css_files = ["gallery.css", "layouttk.css"]
 templates_path = ["_templates"]
 
-RAW_BASE = "https://raw.githubusercontent.com/nanoOPC/layouttk/main/"
+RAW_BASE = "https://raw.githubusercontent.com/zwh42/layouttk/main/"
 DEFAULT_OG_IMAGE = RAW_BASE + "brand/banner.jpg"
 DEFAULT_OG_IMAGE_ALT_EN = "layouttk for GDSII and OASIS layout design and inspection"
 DEFAULT_OG_IMAGE_ALT_ZH = "layouttk 芯片与光子版图设计和审图工具"
@@ -194,7 +194,7 @@ def _build_jsonld(pagename, pageurl, base, title, description, image_url, chines
                 "applicationSubCategory": "Electronic Design Automation (EDA)",
                 "operatingSystem": "Linux, macOS, Windows",
                 "license": "https://spdx.org/licenses/MIT.html",
-                "codeRepository": "https://github.com/nanoOPC/layouttk",
+                "codeRepository": "https://github.com/zwh42/layouttk",
                 "programmingLanguage": ["Python", "Rust"],
                 "image": image_url,
                 "keywords": (
@@ -203,7 +203,7 @@ def _build_jsonld(pagename, pageurl, base, title, description, image_url, chines
                     else "GDSII, OASIS, EDA, semiconductor layout, silicon photonics, gdspy alternative, gdstk alternative, KLayout, Python, Rust, CLI"
                 ),
                 "sameAs": [
-                    "https://github.com/nanoOPC/layouttk",
+                    "https://github.com/zwh42/layouttk",
                     "https://pypi.org/project/layouttk/",
                     "https://crates.io/crates/layouttk",
                     "https://layouttk.readthedocs.io/",

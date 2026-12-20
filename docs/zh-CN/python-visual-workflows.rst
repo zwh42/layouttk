@@ -12,7 +12,7 @@ Python 真实版图示例
 
 将 ``all`` 换成各节所示的案例名，可以单独执行。每个案例在各自的输出目录写出版图及 ``report.json``。需要体验 CPU PyTorch 时，安装 ``torch`` 可选依赖，并在运行 ``arrays`` 或 ``all`` 时加上 ``--torch``。
 
-:download:`下载示例脚本 <../../examples/public_layouts/python_visual_workflows.py>` · `输入文件与许可 <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
+:download:`下载示例脚本 <../../examples/public_layouts/python_visual_workflows.py>` · `输入文件与许可 <https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts>`_
 
 .. contents:: 案例
    :local:

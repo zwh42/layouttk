@@ -1,6 +1,6 @@
 # 三个平台的 Python wheel 验证
 
-推送到 `main`、提交拉取请求，或在 GitHub Actions 手动运行 **CI**，都会在三台 GitHub 托管的机器上分别构建和安装 wheel。普通分支推送不会向注册表上传文件。点开某次运行的 **Summary**，可以看到各平台的 wheel 文件名、SHA-256、实际依赖版本、测试通过数和跳过原因。[CI 运行记录](https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml)
+推送到 `main`、提交拉取请求，或在 GitHub Actions 手动运行 **CI**，都会在三台 GitHub 托管的机器上分别构建和安装 wheel。普通分支推送不会向注册表上传文件。点开某次运行的 **Summary**，可以看到各平台的 wheel 文件名、SHA-256、实际依赖版本、测试通过数和跳过原因。[CI 运行记录](https://github.com/zwh42/layouttk/actions/workflows/ci.yml)
 
 | 平台和架构 | 安装测试解释器 | NumPy | PyTorch 2.15.0 来源 |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@
 
 ## 首次通过记录
 
-2026 年 11 月 28 日，提交 `ecc0b59` 在三台托管运行器上完成了 wheel 构建、安装及互操作测试。三项作业均通过，运行产物中的三个 wheel 与一个 sdist 也通过了汇总检查。该次运行（46154546262）存档于旧仓库。 [当前 CI](https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml)
+2026 年 11 月 28 日，提交 `ecc0b59` 在三台托管运行器上完成了 wheel 构建、安装及互操作测试。三项作业均通过，运行产物中的三个 wheel 与一个 sdist 也通过了汇总检查。该次运行（46154546262）存档于旧仓库。 [当前 CI](https://github.com/zwh42/layouttk/actions/workflows/ci.yml)
 
 | 托管运行器 | 安装、GDSII/OASIS 互读、NumPy/PyTorch 测试 |
 | --- | --- |

@@ -47,7 +47,7 @@ assert placed.bounds == ((20, 20), (820, 520))
 assert not placed.contains((120, 120))
 ```
 
-Use `templates.add_range_block` for ordered variants, `templates.add_wafer_grid` for a circular clearance, and `templates.alignment_mark` and `templates.vernier` for marks on process layers. [Mask with alignment marks](https://github.com/nanoOPC/layouttk/blob/main/docs/en/python-workflows.md#build-a-hierarchical-mask-with-alignment-marks)
+Use `templates.add_range_block` for ordered variants, `templates.add_wafer_grid` for a circular clearance, and `templates.alignment_mark` and `templates.vernier` for marks on process layers. [Mask with alignment marks](https://github.com/zwh42/layouttk/blob/main/docs/en/python-workflows.md#build-a-hierarchical-mask-with-alignment-marks)
 
 ## Exchange polygons and masks
 

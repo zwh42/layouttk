@@ -16,11 +16,9 @@ After the CLI archives appear, use their SHA-256 digests to update the project's
 
 ## Registry authentication
 
-Both registries use GitHub OIDC for subsequent versions. The publisher registration uses repository `nanoOPC/layouttk`, workflow `release.yml`, and the appropriate GitHub environment (`pypi` or `crates-io`). The environments allow release tags. Only the publish jobs request write access to an ID token. A new PyPI name can be registered through a pending publisher. A crate needs an initial upload before its owner can register its trusted publisher. [PyPI publisher setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [crates.io trusted publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/)
+Both registries use GitHub OIDC for subsequent versions. The publisher registration uses repository `zwh42/layouttk`, workflow `release.yml`, and the appropriate GitHub environment (`pypi` or `crates-io`). The environments allow release tags. Only the publish jobs request write access to an ID token. A new PyPI name can be registered through a pending publisher. A crate needs an initial upload before its owner can register its trusted publisher. [PyPI publisher setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [crates.io trusted publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/)
 
-## Mirror an existing publication
-
-While both registries trust `zwh42/layouttk`, push the normal annotated tag there first. After Release succeeds, verify its archives and compute the SHA-256 of the complete `SHA256SUMS` file. In a separate checkout of `nanoOPC/layouttk`, create the same tag name on the same commit with an additional annotation paragraph `Mirror-SHA256: <digest>`. Never replace a remote tag. Immediately after pushing the primary tag, stage the verified files with `gh release create "$tag" --repo nanoOPC/layouttk --verify-tag --draft --notes-file "docs/release-notes/$tag.md" dist/*`. The draft must contain all 13 files before the mirror job starts. The primary workflow reruns CI and packaging, verifies the pinned manifest, compares the crate byte for byte, checks PyPI, crates.io and both documentation sites, and attaches the original files without requesting registry credentials. Once the primary repository is registered with both publishers, use the normal tag there without this trailer.
+Publish from `zwh42/layouttk` only. Before pushing a release tag, verify both trusted publisher registrations and the target commit. Keep existing release tags unchanged.
 
 ## Recover a partial publication
 

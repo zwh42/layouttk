@@ -2,7 +2,7 @@ GDSII 与 OASIS 版图示例集
 ================================================
 
 从公开 CMOS、BiCMOS 或硅光版图开始。每个案例链接到可运行的命令或 Python 脚本，并给出读回时应核对的结果。
-输入文件、固定的上游版本和许可见 `公开版图数据 <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
+输入文件、固定的上游版本和许可见 `公开版图数据 <https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts>`_
 
 按模块查看 Python 操作与运行截图，请打开 :doc:`Python 真实版图示例 <python-visual-workflows>`。
 
@@ -78,7 +78,7 @@ GDSII 与 OASIS 版图示例集
 --------------------------------------
 
 * **gdspy**。对照 ``GdsLibrary``、``CellReference`` 和布尔运算在 layouttk
-  中的对应入口。`gdspy API 功能对照 <https://github.com/nanoOPC/layouttk/blob/main/docs/gdspy-coverage.md>`_
+  中的对应入口。`gdspy API 功能对照 <https://github.com/zwh42/layouttk/blob/main/docs/gdspy-coverage.md>`_
 * **gdstk**。换算用户单位与整数 DBU，检查 GDSII 和 OASIS 互转时的可表示性。
   :doc:`gdstk 坐标单位与文件转换 <interoperability>`
 * **KLayout Python / Ruby**。将图层索引和递归图形遍历映射为 ``Layer``

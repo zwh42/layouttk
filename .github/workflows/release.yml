@@ -14,31 +14,12 @@ concurrency:
 jobs:
   tag:
     if: ${{ !github.event.deleted }}
-    outputs:
-      manifest: ${{ steps.source.outputs.manifest }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - run: python3 scripts/release.py tag "$GITHUB_REF_NAME"
-      - name: Read the optional mirror digest from the annotated tag
-        id: source
-        if: github.repository == 'nanoOPC/layouttk'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # A shallow checkout may only have the peeled commit.
-          api="repos/$GITHUB_REPOSITORY/git"
-          gh api "$api/ref/tags/$GITHUB_REF_NAME" > ref.json
-          if [[ $(jq -r .object.type ref.json) != tag ]]; then exit 0; fi
-          gh api "$api/tags/$(jq -r .object.sha ref.json)" > tag.json
-          [[ $(jq -r .object.sha tag.json) == "$(git rev-parse HEAD)" ]]
-          manifest=$(jq -r .message tag.json | git interpret-trailers --parse | sed -n 's/^Mirror-SHA256: //p')
-          if [[ -n "$manifest" ]]; then
-            [[ "$manifest" =~ ^[0-9a-f]{64}$ ]] || exit 1
-            echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
-          fi
 
   ci:
     needs: tag
@@ -89,34 +70,8 @@ jobs:
           # A disconnected upload may already be public. The audit below checks every digest.
           skip-existing: true
 
-  mirror:
-    needs: [tag, ci, cli-packages, desktop]
-    if: needs.tag.outputs.manifest != ''
-    permissions:
-      contents: write  # Read draft assets and publish the verified draft.
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: rust-crate
-          path: tested
-      - name: Verify the pinned release against the commit, CI and both registries
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MANIFEST: ${{ needs.tag.outputs.manifest }}
-        run: |
-          python3 -m pip install packaging
-          python3 scripts/check_docs.py --online --wait 1500
-          python3 scripts/check_docs.py --homepage --wait 900
-          bash scripts/verify_mirror.sh
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$(cat release-id)" -F draft=false --jq .html_url
-
   crates:
     needs: [tag, ci, cli-packages, desktop]
-    if: needs.tag.outputs.manifest == ''
     runs-on: ubuntu-24.04
     environment:
       name: crates-io

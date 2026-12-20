@@ -10,7 +10,7 @@ const executable = {
 }[platform];
 
 if (!executable) {
-  console.error('layouttk has no bundled CLI for ' + platform + '. See https://github.com/nanoOPC/layouttk/releases');
+  console.error('layouttk has no bundled CLI for ' + platform + '. See https://github.com/zwh42/layouttk/releases');
   process.exit(1);
 }
 

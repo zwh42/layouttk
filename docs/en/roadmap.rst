@@ -16,7 +16,7 @@ Develop lightweight rules, hierarchy compression, parametric routing, curve
 exchange, agent workflows and an EL8 desktop target alongside them. Later
 milestones cover density, fill, process definitions, pattern search, physical
 connectivity and lithography metrics. See the
-`acceptance matrix (Chinese) <https://github.com/nanoOPC/layouttk/blob/main/docs/development-plan.zh-CN.md>`_.
+`acceptance matrix (Chinese) <https://github.com/zwh42/layouttk/blob/main/docs/development-plan.zh-CN.md>`_.
 
 Version 0.9.0 adds a reusable disk index, standalone clip jobs,
 MCP previews and restricted window exports. See :doc:`engineering` and the
@@ -29,7 +29,7 @@ What ships in 0.9.0
 * The :doc:`desktop viewer <desktop>` has read-only native interfaces for
   macOS (SwiftUI), Windows (WPF) and Linux (GTK4). The Rust core provides
   indexed viewport queries, layout comparison and format preflight. The
-  `100 million placement benchmark <https://github.com/nanoOPC/layouttk/blob/main/desktop/benchmark.md>`_
+  `100 million placement benchmark <https://github.com/zwh42/layouttk/blob/main/desktop/benchmark.md>`_
   checks 64 small viewports per format. MCP
   adds two read-only tools, ``layout_check`` and ``layout_verify``.
 * In Python, ``patterns`` generates :doc:`line and space patterns <test-patterns>`
@@ -96,7 +96,7 @@ choice of exact conversion or rounding.
 * **CLI.** The separately distributed binary runs in terminals, CI and
   offline environments. Preserve existing arguments, exit codes,
   ``--format json`` and JSONL ``batch`` behavior. The
-  `agent skill <https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md>`_
+  `agent skill <https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md>`_
   provides reproducible examples.
 * **Local MCP server.** Install ``layouttk[mcp]`` for a server that defaults to read-only access.
   ``layout_metadata`` shares the scanner behind ``inventory --summary``.
@@ -112,7 +112,7 @@ Two checks to run today
 -----------------------
 
 Run the 0.9.0 CLI at the repository root with a fresh work directory.
-The `public fixtures <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
+The `public fixtures <https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts>`_
 include provenance, hashes and licenses.
 
 .. code-block:: sh
@@ -175,7 +175,7 @@ comparison.
   to name the cell containing the label. In the other copy, move one
   vertical line horizontally by 1 DBU. The total area stays constant and
   the XOR area on ``1/0`` must be 20,000 DBU². Start from the
-  `mask template tests <https://github.com/nanoOPC/layouttk/blob/main/tests/test_mask_templates.py>`_.
+  `mask template tests <https://github.com/zwh42/layouttk/blob/main/tests/test_mask_templates.py>`_.
 
 2. Locate differences in a standalone desktop app
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -189,7 +189,7 @@ Open the original GDSII and OASIS files from step 1 without exporting HTML.
 Measure the 2350 nm span in both. Compare each with its modified copies and
 navigate to the moved strip and renamed label. Pan across adjacent small
 windows in the
-`100-million-placement test <https://github.com/nanoOPC/layouttk/blob/main/tests/test_file_workflows.py>`_.
+`100-million-placement test <https://github.com/zwh42/layouttk/blob/main/tests/test_file_workflows.py>`_.
 Compare each window with a reference clip. Record time to first display,
 subsequent viewport latency, peak memory and scan count. Panning must avoid
 per-frame file rescans and full instance expansion. Cancelled requests must
@@ -213,7 +213,7 @@ with CLI results for the same files. Cover equality, measured differences,
 an unrepresentable conversion and an incomplete comparison. Reject paths
 outside the allowed directory, unauthorized overwrites and over-budget
 requests. Preserve the previous destination on failure. See the
-`MCP tests <https://github.com/nanoOPC/layouttk/blob/main/tests/test_mcp.py>`_.
+`MCP tests <https://github.com/zwh42/layouttk/blob/main/tests/test_mcp.py>`_.
 
 4. Connect photonic devices by port
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

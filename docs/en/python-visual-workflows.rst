@@ -12,7 +12,7 @@ Run these commands from the repository root with Python 3.11 or later to install
 
 Replace ``all`` with the case name shown under a heading to run it separately. Each case writes its files and ``report.json`` under its own output directory. For the optional CPU PyTorch version, install the ``torch`` extra and run ``arrays`` or ``all`` with ``--torch``.
 
-:download:`Download the example script <../../examples/public_layouts/python_visual_workflows.py>` · `Input files and licenses <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_
+:download:`Download the example script <../../examples/public_layouts/python_visual_workflows.py>` · `Input files and licenses <https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts>`_
 
 .. contents:: Cases
    :local:

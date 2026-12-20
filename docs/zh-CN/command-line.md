@@ -2,7 +2,7 @@
 
 用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
 
-按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.9.0。 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
+按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.9.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
 
 ## 从已有版图提取一层
 
@@ -20,7 +20,7 @@
 
 ## 跟着样例练习
 
-用独立 CLI 练习抽层交付、硅光裁片和交付差异核验。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+用独立 CLI 练习抽层交付、硅光裁片和交付差异核验。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
 
 ## 其他安装方式
 
@@ -31,8 +31,8 @@ npm 审批通过后，可用 Node.js 18 及以上版本运行 `npx layouttk@0.9.
 在 Apple Silicon macOS 和 Linux x86_64 上，项目 Homebrew tap 会校验 SHA-256 摘要并安装预编译的 CLI。
 
 ```sh
-brew tap nanoopc/layouttk https://github.com/nanoOPC/layouttk
-brew install nanoopc/layouttk/layouttk
+brew tap zwh42/layouttk https://github.com/zwh42/layouttk
+brew install zwh42/layouttk/layouttk
 ```
 
 ## Linux x86_64 baseline

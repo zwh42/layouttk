@@ -22,9 +22,7 @@ Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。�
 
 Dependabot 每周检查 Cargo 依赖和已固定提交的 GitHub Actions。合入依赖更新前，按第一步刷新许可证汇编。RustSec 检查在每次 CI 运行时读取最新公告库；升级其 CLI 时，应同步更新工作流中的版本和官方 Linux 归档的 SHA-256。[Dependabot 配置](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference) · [RustSec cargo-audit](https://github.com/rustsec/rustsec/releases/tag/cargo-audit%2Fv0.23.0)
 
-## 复用已验证的发行包
-
-两个注册表仍信任 `zwh42/layouttk` 时，先向该仓库推送常规附注标签。Release 成功后，核对归档并计算整个 `SHA256SUMS` 文件的 SHA-256。在单独检出的 `nanoOPC/layouttk` 中对同一提交创建同名附注标签，在标签说明末尾另起一段写入 `Mirror-SHA256: <摘要>`。不得替换已有远端标签。推送主仓库标签后，立即用 `gh release create "$tag" --repo nanoOPC/layouttk --verify-tag --draft --notes-file "docs/release-notes/$tag.md" dist/*` 暂存已核对的 13 个文件，确保镜像任务开始时草稿已就绪。主仓库会重跑 CI 和打包检查，验证清单摘要，逐字节比对 crate，核对 PyPI、crates.io 和两处文档，再附上原始文件。此流程不申请注册表发布凭据。两个注册表均已登记主仓库后，直接在主仓库使用不带该字段的常规标签。
+只从 `zwh42/layouttk` 发布。推送新版本标签前，核对两个注册表的受信任发布者设置和目标提交。保留历次发布的原始标签。
 
 ## 两个注册表的首次设置
 
@@ -33,7 +31,7 @@ Dependabot 每周检查 Cargo 依赖和已固定提交的 GitHub Actions。合�
 | 字段 | PyPI | crates.io |
 | --- | --- | --- |
 | 项目 | `layouttk` | `layouttk` |
-| GitHub 仓库 | `nanoOPC/layouttk` | `nanoOPC/layouttk` |
+| GitHub 仓库 | `zwh42/layouttk` | `zwh42/layouttk` |
 | 工作流文件名 | `release.yml` | `release.yml` |
 | GitHub 环境名 | `pypi` | `crates-io` |
 

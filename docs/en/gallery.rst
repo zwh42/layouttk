@@ -2,7 +2,7 @@ GDSII and OASIS layout gallery
 ================================================
 
 Start with a public CMOS, BiCMOS or silicon-photonics layout. Each example links to the commands or Python script and shows what to verify in the output.
-The layout inputs, upstream revisions and license texts are listed in the `public layout fixtures <https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts>`_.
+The layout inputs, upstream revisions and license texts are listed in the `public layout fixtures <https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts>`_.
 
 For a Python API walkthrough with actual output screenshots, see :doc:`Python examples on real GDSII and OASIS layouts <python-visual-workflows>`.
 

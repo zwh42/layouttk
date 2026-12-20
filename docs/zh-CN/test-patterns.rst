@@ -66,7 +66,7 @@ Y 步距要大于 ``length + 2000`` 以避开文字锚点。``line_layer``、``l
 每组记录编号、单元名、条纹层、线宽、间隙、跨度以及顶层坐标中的原点和文字锚点。
 后续修改版图不会更新这份快照。
 
-`迁移测试 <https://github.com/nanoOPC/layouttk/blob/main/tests/test_patterns.py>`_
+`迁移测试 <https://github.com/zwh42/layouttk/blob/main/tests/test_patterns.py>`_
 还将中间组放入旋转的 2 × 2 阵列。旋转 90° 后，gdspy 和 gdstk 的间距
 (5000, 13000) 对应 layouttk 在父单元坐标中的步距向量 (0, 5000) 和 (−13000, 0)。
 gdspy 和 layouttk 的引用旋转角以度表示，gdstk 使用弧度。

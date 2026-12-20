@@ -13,17 +13,17 @@ Download the 0.9.0 preview
 ---------------------------
 
 The viewer ships separately from the Python package and CLI. Choose a
-desktop archive from the `GitHub release <https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0>`_,
+desktop archive from the `GitHub release <https://github.com/zwh42/layouttk/releases/tag/v0.9.0>`_,
 check its digest against ``SHA256SUMS`` and extract it. Keep the viewer and
 its private ``layouttk-engine`` together.
 
-* `macOS arm64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip>`_.
+* `macOS arm64 ZIP <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip>`_.
   Open ``layouttk.app`` on Apple Silicon with macOS 15 or later.
   The preview is ad hoc signed and has no Apple notarization.
-* `Windows x64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip>`_.
+* `Windows x64 ZIP <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip>`_.
   Run ``Layouttk.exe`` from the extracted directory. The unsigned package
   includes the .NET runtime.
-* `Linux x86_64 tar.gz <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz>`_.
+* `Linux x86_64 tar.gz <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz>`_.
   Install the GTK dependencies below, then run ``./layouttk-viewer`` in the
   extracted directory. This archive includes a compiled engine.
 
@@ -31,7 +31,7 @@ Build from source and use the viewer
 ------------------------------------
 
 For a local build, unpack the
-`0.9.0 source tree <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.9.0.tar.gz>`_
+`0.9.0 source tree <https://github.com/zwh42/layouttk/archive/refs/tags/v0.9.0.tar.gz>`_
 and run the commands for your platform from its root with Rust 1.95 or later.
 If you downloaded a desktop archive, skip compilation.
 
@@ -153,7 +153,7 @@ in the :doc:`command-line` guide.
 Enterprise Linux 8 preview
 --------------------------------------
 
-Version 0.7.0 adds a separate `EL8 x86_64 <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
+Version 0.7.0 adds a separate `EL8 x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
 archive. It bundles a static musl engine. Install the distribution's GTK 3
 bindings with ``sudo dnf install python3 python3-gobject python3-cairo gtk3``.
 Extract the whole directory and launch ``./layouttk-viewer examples/sky130-inv.gds``.
@@ -161,7 +161,7 @@ The compact shell supports cell and layer selection, pan, zoom, fit, preflight
 and comparison reports. Picking, the ruler and interactive difference navigation
 require the modern client. The shell uses system Python 3.6 on EL8. The library
 still requires 3.11+. See the
-`build instructions <https://github.com/nanoOPC/layouttk/blob/main/desktop/linux/README.md>`_.
+`build instructions <https://github.com/zwh42/layouttk/blob/main/desktop/linux/README.md>`_.
 
 Inspect stored records
 -------------------------

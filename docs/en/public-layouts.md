@@ -1,6 +1,6 @@
 # Public layouts and agent workflows
 
-Use these examples to generate an OASIS file from a published standard cell, inspect a silicon-photonics submission, or crop a chip wrapper. The repository includes five small, licensed layout inputs, upstream revisions, SHA-256 hashes, and a KLayout readback test suite. Run the commands from the root of a layouttk checkout. The Python examples require `python -m pip install layouttk`. Install the standalone CLI or use `cargo install layouttk --locked`. [Fixture provenance and licenses](https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts) · [CLI installation](https://layouttk.readthedocs.io/en/latest/command-line.html)
+Use these examples to generate an OASIS file from a published standard cell, inspect a silicon-photonics submission, or crop a chip wrapper. The repository includes five small, licensed layout inputs, upstream revisions, SHA-256 hashes, and a KLayout readback test suite. Run the commands from the root of a layouttk checkout. The Python examples require `python -m pip install layouttk`. Install the standalone CLI or use `cargo install layouttk --locked`. [Fixture provenance and licenses](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts) · [CLI installation](https://layouttk.readthedocs.io/en/latest/command-line.html)
 
 ```sh
 mkdir -p work
@@ -44,7 +44,7 @@ layouttk raster png tests/fixtures/public_layouts/openebl-mzi.oas work/mzi.png \
   --window=0,0,605000,410000 --pixel-size 500
 ```
 
-On success, the CLI writes `work/mzi.png` silently. The [preview rendered from this layout](https://github.com/nanoOPC/layouttk/blob/main/docs/images/openebl-mzi-1-0.png) contains 47,161 white pixels.
+On success, the CLI writes `work/mzi.png` silently. The [preview rendered from this layout](https://github.com/zwh42/layouttk/blob/main/docs/images/openebl-mzi-1-0.png) contains 47,161 white pixels.
 
 ### Run the PNG task with Pi
 
@@ -112,4 +112,4 @@ Expect a 470 × 378 image at 4 nm per pixel. ASAP5 is a 5 nm predictive PDK whos
 
 Install `pytest`, `klayout`, and `layouttk[image]` in the same Python environment. Run `python -m pytest tests/test_public_layouts.py` from the checkout root. The test suite reads the bundled inputs with no network access.
 
-[KLayout scripting guide](https://www.klayout.de/doc-qt5/programming/index.html) · [klayout-tools real-cell and agent examples](https://klayout-tools.org/#quick-start) · [layouttk skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md)
+[KLayout scripting guide](https://www.klayout.de/doc-qt5/programming/index.html) · [klayout-tools real-cell and agent examples](https://klayout-tools.org/#quick-start) · [layouttk skill](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md)

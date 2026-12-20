@@ -1,4 +1,4 @@
-![layouttk](https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/banner.jpg)
+![layouttk](https://raw.githubusercontent.com/zwh42/layouttk/main/brand/banner.jpg)
 
 # layouttk CLI
 
@@ -15,4 +15,4 @@ The package bundles native binaries for Apple Silicon macOS, Linux x64 and Windo
 It runs locally without an install script, Python or a Rust toolchain.
 Use `layouttk guide --lang en` or `layouttk guide --lang zh-CN` for offline help.
 
-[CLI manual](https://layouttk.readthedocs.io/en/latest/command-line.html) · [简体中文](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) · [Desktop GUI](https://github.com/nanoOPC/layouttk#gui) · [Python library](https://pypi.org/project/layouttk/)
+[CLI manual](https://layouttk.readthedocs.io/en/latest/command-line.html) · [简体中文](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) · [Desktop GUI](https://github.com/zwh42/layouttk#gui) · [Python library](https://pypi.org/project/layouttk/)

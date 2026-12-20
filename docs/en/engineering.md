@@ -1,6 +1,6 @@
 # Inspect, modify and validate a layout
 
-Install `layouttk==0.9.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.9.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0).
+Install `layouttk==0.9.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.9.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.9.0).
 
 Run the Python example under **Calculate and check** first to create mask.oas in a fresh working directory.
 

@@ -5,7 +5,7 @@
   "homepage": "https://layouttk.readthedocs.io/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nanoOPC/layouttk.git",
+    "url": "git+https://github.com/zwh42/layouttk.git",
     "directory": "npm"
   },
   "keywords": ["gdsii", "oasis", "eda", "photonics", "layout", "cli"],

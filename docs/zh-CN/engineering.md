@@ -1,6 +1,6 @@
 # 查询、修改和验证版图
 
-安装 `layouttk==0.9.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.9.0`。独立 CLI 从 [GitHub Releases](https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
+安装 `layouttk==0.9.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.9.0`。独立 CLI 从 [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.9.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
 
 ## 定位图形并检查存储记录
 

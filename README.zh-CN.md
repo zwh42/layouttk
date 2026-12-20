@@ -1,18 +1,18 @@
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/brand/banner.jpg" width="520" alt="layouttk">
+  <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/banner.jpg" width="520" alt="layouttk">
 </h1>
 <p align="center"><strong>芯片、掩模与光子器件的 GDSII / OASIS 版图工具</strong></p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/">中文手册</a> ·
-  <a href="https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0">下载</a> ·
+  <a href="https://github.com/zwh42/layouttk/releases/tag/v0.9.0">下载</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/gallery.html">示例集</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/roadmap.html">路线图</a>
 </p>
 <p align="center">
   <a href="https://pypi.org/project/layouttk/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/layouttk?logo=pypi&amp;logoColor=white"></a>
   <a href="https://crates.io/crates/layouttk"><img alt="crates.io version" src="https://img.shields.io/crates/v/layouttk?logo=rust"></a>
-  <a href="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/nanoOPC/layouttk/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/zwh42/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/zwh42/layouttk/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
 **layouttk** 把 Python 设计、桌面审图和命令行核验串在一起。三者共用 Rust 内核，以整数数据库单位（DBU）保存坐标。
@@ -27,9 +27,9 @@
 
 ## 桌面 GUI
 
-**下载桌面预览版** · [macOS 15+ arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz) · [EL8 x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz)
+**下载桌面预览版** · [macOS 15+ arm64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip) · [Windows x64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip) · [Linux x86_64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz) · [EL8 x86_64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz)
 
-![macOS 上的 layouttk 显示 SiEPIC 干涉仪，左右分别是单元与图层列表和选中波导的实例信息](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/images/desktop-macos-zh.png)
+![macOS 上的 layouttk 显示 SiEPIC 干涉仪，左右分别是单元与图层列表和选中波导的实例信息](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/desktop-macos-zh.png)
 
 **试着追溯一条波导。** 打开随附的 `openebl-mzi.oas`，只显示 `1/0` 层，点选上方折返的波导。右侧面板列出单元名、实例路径，以及图形在单元内和放置后的两组坐标范围。切换到量尺工具即可测量间距。
 
@@ -44,7 +44,7 @@
 | 用途 | 安装命令或下载链接 |
 | --- | --- |
 | [Python 库](https://pypi.org/project/layouttk/) | `python -m pip install layouttk`，支持 CPython 3.11 及以上版本。核心几何运算与文件读写无需第三方 Python 依赖。 |
-| [独立命令行工具](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | [macOS arm64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-unknown-linux-musl.tar.gz) |
+| [独立命令行工具](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | [macOS arm64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-0.9.0-aarch64-apple-darwin.tar.gz) · [Windows x64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-0.9.0-x86_64-unknown-linux-musl.tar.gz) |
 | [npm CLI](https://www.npmjs.com/package/layouttk) | npm 审批通过后，可用 Node.js 18+ 运行 `npx layouttk@0.9.0 --version`，或用 `npm install -g layouttk@0.9.0` 安装。支持上面列出的三种 CLI 平台。 |
 | [Rust 库](https://crates.io/crates/layouttk) | 用 `cargo add layouttk` 添加依赖，或用 `cargo install layouttk --locked` 安装 CLI。需要 Rust 1.95 及以上版本。 |
 | [MCP 服务](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | `python -m pip install "layouttk[mcp]"` |
@@ -53,7 +53,7 @@
 <summary>Python 可选依赖、Homebrew、离线安装与源码构建</summary>
 
 - 数组运算可安装 `layouttk[numpy]`，张量运算可安装 `layouttk[torch]`。图像工作流用 `python -m pip install "layouttk[image]"` 安装 NumPy 和 Pillow。
-- 在 Apple Silicon 或 Linux x86_64 上使用 Homebrew 时，先运行 `brew tap nanoopc/layouttk https://github.com/nanoOPC/layouttk`，再运行 `brew install nanoopc/layouttk/layouttk`。
+- 在 Apple Silicon 或 Linux x86_64 上使用 Homebrew 时，先运行 `brew tap zwh42/layouttk https://github.com/zwh42/layouttk`，再运行 `brew install zwh42/layouttk/layouttk`。
 - 从 [PyPI](https://pypi.org/project/layouttk/0.9.0/#files) 下载 macOS arm64、Windows x64 或 Linux x86_64（glibc 2.28+）的 wheel。用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。
 - Linux x86_64 静态 CLI 面向 Linux 3.2 及以上版本，无需 AVX 或 AVX2。CLI 压缩包内含中英文指南、命令参数说明和 Agent Skill。
 - 在仓库根目录运行 `cargo install --locked --path .` 构建 CLI，运行 `python -m pip install .` 构建 Python 库。
@@ -129,7 +129,7 @@ python examples/test_patterns/line_space.py work/lines --variants
 
 | SiEPIC openEBL 硅光 MZI 直接渲染 PNG | NumPy 二维数组转为 OASIS（KLayout 打开效果） |
 | :---: | :---: |
-| <img src="docs/images/openebl-mzi-1-0.png" width="400" alt="layouttk 从 SiEPIC openEBL MZI 的 OASIS 文件渲染的 1/0 层"> | <img src="https://raw.githubusercontent.com/nanoOPC/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="320" alt="KLayout 打开 mona-lisa.oas，显示 TOP 单元的 67/20 层"> |
+| <img src="docs/images/openebl-mzi-1-0.png" width="400" alt="layouttk 从 SiEPIC openEBL MZI 的 OASIS 文件渲染的 1/0 层"> | <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png" width="320" alt="KLayout 打开 mona-lisa.oas，显示 TOP 单元的 67/20 层"> |
 | [公开版图实例](docs/zh-CN/public-layouts.md) · [Python 真实版图与 KLayout 截图](https://layouttk.readthedocs.io/en/latest/zh-CN/python-visual-workflows.html) | [《蒙娜丽莎》NumPy 转 OASIS 完整示例](https://layouttk.readthedocs.io/en/latest/zh-CN/raster-images.html) |
 
 <details>
@@ -189,7 +189,7 @@ assert vertices.shape == (3, 2) and boundaries.tolist() == [0, 3]
 <details>
 <summary>从二值图像生成 OASIS</summary>
 
-安装 `layouttk[image]` 并下载 [mona-lisa.jpg](https://raw.githubusercontent.com/nanoOPC/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg)。本例自行选取阈值，每个非零像素填充一个边长 10 nm 的正方形，图像第 0 行位于顶部。
+安装 `layouttk[image]` 并下载 [mona-lisa.jpg](https://raw.githubusercontent.com/zwh42/layouttk/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg)。本例自行选取阈值，每个非零像素填充一个边长 10 nm 的正方形，图像第 0 行位于顶部。
 
 ```python
 import numpy as np
@@ -237,9 +237,9 @@ fn extract() -> layouttk::Result<()> {
 
 在 MCP 客户端中将 `layouttk-mcp --root /path/to/layouts` 注册为本地 stdio 服务。0.7.0 在 `layout_metadata`、`layout_check` 和 `layout_verify` 之外新增只读工具 `layout_audit`。也可用 `layouttk query audit mask.oas --cell TOP --require-layer 7/0 --format json` 或 `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)])` 统计器件和检查缺层。预检后读取 `report.can_write`，比较后分别读取 `geometry_equal` 和 `stored_equal`。可用 `layout_doctor` 或三平台桌面应用预演修复和优化。设置 `--output-root` 后，才可用 `layout_export` [导出新文件](https://layouttk.readthedocs.io/en/latest/zh-CN/engineering.html)。`layout_query` 默认展开上限现为 10 万。
 
-**工程工作流** · [空间查询、修复、优化、DRC、分块、布线、曲线和 JSON 任务](https://github.com/nanoOPC/layouttk/blob/main/docs/zh-CN/engineering.md) · [开发计划](https://github.com/nanoOPC/layouttk/blob/main/docs/development-plan.zh-CN.md)。
+**工程工作流** · [空间查询、修复、优化、DRC、分块、布线、曲线和 JSON 任务](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/engineering.md) · [开发计划](https://github.com/zwh42/layouttk/blob/main/docs/development-plan.zh-CN.md)。
 
-[Agent Skill](.agents/skills/layouttk/SKILL.md) · [ASAP7 与 SiEPIC 示例](docs/zh-CN/public-layouts.md) · [离线练习](.agents/skills/layouttk/references/workflows.zh-CN.md) · [实例包](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip) · [llms.txt](https://layouttk.readthedocs.io/en/latest/llms.txt) · [完整索引](https://layouttk.readthedocs.io/en/latest/llms-full.txt)
+[Agent Skill](.agents/skills/layouttk/SKILL.md) · [ASAP7 与 SiEPIC 示例](docs/zh-CN/public-layouts.md) · [离线练习](.agents/skills/layouttk/references/workflows.zh-CN.md) · [实例包](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip) · [llms.txt](https://layouttk.readthedocs.io/en/latest/llms.txt) · [完整索引](https://layouttk.readthedocs.io/en/latest/llms-full.txt)
 
 ## 格式边界与迁移
 

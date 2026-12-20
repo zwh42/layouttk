@@ -1,6 +1,6 @@
 # 公开版图与 Agent 工作流
 
-用公开标准单元生成 OASIS、检查硅光流片提交，或裁剪芯片封装框架。仓库内置五份有明确许可的版图输入，并记录上游提交和 SHA-256。测试使用 KLayout 独立读回。以下命令在 layouttk 仓库根目录运行。Python 示例需要 `python -m pip install layouttk`。CLI 可下载独立包，或执行 `cargo install layouttk --locked`。[样本来源与许可](https://github.com/nanoOPC/layouttk/tree/main/tests/fixtures/public_layouts) · [CLI 安装说明](command-line.md)
+用公开标准单元生成 OASIS、检查硅光流片提交，或裁剪芯片封装框架。仓库内置五份有明确许可的版图输入，并记录上游提交和 SHA-256。测试使用 KLayout 独立读回。以下命令在 layouttk 仓库根目录运行。Python 示例需要 `python -m pip install layouttk`。CLI 可下载独立包，或执行 `cargo install layouttk --locked`。[样本来源与许可](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts) · [CLI 安装说明](command-line.md)
 
 ```sh
 mkdir -p work
@@ -46,7 +46,7 @@ layouttk raster png tests/fixtures/public_layouts/openebl-mzi.oas work/mzi.png \
   --window=0,0,605000,410000 --pixel-size 500
 ```
 
-CLI 成功时静默写入 `work/mzi.png`。[从版图生成的预览](https://github.com/nanoOPC/layouttk/blob/main/docs/images/openebl-mzi-1-0.png)含 47,161 个白色像素。
+CLI 成功时静默写入 `work/mzi.png`。[从版图生成的预览](https://github.com/zwh42/layouttk/blob/main/docs/images/openebl-mzi-1-0.png)含 47,161 个白色像素。
 
 ### 用 Pi 执行 PNG 任务
 
@@ -115,4 +115,4 @@ layouttk raster png work/iccad16-testcase1.oas work/iccad16-testcase1.png \
 
 在同一 Python 环境中安装 `pytest`、`klayout` 和 `layouttk[image]`，在仓库根目录运行 `python -m pytest tests/test_public_layouts.py`。测试直接读取仓库样本，可离线运行。
 
-[KLayout 脚本手册](https://www.klayout.de/doc-qt5/programming/index.html) · [klayout-tools 真实单元与 Agent 示例](https://klayout-tools.org/#quick-start) · [layouttk skill](https://github.com/nanoOPC/layouttk/blob/main/.agents/skills/layouttk/SKILL.md)
+[KLayout 脚本手册](https://www.klayout.de/doc-qt5/programming/index.html) · [klayout-tools 真实单元与 Agent 示例](https://klayout-tools.org/#quick-start) · [layouttk skill](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md)

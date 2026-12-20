@@ -61,7 +61,7 @@ layouttk 与 gdspy、gdstk、KLayout 对比与选型
 
 ``gdspy`` 已停止维护，不支持 OASIS，且在新版 Python（3.11–3.13+）环境下常需要本地 C/C++ 编译环境。``layouttk`` 覆盖了 ``gdspy`` 核心的图形绘制、路径、单元引用、布尔运算、GDSII 底层记录分析与离线查看器流程，同时新增原生 OASIS 1.0、整数 DBU 网格以及开箱即用的三平台 ``abi3`` wheel。
 
-- 查看 `gdspy 1.6.13 功能逐项对照 <https://github.com/nanoOPC/layouttk/blob/main/docs/gdspy-coverage.md>`_ 获取类与方法的迁移映射。
+- 查看 `gdspy 1.6.13 功能逐项对照 <https://github.com/zwh42/layouttk/blob/main/docs/gdspy-coverage.md>`_ 获取类与方法的迁移映射。
 - 阅读 :doc:`interoperability` 核对用户单位到整数 DBU 的换算（例如 ``1 µm`` 用户单位配 ``1 nm`` 精度时乘以 ``1000``），并用 KLayout 交叉验证结果。
 
 如果你正在使用 gdstk

@@ -12,22 +12,22 @@
 ---------------------
 
 桌面查看器与 Python 包、CLI 分开发行。在
-`GitHub 发布页 <https://github.com/nanoOPC/layouttk/releases/tag/v0.9.0>`_
+`GitHub 发布页 <https://github.com/zwh42/layouttk/releases/tag/v0.9.0>`_
 下载对应平台的压缩包，对照 ``SHA256SUMS`` 核验摘要后解压。
 保留完整目录，以便查看器找到配套的 ``layouttk-engine``。
 
-* `macOS arm64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip>`_。
+* `macOS arm64 ZIP <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip>`_。
   在装有 macOS 15 或更高版本的 Apple 芯片 Mac 上打开 ``layouttk.app``。预览版仅作本地临时签名，未经 Apple 公证。
-* `Windows x64 ZIP <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip>`_。
+* `Windows x64 ZIP <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip>`_。
   在解压目录中运行 ``Layouttk.exe``。预览包未签名，已包含 .NET 运行时。
-* `Linux x86_64 tar.gz <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz>`_。
+* `Linux x86_64 tar.gz <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz>`_。
   按下文安装 GTK 依赖，再到解压目录中运行 ``./layouttk-viewer``。压缩包已包含编译好的引擎。
 
 从源码构建及操作方法
 ----------------------
 
 如需自行构建，解压
-`0.9.0 源码包 <https://github.com/nanoOPC/layouttk/archive/refs/tags/v0.9.0.tar.gz>`_，
+`0.9.0 源码包 <https://github.com/zwh42/layouttk/archive/refs/tags/v0.9.0.tar.gz>`_，
 在根目录使用 Rust 1.95 或更高版本运行对应系统的命令。已下载桌面版的用户可跳过编译步骤。
 
 **macOS 15 及以上** 使用 Swift 6、SwiftUI、AppKit 和 Core Graphics。
@@ -126,12 +126,12 @@ Ctrl+Shift+O 比较另一份文件。标题栏菜单提供格式预检。
 Enterprise Linux 8 预览
 ---------------------------
 
-0.9.0 提供独立压缩包 `EL8 x86_64 <https://github.com/nanoOPC/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_，
+0.9.0 提供独立压缩包 `EL8 x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_，
 内含静态 musl 引擎。运行 ``sudo dnf install python3 python3-gobject python3-cairo gtk3``，
 完整解压后在包目录内运行 ``./layouttk-viewer examples/sky130-inv.gds``。
 支持选择单元、分层、平移、缩放、适配、预检和比较报告。拾取、标尺和交互差异跳转请用新版客户端。
 EL8 界面可使用系统 Python 3.6，Python 库仍要求 3.11 以上。
-参见 `构建方法 <https://github.com/nanoOPC/layouttk/blob/main/desktop/linux/README.md>`_。
+参见 `构建方法 <https://github.com/zwh42/layouttk/blob/main/desktop/linux/README.md>`_。
 
 检查存储记录
 -------------------------

@@ -13,7 +13,7 @@ gdspy 和 gdstk 使用用户单位绘图。在表中的设置下，绘图坐标 
 
 ## 迁移 gdspy 的 GDSII 脚本
 
-用 gdspy 的 `write_gds()` 写出原版图，再用 `Layout.read()` 读入。通过 `dbu_meters` 查看文件携带的网格精度。迁移绘图代码时，用 `Polygon` 编辑多边形，用 `cell.add_reference()` 放置实例。原用户单位为 1 µm、DBU 为 1 nm 时，绘图坐标乘以 1,000 后再量化为整数 DBU。[gdspy 功能对照](https://github.com/nanoOPC/layouttk/blob/main/docs/gdspy-coverage.md)
+用 gdspy 的 `write_gds()` 写出原版图，再用 `Layout.read()` 读入。通过 `dbu_meters` 查看文件携带的网格精度。迁移绘图代码时，用 `Polygon` 编辑多边形，用 `cell.add_reference()` 放置实例。原用户单位为 1 µm、DBU 为 1 nm 时，绘图坐标乘以 1,000 后再量化为整数 DBU。[gdspy 功能对照](https://github.com/zwh42/layouttk/blob/main/docs/gdspy-coverage.md)
 
 (gallery-gdstk-exchange-example)=
 ## 从 gdstk 提取图层，用 KLayout 核对
@@ -55,4 +55,4 @@ assert (placed ^ expected).is_empty()
 
 在 layouttk 中用文件图层对 `Layer(7, 0)` 选层。KLayout 的 `begin_shapes_rec` 递归查询所得到的放置材料，若需要取并集，可用 `cell.region(Layer(7, 0))`。如果需要放置后的单个形状，则用 `hierarchy.polygons`。跨工具做几何异或时，先核对物理 DBU，再从同一个顶层单元取几何。[KLayout Python 和 Ruby API 对照](python-api.md)
 
-[gdspy 功能对照](https://github.com/nanoOPC/layouttk/blob/main/docs/gdspy-coverage.md) · [命令行参考](command-line.md) · [Python 工作流](python-workflows.md)
+[gdspy 功能对照](https://github.com/zwh42/layouttk/blob/main/docs/gdspy-coverage.md) · [命令行参考](command-line.md) · [Python 工作流](python-workflows.md)

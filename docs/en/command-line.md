@@ -2,7 +2,7 @@
 
 Use `layouttk` to inspect GDSII files (`.gds`, `.gdsii`) and OASIS files (`.oas`, `.oasis`), extract layer pairs, convert formats, or clip a layout window. Run `inventory` first to find the top cell, layers, and physical grid spacing.
 
-Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.9.0. [GitHub Releases](https://github.com/nanoOPC/layouttk/releases)
+Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.9.0. [GitHub Releases](https://github.com/zwh42/layouttk/releases)
 
 ## Extract one layer from an existing layout
 
@@ -20,7 +20,7 @@ Run `layouttk --help` for other commands or `layouttk extract --help` for option
 
 ## Practice with a sample layout
 
-Try three complete tasks with the standalone CLI. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://raw.githubusercontent.com/nanoOPC/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+Try three complete tasks with the standalone CLI. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
 
 ## Other ways to install
 
@@ -31,8 +31,8 @@ With Rust installed, you can run `cargo install layouttk --locked`.
 On Apple Silicon macOS or Linux x86_64, the project Homebrew tap installs the prebuilt CLI and checks its SHA-256 digest.
 
 ```sh
-brew tap nanoopc/layouttk https://github.com/nanoOPC/layouttk
-brew install nanoopc/layouttk/layouttk
+brew tap zwh42/layouttk https://github.com/zwh42/layouttk
+brew install zwh42/layouttk/layouttk
 ```
 
 ## Linux x86_64 baseline
@@ -147,7 +147,7 @@ Call `layout_metadata` with `{"path":"mask.oas"}`. Its `structuredContent` has t
 
 ### Preflight and compare over MCP
 
-Check the server's tool list before use. See [engineering jobs](https://github.com/nanoOPC/layouttk/blob/main/docs/en/engineering.md) for query, measurement, DRC, doctor, directional differences and optional exports. All tools accept relative paths under `--root` or absolute paths inside it. Each input must resolve to a regular file within that directory, including after symlink resolution.
+Check the server's tool list before use. See [engineering jobs](https://github.com/zwh42/layouttk/blob/main/docs/en/engineering.md) for query, measurement, DRC, doctor, directional differences and optional exports. All tools accept relative paths under `--root` or absolute paths inside it. Each input must resolve to a regular file within that directory, including after symlink resolution.
 
 | Tool | Example arguments | Read from `structuredContent` |
 | --- | --- | --- |
