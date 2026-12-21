@@ -229,3 +229,50 @@ def test_interleaved_clusters_skip_gap_and_preserve_storage_order(tmp_path, suff
         retained, n = index.clip("TOP", full, keep_hierarchy=True)
         assert n == index.blocks
         assert retained.elements("LEAF") == src.elements("LEAF")
+
+
+def test_compact_oasis_shape_repetition_matches_independent_window_oracle(tmp_path):
+    """Clip placed material, not the bounds of an encoded OASIS repetition."""
+    import gdstk
+
+    path = tmp_path / "repeated-shape.oas"
+    writer = gdstk.Library(unit=1e-9, precision=1e-9)
+    top = writer.new_cell("TOP")
+    shape = gdstk.rectangle((0, 0), (8, 8), layer=7, datatype=0)
+    shape.repetition = gdstk.Repetition(
+        columns=1000, rows=1000, spacing=(20, 20)
+    )
+    top.add(shape)
+    writer.write_oas(path)
+    assert path.stat().st_size < 2048  # An encoded shape array, not expanded records.
+
+    independent = kdb.Layout(False)
+    independent.read(str(path))
+    window = kdb.Box(7, 7, 28, 28)
+    expected = (
+        kdb.Region(
+            independent.cell("TOP").begin_shapes_rec_touching(
+                independent.layer(7, 0), window
+            )
+        )
+        & kdb.Region(window)
+    ).merged()
+    assert sorted(part.area() for part in expected.each()) == [1, 8, 8, 64]
+
+    windows = [((7, 7), (28, 28))]
+    cache = ClipIndex(path, tmp_path / "repeated-shape.lti")
+    for keep in (False, True):
+        direct = Layout.clip_file(path, "TOP", windows, keep_hierarchy=keep)
+        indexed, blocks = cache.clip("TOP", windows, keep_hierarchy=keep)
+        assert 0 < blocks <= cache.blocks
+        for result in (direct, indexed):
+            actual = material(result, "WIN_1", (7, 0))
+            assert actual.area() == expected.area() == 81
+            assert (actual ^ expected).is_empty()
+
+    # Preserve area while moving one boundary fragment by one DBU.
+    moved = (expected - kdb.Region(kdb.Box(7, 7, 8, 8))) | kdb.Region(
+        kdb.Box(8, 7, 9, 8)
+    )
+    assert moved.area() == expected.area()
+    assert (moved ^ expected).area() == 2
