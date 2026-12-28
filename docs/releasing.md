@@ -85,7 +85,9 @@ GitHub Release 公开后，`mcp-registry` 作业先比对公开扩展的指纹�
 
 ## 发布 npm 命令行包
 
-将 GitHub Release 的五个 CLI 压缩包和已核验的 `SHA256SUMS` 放在 `dist/cli`。从仓库根目录执行以下命令，输出目录须为新目录。版本号由脚本读取 Cargo.toml。
+优先使用正式版的 `layouttk-<version>.tgz` 附件。用 `SHA256SUMS` 核对摘要，将 `archive` 设为下载的文件名，从下方的 `npm exec` 开始执行。批准前在空目录运行 `npm stage download STAGE_ID`，逐字节比对暂存包和已核验的附件。
+
+若需重新打包，将 GitHub Release 的五个 CLI 压缩包和已核验的 `SHA256SUMS` 放在 `dist/cli`。从仓库根目录执行以下命令，输出目录须为新目录。版本号由脚本读取 Cargo.toml。
 
 ```sh
 python3 scripts/package_npm.py dist/cli dist/npm
@@ -97,3 +99,9 @@ npm stage list
 ```
 
 待 npm 校验结束后，用 `npm stage view STAGE_ID` 核对版本、标签和文件摘要，再运行 `npm stage approve STAGE_ID` 完成双重验证。将 `STAGE_ID` 替换成暂存 ID。使用 `npm view layouttk version dist.shasum` 核对公开结果，并在空目录中用 `npx layouttk --version` 验证安装。
+
+## 核对上传结果并清理构建产物
+
+1. 记录版本标签、提交和工作流编号。比对 GitHub Releases、crates.io、PyPI、npm 和 MCP Registry 公布的版本与摘要。核对 Homebrew 安装版本、Skill 压缩包、官网和稳定版中英文手册。任何必需的上传仍在进行、失败或结果未确认时，保留本地构建产物。
+2. 全部核对通过后，根据构建配置和上传清单确认归属，先排除受版本控制或正在使用的文件。清理已替换的安装包、核验过的下载副本、中间产物和项目专属构建缓存。保留源码、签名材料、共享缓存、使用中的文件及回滚或排错仍需的归档和调试符号。
+3. 复查可用空间，记录跳过的文件和原因。用户要求清理 GitHub Actions 时，逐项核对仓库、运行编号、产物名称和 ID，保留运行中任务的文件与每种目标的最新成功构建。保留工作流历史、标签和正式发布附件。

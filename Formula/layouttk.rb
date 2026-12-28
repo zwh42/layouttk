@@ -1,32 +1,32 @@
 class Layouttk < Formula
   desc "GDSII and OASIS toolkit for offline layout processing"
   homepage "https://layouttk.readthedocs.io/"
-  version "0.10.0"
+  version "0.11.0"
   license "MIT"
 
   on_macos do
     depends_on macos: :big_sur
 
     on_arm do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-aarch64-apple-darwin.tar.gz"
-      sha256 "3af861eb95cec3b124b79324206474d5bd560c993a28bae7791fc5b3331e86df"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0-aarch64-apple-darwin.tar.gz"
+      sha256 "f2d41c277136965aa7b422dd5b783ef56e3b7cc1aaa6dae59535d3d6a0cf4b4d"
     end
 
     on_intel do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-x86_64-apple-darwin.tar.gz"
-      sha256 "7c0211dcfab512110322b9785d939670aa677dd5589c5e04dee7544c1e648273"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0-x86_64-apple-darwin.tar.gz"
+      sha256 "4e2243c7ffd959ebc90894f2408e15057bb5bf6732b2feeca5acafc276d13e25"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "c184b9fdc5213fedaaee4334af1475d5de6552bf863e83d5a9b9334f41b5c267"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "1d7b552b8f1cf9c3f827523c76e470a99e1020ba1dc87a00cc404099c19df00c"
     end
 
     on_intel do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "70059273f661d56ea85a1515f1dc0c7d8e00dd2a279629d8bffca306d080f96f"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "34827fd72d4c1ad39e986349924a6bf240f6f24526ffe53e684e21f6cf11f8dc"
     end
   end
 

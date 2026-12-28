@@ -46,7 +46,9 @@ After the GitHub release, the `mcp-registry` job verifies the public extension h
 
 ## Publish the npm CLI
 
-Place all five CLI archives and the verified `SHA256SUMS` from the GitHub release in `dist/cli`. Run these commands at the repository root with a fresh output directory. The script reads the version from Cargo.toml.
+Use the `layouttk-<version>.tgz` attachment from the release when available. Verify it against `SHA256SUMS`, set `archive` to its filename and start at `npm exec` below. Before approval, use `npm stage download STAGE_ID` in an empty directory and compare the bytes to the verified tarball.
+
+To rebuild the tarball, place all five CLI archives and the verified `SHA256SUMS` from the GitHub release in `dist/cli`. Run these commands at the repository root with a fresh output directory. The script reads the version from Cargo.toml.
 
 ```sh
 python3 scripts/package_npm.py dist/cli dist/npm
@@ -58,3 +60,9 @@ npm stage list
 ```
 
 After validation, run `npm stage view STAGE_ID` with the returned stage ID. Check the version, tag and digest, then run `npm stage approve STAGE_ID` and complete two-factor authentication. Verify the public version and digest with `npm view layouttk version dist.shasum` and test `npx layouttk --version` in an empty directory.
+
+## Verify uploads and reclaim build space
+
+1. Record the release tag, commit and workflow run. Match the published versions and digests on GitHub Releases, crates.io, PyPI, npm and the MCP Registry. Check the installed Homebrew CLI, the Skill archive, both languages on the website and the stable manuals. Keep local builds if any required upload is pending, failed or unverified.
+2. After all destinations match, identify this project's outputs from the build settings and the upload manifest. Check for tracked and open files first. Remove superseded installers, verified download copies, intermediate builds and project-only build caches. Keep source, signing material, shared caches, active files and any archives or debug symbols still needed for rollback or investigation.
+3. Recheck free space and record the files skipped and why. For requested GitHub Actions cleanup, identify each artifact by repository, run, name and ID. Keep active runs' files and the latest successful build for each target. Preserve workflow history, tags and published Release files.
