@@ -140,6 +140,26 @@ def test_mcp_rejects_non_layouts_and_paths_outside_root(layouts):
     asyncio.run(check())
 
 
+def test_mcp_unavailable_inputs_hide_host_paths(layouts):
+    async def check():
+        async with connect(layouts) as client:
+            paths = ["missing.gds", "../outside.oas", "../missing.gds", str(layouts.parent / "absent.gds")]
+            errors = []
+            for path in paths:
+                response = await client.call_tool("layout_scan", {"path": path})
+                assert response.is_error
+                message = response.content[0].text
+                assert str(layouts.parent) not in message
+                assert "inside the configured root" in message
+                errors.append(message)
+            assert len(set(errors)) == 1
+            absolute = str(layouts / "named chip.oas")
+            result = await call(client, "layout_scan", path=absolute)
+            assert result["report"]["top_cells"] == ["TOP"]
+
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize(
     ("option", "reason"),
     [

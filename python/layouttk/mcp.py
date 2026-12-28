@@ -610,10 +610,14 @@ def _server(
     def source_file(path: str) -> Path:
         if not path:
             raise ToolError("Provide a GDSII or OASIS file path.")
-        source = (root / path).resolve(strict=True)
-        if not source.is_relative_to(root):
-            raise ToolError("The file must be inside the configured root.")
-        info = source.stat()
+        # Keep the host's path and the existence of outside files out of tool replies.
+        try:
+            source = (root / path).resolve(strict=True)
+            info = source.stat() if source.is_relative_to(root) else None
+        except (OSError, RuntimeError, ValueError):
+            info = None
+        if info is None:
+            raise ToolError("Use an existing file inside the configured root.")
         if not stat.S_ISREG(info.st_mode):
             raise ToolError("The path must point to a regular file.")
         if info.st_size > max_file_bytes:

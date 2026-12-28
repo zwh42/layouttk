@@ -16,6 +16,8 @@ layouttk-mcp --root review --print-config
 
 把输出中的 `layouttk` 条目合入客户端现有的 `mcpServers`。配置格式不同时，原样保留 `command` 和 `args` 数组。重启客户端。命令使用当前虚拟环境解释器、`-I` 和绝对路径，移动环境或目录后需重新生成。使用 CC Switch 等共享管理器时，只需配置一份，再按需启用。去掉 `--print-config` 会启动 stdio 服务并等待客户端。
 
+向工具传入相对于审图目录的路径，例如 `openebl-mzi.oas`，目录内的绝对路径也可以。文件不存在和路径超出该目录时，工具返回相同提示。先核对文件名，确认文件获准使用后再把副本放入审图目录。
+
 ## 安装配套 Skill
 
 ```sh

@@ -36,6 +36,8 @@ async def smoke(archive, wheels):
         env = {k: v.replace("${user_config.root}", str(review)) for k, v in params["env"].items()}
         if wheels:
             env["UV_FIND_LINKS"] = str(wheels.resolve(strict=True))
+        # A previous candidate can have the same filename and version as this wheel.
+        env["UV_CACHE_DIR"] = str(temp / "extension cache")
         env["UV_PROJECT_ENVIRONMENT"] = str(temp / "extension runtime")
         for key in ("UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_PYTHON", "UV_SYSTEM_CERTS"):
             if os.getenv(key):
@@ -52,7 +54,12 @@ async def smoke(archive, wheels):
             assert "layout_export" not in {tool.name for tool in tools}
             info = await client.read_resource("layouttk://session")
             assert json.loads(info.contents[0].text)["mode"] == "read-only"
-            assert (await client.call_tool("layout_scan", {"path": "../layouttk bundle/server.py"})).is_error
+            guide = await client.read_resource("layouttk://skill")
+            assert guide.contents[0].text == (ROOT / ".agents/skills/layouttk/SKILL.md").read_text(encoding="utf-8")
+            for unavailable in ("../layouttk bundle/server.py", "missing.gds"):
+                failure = await client.call_tool("layout_scan", {"path": unavailable})
+                assert failure.is_error and "inside the configured root" in failure.content[0].text
+                assert str(temp) not in failure.content[0].text
             scan = await client.call_tool("layout_scan", {"path": sample.name})
             assert not scan.is_error, scan.content
             digest = hashlib.sha256(sample.read_bytes()).hexdigest()

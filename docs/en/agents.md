@@ -16,6 +16,8 @@ layouttk-mcp --root review --print-config
 
 Copy just the `layouttk` entry into your client's `mcpServers` object. If the client uses a different format, keep the exact `command` and `args` array. Restart the client. The command uses that environment's interpreter with `-I` and absolute paths, so regenerate it if you move the environment or the folder. In a shared manager such as CC Switch, register it once and enable only the intended clients. Running without `--print-config` starts the stdio server and waits for a client.
 
+Give tools a path relative to the review folder, such as `openebl-mzi.oas`. An absolute path within the folder also works. Missing paths and paths outside that folder receive the same error. Check the name and copy authorized inputs into the review folder before trying again.
+
 ## Install the matching Skill
 
 ```sh
