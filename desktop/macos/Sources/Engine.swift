@@ -213,9 +213,9 @@ struct Comparison: Decodable, Sendable {
         let cell: String
         let missing, texts, placements, shapes, properties: Bool
         var details: String {
-            [(missing, String(localized: "Missing cell")), (texts, String(localized: "Labels")),
-             (placements, String(localized: "Instances")), (shapes, String(localized: "Shapes")),
-             (properties, String(localized: "Properties"))]
+            [(missing, localText("Missing cell")), (texts, localText("Labels")),
+             (placements, localText("Instances")), (shapes, localText("Shapes")),
+             (properties, localText("Properties"))]
                 .filter { $0.0 }.map { $0.1 }.joined(separator: " · ")
         }
     }
@@ -228,8 +228,8 @@ struct Comparison: Decodable, Sendable {
         let bounds: [Int]
         let description: String
         var title: String {
-            if description.hasPrefix("XOR on ") { return String(localized: "XOR on \(String(description.dropFirst(7)))") }
-            if description.hasPrefix("Text on ") { return String(localized: "Text on \(String(description.dropFirst(8)))") }
+            if description.hasPrefix("XOR on ") { return localText("XOR on \(String(description.dropFirst(7)))") }
+            if description.hasPrefix("Text on ") { return localText("Text on \(String(description.dropFirst(8)))") }
             return description
         }
     }
@@ -241,7 +241,7 @@ struct Comparison: Decodable, Sendable {
 
 struct EngineError: LocalizedError {
     let message: String
-    var errorDescription: String? { NSLocalizedString(message, comment: "Layout engine error") }
+    var errorDescription: String? { localMessage(message) }
 }
 
 private struct Reply<T: Decodable>: Decodable {

@@ -280,20 +280,21 @@ struct DesignEditor: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 10) {
-            ForEach(Pencil.allCases.filter { $0 != .svg }, id: \.self) { item in
+        HStack(spacing: 6) {
+            ForEach(Pencil.allCases, id: \.self) { item in
                 Button {
-                    tool = item
+                    if item == .svg { beginClip(enterBounds: false) } else { tool = item }
                     focused = true
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: item.icon).font(.system(size: 15)).frame(height: 18)
                         Text(item.title).font(.caption)
-                    }.frame(minWidth: 40).padding(.vertical, 5)
+                    }.frame(minWidth: 41).padding(.horizontal, 2).padding(.vertical, 5)
                         .foregroundStyle(tool == item ? Color.white : .primary)
                         .background(tool == item ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 7))
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).help(Text(item.title) + Text("  " + item.key))
+                    .accessibilityAddTraits(tool == item ? .isSelected : [])
             }
             Spacer()
             Picker("Snap", selection: $snap) {
@@ -494,7 +495,7 @@ struct DesignEditor: View {
         var shape = input
         shape.owner = editing
         guard shape.valid else {
-            error = String(localized: "Check dimensions, vertices and coordinate range.")
+            error = localText("Check dimensions, vertices and coordinate range.")
             return
         }
         if let index = document.shapes.firstIndex(where: { $0.id == shape.id }) {
@@ -551,11 +552,11 @@ struct DesignEditor: View {
     private func beginClip(enterBounds: Bool) {
         guard !exporting, editingPoints == nil, startView == nil else { return }
         guard vertices.isEmpty, firstCorner == nil else {
-            error = String(localized: "Finish or cancel the current shape before clipping.")
+            error = localText("Finish or cancel the current shape before clipping.")
             return
         }
         guard !document.children.contains(document.top), !document.top.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            error = String(localized: "Enter a top cell name.")
+            error = localText("Enter a top cell name.")
             return
         }
         let visible = document.clipLayers(in: editing, hidden: hidden)
@@ -566,7 +567,7 @@ struct DesignEditor: View {
             if choice.export { exportClip(choice.window) }
             else { tool = .select; view.fit(choice.window, padding: 0.09) }
         } else if visible.isEmpty {
-            error = String(localized: "Select at least one layer before exporting.")
+            error = localText("Select at least one layer before exporting.")
         } else {
             selected = nil
             tool = .svg
@@ -580,7 +581,7 @@ struct DesignEditor: View {
         let snapshot = document, cell = editing
         let visible = snapshot.clipLayers(in: cell, hidden: hidden)
         guard !visible.isEmpty else {
-            error = String(localized: "Select at least one layer before exporting.")
+            error = localText("Select at least one layer before exporting.")
             return
         }
         let destination: ClipDialogs.Destination
@@ -603,7 +604,7 @@ struct DesignEditor: View {
 
     private func export(_ suffix: String) {
         guard !document.children.contains(document.top), !document.top.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            error = String(localized: "Enter a top cell name.")
+            error = localText("Enter a top cell name.")
             return
         }
         let panel = NSSavePanel()

@@ -5,6 +5,7 @@ struct Sidebar: View {
     @State private var filter = ""
     @State private var layerFilter = ""
     @FocusState private var findingLayers: Bool
+    @State private var hoverLayer: [Int]?
 
     // Use path-based expansion: shared definitions can occur under many parents.
     private struct Row: Identifiable {
@@ -33,7 +34,7 @@ struct Sidebar: View {
         VSplitView {
             VStack(spacing: 6) {
                 HStack {
-                    Text("Cells").font(.headline)
+                    Text("Cells").font(.body.weight(.semibold))
                     Spacer()
                     Text("\(model.cells.count)").foregroundStyle(.secondary).monospacedDigit()
                 }.padding(.horizontal, 16).padding(.top, 12)
@@ -47,7 +48,8 @@ struct Sidebar: View {
                 }.padding(.horizontal, 9).frame(height: 28)
                     .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                     .padding(.horizontal, 12)
-                List(hierarchy, selection: Binding<String?>(
+                let rows = hierarchy
+                List(rows, selection: Binding<String?>(
                     get: { model.cell }, set: { if let name = $0 { model.activate(name) } }
                 )) { row in
                     HStack(spacing: 5) {
@@ -68,30 +70,45 @@ struct Sidebar: View {
                     }.padding(.leading, CGFloat(min(row.path.count - 1, 6)) * 13)
                         .tag(row.cell.name).help(row.path.joined(separator: " / "))
                 }.listStyle(.sidebar)
+                    .overlay {
+                        if rows.isEmpty && !filter.isEmpty {
+                            Text("No matching cells").foregroundStyle(.secondary)
+                        }
+                    }
             }.frame(minHeight: 150)
             VStack(spacing: 4) {
                 let matches = Layer.search(layerFilter, in: model.metadata?.layers ?? [])
                 let searching = layerFilter.contains { !$0.isWhitespace && $0 != "," && $0 != "，" }
-                HStack {
-                    Text("Layers").font(.headline)
+                HStack(spacing: 7) {
+                    Text("Layers").font(.body.weight(.semibold))
+                    if !searching {
+                        Text(verbatim: "\(model.visible.count)/\(model.layerOrder.count)")
+                            .monospacedDigit().font(.callout).foregroundStyle(.secondary)
+                            .lineLimit(1).help("Visible layers / total layers")
+                    }
                     Spacer()
                     Menu {
                         LayerViewActions(model: model)
                     } label: {
                         Image(systemName: "slider.horizontal.3")
                     }.menuStyle(.borderlessButton).fixedSize().help("Layer view (.lyp)")
+                        .accessibilityLabel("View layer settings")
                     if searching {
                         Button("Only") { isolate(matches) }.disabled(matches.isEmpty)
                         Button("Hide") { model.setLayers(model.visible.subtracting(matches.map(\.id))) }
                             .disabled(matches.isEmpty)
                     } else {
-                        Button("All") { model.setLayers(Set(model.layerOrder.keys)) }
-                        Button("None") { model.setLayers([]) }
+                        Button("All", systemImage: "eye") { model.setLayers(Set(model.layerOrder.keys)) }
+                            .labelStyle(.iconOnly).frame(width: 24, height: 24).help("Show All Layers")
+                        Button("None", systemImage: "eye.slash") { model.setLayers([]) }
+                            .labelStyle(.iconOnly).frame(width: 24, height: 24).help("Hide All Layers")
                     }
-                }.buttonStyle(.link).padding(.horizontal, 16).padding(.top, 10)
+                }.font(.callout).buttonStyle(.link).lineLimit(1)
+                    .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 3)
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Layer or name", text: $layerFilter).textFieldStyle(.plain)
+                        .help("Search by number or name. Press Return to show matches only.")
                         .focused($findingLayers).onSubmit { if searching { isolate(matches) } }
                         .onExitCommand { layerFilter = ""; findingLayers = false }
                     if !layerFilter.isEmpty {
@@ -107,6 +124,9 @@ struct Sidebar: View {
                     Text("No matching layers").foregroundStyle(.secondary).padding(.top, 8)
                 }
                 ScrollView {
+                    if matches.isEmpty && searching {
+                        Text("No matching layers").foregroundStyle(.secondary).padding(.vertical, 10)
+                    }
                     LazyVStack(spacing: 1) {
                         ForEach(matches) { layer in
                             layerRow(layer)
@@ -132,15 +152,21 @@ struct Sidebar: View {
             model.setLayers(next)
         } label: {
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 4).fill(tone)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(.black.opacity(0.13)))
+                RoundedRectangle(cornerRadius: 3).fill(on ? tone : .clear)
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(on ? Color.black.opacity(0.16) : tone, lineWidth: 1.5))
                     .frame(width: 15, height: 15)
-                Text(layer.label).monospacedDigit()
+                Text(layer.label).monospacedDigit().fontWeight(on ? .medium : .regular).lineLimit(1).layoutPriority(1)
                 if let name = layer.name { Text(name).lineLimit(1).foregroundStyle(.secondary) }
                 Spacer()
-                Image(systemName: on ? "eye" : "eye.slash").foregroundStyle(.secondary)
+                Image(systemName: on ? "eye" : "eye.slash")
+                    .imageScale(.medium).frame(width: 20).foregroundStyle(.secondary)
             }.padding(.horizontal, 8).frame(height: 30).contentShape(Rectangle())
-        }.buttonStyle(.plain).opacity(on ? 1 : 0.58)
+                .background(.primary.opacity(hoverLayer == layer.id ? 0.065 : 0), in: RoundedRectangle(cornerRadius: 5))
+        }.buttonStyle(.plain).foregroundStyle(on ? Color.primary : .secondary)
+            .onHover { inside in
+                if inside { hoverLayer = layer.id }
+                else if hoverLayer == layer.id { hoverLayer = nil }
+            }
             .accessibilityLabel("Layer \(layer.label)").accessibilityValue(on ? Text("Visible") : Text("Hidden"))
             .contextMenu {
                 Button("Show Only \(layer.label)") { model.setLayers([layer.id]) }
@@ -151,6 +177,7 @@ struct Sidebar: View {
 
 struct Inspector: View {
     @Bindable var model: Workspace
+    @AppStorage(InterfaceLanguage.preference) private var language: InterfaceLanguage = .system
 
     var body: some View {
         Form {
@@ -187,7 +214,7 @@ struct Inspector: View {
                             }.help(location.description)
                         }
                     case let .maintenance(title, result):
-                        Text(title).font(.headline)
+                        Text(language.message(title)).font(.headline)
                         Text("Read-only · All cells").foregroundStyle(.secondary)
                         LabeledContent("Records", value: "\(result.recordsBefore) → \(result.recordsAfter)")
                         LabeledContent("Duplicates removed", value: String(result.removedDuplicates))
@@ -201,7 +228,7 @@ struct Inspector: View {
                         }
                     case let .check(format, result):
                         (format == "gds" ? Text("GDSII Preflight") : Text("OASIS Preflight")).font(.headline)
-                        Label(result.canWrite ? String(localized: "Encodable") : String(localized: "Cannot encode"),
+                        Label(result.canWrite ? language.text("Encodable") : language.text("Cannot encode"),
                               systemImage: result.canWrite ? "checkmark.circle" : "exclamationmark.triangle")
                         ForEach(Array(result.diagnostics.prefix(100).enumerated()), id: \.offset) { _, d in
                             VStack(alignment: .leading, spacing: 4) {
@@ -218,7 +245,7 @@ struct Inspector: View {
                         // Form flattens sibling groups. Use distinct row identities for layers,
                         // cells and integer bookmark offsets so their first rows never collide.
                         ForEach(result.layerDifferences.prefix(50), id: \.layer) { d in
-                            LabeledContent(d.layer.label, value: String(localized: "\(d.differingContours) contours"))
+                            LabeledContent(d.layer.label, value: localText("\(d.differingContours) contours"))
                         }
                         ForEach(result.cellDifferences.prefix(50), id: \.cell) { d in
                             LabeledContent(d.cell, value: d.details)
@@ -236,12 +263,18 @@ struct Inspector: View {
             }
             if let item = model.selection {
                 Section("Selection") {
-                    LabeledContent("Kind", value: NSLocalizedString(item.kind.capitalized, comment: "Object type"))
+                    LabeledContent("Kind", value: language.message(item.kind.capitalized))
                     if let text = item.text {
                         Text(text).fontWeight(.medium)
                         if !model.readOnly { Button("Edit Label in Copy…") { model.beginCopy(edit: item) }.disabled(model.loading != nil) }
                     }
-                    LabeledContent("Layer", value: item.layer.map(String.init).joined(separator: "/"))
+                    LabeledContent("Layer") {
+                        HStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color(nsColor: model.colors[item.layer] ?? Ink.layer(0))).frame(width: 12, height: 12)
+                            Text(item.layer.map(String.init).joined(separator: "/")).monospacedDigit()
+                        }
+                    }
                     LabeledContent("Cell", value: item.cell)
                     if !model.readOnly {
                         LabeledContent("Record", value: String(item.element))
@@ -253,7 +286,12 @@ struct Inspector: View {
                             [min(r[0],p[0]), min(r[1],p[1]), max(r[2],p[0]), max(r[3],p[1])]
                         }
                         boxLabel("Placed bounds · DBU", box)
-                        Button("Zoom to Selection") { model.fit(box) }
+                        Button("Zoom to Selection", systemImage: "scope") { model.fit(box) }
+                        if item.kind == "polygon" && model.complete {
+                            Button("Edit vertices (Q)", systemImage: "point.3.connected.trianglepath.dotted") {
+                                model.polygonProperties()
+                            }
+                        }
                     }
                 }
             }
@@ -266,28 +304,28 @@ struct Inspector: View {
                 }
             }
             Section("Layout") {
-                Text(model.file?.lastPathComponent ?? String(localized: "No file")).fontWeight(.medium)
+                Text(model.file?.lastPathComponent ?? localText("No file")).fontWeight(.medium)
                 LabeledContent("Grid", value: distanceString(model.dbuNm) + " / DBU")
                 LabeledContent("Cells", value: String(model.cells.count))
                 LabeledContent("Top cells", value: String(model.metadata?.topCells.count ?? 0))
-                Text(model.cell)
+                LabeledContent("Current cell", value: model.cell)
                 if let box = model.cells[model.cell]?.bounds {
                     boxLabel("Cell bounds · DBU", box)
                     LabeledContent("Width", value: distanceString(Viewport.offset(box[2], box[0]) * model.dbuNm))
                     LabeledContent("Height", value: distanceString(Viewport.offset(box[3], box[1]) * model.dbuNm))
                 }
             }
-        }.formStyle(.grouped).textSelection(.enabled)
+        }.formStyle(.grouped).textSelection(.enabled).monospacedDigit()
     }
 
     private func equality(_ equal: Bool) -> String {
-        equal ? String(localized: "Equal") : String(localized: "Different")
+        equal ? language.text("Equal") : language.text("Different")
     }
 
     private func boxLabel(_ label: LocalizedStringKey, _ box: [Int]) -> some View {
         VStack(alignment: .leading) {
             Text(label).foregroundStyle(.secondary)
-            Text("(\(String(box[0])), \(String(box[1]))) → (\(String(box[2])), \(String(box[3])))").monospacedDigit()
+            Text(verbatim: "(\(box[0]), \(box[1])) → (\(box[2]), \(box[3]))").font(.callout.monospacedDigit())
         }
     }
 }

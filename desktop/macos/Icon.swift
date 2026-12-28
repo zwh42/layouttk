@@ -1,7 +1,7 @@
 // Build-time art for the classic .icns bundle. Coordinates use a 1024-unit canvas.
 import AppKit
 
-let artwork = NSImage(contentsOfFile: "brand/app.jpg")!
+let artwork = NSImage(contentsOfFile: "brand/app.png")!
 
 func render(_ pixels: Int) -> Data {
     let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,

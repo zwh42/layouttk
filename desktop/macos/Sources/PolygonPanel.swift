@@ -6,19 +6,19 @@ struct PolygonBar: View {
 
     private func chooseLayer() {
         let box = NSAlert()
-        box.messageText = String(localized: "Drawing layer")
-        box.informativeText = String(localized: "Enter a layer/datatype pair, for example 7/0.")
+        box.messageText = localText("Drawing layer")
+        box.informativeText = localText("Enter a layer/datatype pair, for example 7/0.")
         let field = NSTextField(string: model.edits.layerLabel)
         field.frame.size = .init(width: 240, height: 24)
         box.accessoryView = field
-        box.addButton(withTitle: String(localized: "Apply"))
-        box.addButton(withTitle: String(localized: "Cancel"))
+        box.addButton(withTitle: localText("Apply"))
+        box.addButton(withTitle: localText("Cancel"))
         box.window.initialFirstResponder = field
         guard box.runModal() == .alertFirstButtonReturn else { return }
         let parts = field.stringValue.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 2, let a = UInt32(parts[0].trimmingCharacters(in: .whitespaces)),
               let b = UInt32(parts[1].trimmingCharacters(in: .whitespaces)) else {
-            model.error = String(localized: "Enter a layer/datatype pair, for example 7/0.")
+            model.error = localText("Enter a layer/datatype pair, for example 7/0.")
             return
         }
         model.edits.layer = [Int(a), Int(b)]
@@ -106,7 +106,7 @@ struct PolygonPanel: View {
                     Text(issue).font(.callout).foregroundStyle(.orange).textSelection(.enabled)
                 }
                 Spacer()
-            }.padding(18).frame(width: 255)
+            }.padding(18).frame(width: 263).background(Color(nsColor: .controlBackgroundColor))
             Divider()
             VertexEditor(shape: DesignShape(layer: info.layer, points: info.points),
                          grid: DesignGrid(nm: model.dbuNm), sourceDBU: true, pm: model.metadata?.dbuPm,

@@ -1,5 +1,8 @@
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/banner.jpg" width="520" alt="layouttk">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/lockup-dark.png">
+    <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/lockup-light.png" width="320" alt="layouttk">
+  </picture>
 </h1>
 <p align="center"><strong>芯片、掩模与光子器件的 GDSII / OASIS 版图工具</strong></p>
 <p align="center">
@@ -22,6 +25,8 @@
 <a name="gui"></a>
 
 ## 在桌面上审图、改点
+
+**源码预览版** · 启动页可切换简体中文和英文。选干涉仪试用框选导出，选反相器后按 Q 修改顶点。[从源码构建桌面版](docs/zh-CN/desktop.rst)即可试用新界面。0.10.0 安装包仍使用原来的界面。
 
 **layouttk 0.10.0** · [安装与使用](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/desktop.rst) · [复现三个操作](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)
 

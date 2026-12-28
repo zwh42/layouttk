@@ -89,8 +89,8 @@ internal sealed class Engine : IDisposable
                 path = Path.Combine(root, "desktop/engine/target/release/layouttk-engine.exe");
         }
         if (!Path.IsPathFullyQualified(path) || !File.Exists(path))
-            throw new FileNotFoundException("Install layouttk-engine.exe beside Layouttk.exe, " +
-                "or set LAYOUTTK_ENGINE to the full path of the engine executable.");
+            throw new FileNotFoundException(Ui.T("Install layouttk-engine.exe beside Layouttk.exe, " +
+                "or set LAYOUTTK_ENGINE to the full path of the engine executable."));
 
         // The first JSON line must not be prefixed with a UTF-8 byte order mark.
         var utf8 = new UTF8Encoding(false);
@@ -101,7 +101,7 @@ internal sealed class Engine : IDisposable
             RedirectStandardOutput = true,
             StandardInputEncoding = utf8,
             StandardOutputEncoding = utf8
-        }) ?? throw new IOException("Could not start the layout engine.");
+        }) ?? throw new IOException(Ui.T("Could not start the layout engine."));
     }
 
     public Task<Document> Open(string path, bool discard = false) =>
@@ -174,12 +174,12 @@ internal sealed class Engine : IDisposable
             await process.StandardInput.WriteAsync(json + "\n").ConfigureAwait(false);
             await process.StandardInput.FlushAsync().ConfigureAwait(false);
             string line = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false)
-                ?? throw new IOException("The layout engine stopped. Reopen the file to retry.");
+                ?? throw new IOException(Ui.T("The layout engine stopped. Reopen the file to retry."));
             var reply = await Task.Run(() => JsonSerializer.Deserialize<Reply<T>>(line, Json));
             if (reply is null || reply.Id != id)
-                throw new IOException("The layout engine returned an unexpected response.");
+                throw new IOException(Ui.T("The layout engine returned an unexpected response."));
             if (!reply.Ok || reply.Report is null)
-                throw new InvalidDataException(reply.Error ?? "The operation failed.");
+                throw new InvalidDataException(Ui.T(reply.Error ?? "The operation failed."));
             return reply.Report;
         }
         finally { pipe.Release(); }

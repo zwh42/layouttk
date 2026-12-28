@@ -25,47 +25,47 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <WrapPanel Margin="14,8">
-            <Button x:Name="NewButton" Content="_New" Click="NewClicked" ToolTip="Blank TOP cell, 1 nm per DBU (Ctrl+N)" Margin="0,2,6,2"/>
-            <Button x:Name="OpenButton" Content="_Open…" Click="OpenClicked" ToolTip="Open a layout (Ctrl+O)"/>
-            <Button x:Name="Example" Margin="6,0,0,0" Content="More ▾" Click="ShowExamples"
-                    ToolTip="Open selected layers or try an example">
+        <WrapPanel Margin="12,6" Visibility="{Binding ElementName=Workspace, Path=Visibility}">
+            <Button x:Name="NewButton" Content="{local:Tr '_New'}" Click="NewClicked" ToolTip="{local:Tr 'Blank TOP cell, 1 nm per DBU (Ctrl+N)'}" Margin="0,2,6,2"/>
+            <Button x:Name="OpenButton" Content="{local:Tr '_Open…'}" Click="OpenClicked" ToolTip="{local:Tr 'Open a layout (Ctrl+O)'}"/>
+            <Button x:Name="Example" Margin="6,0,0,0" Content="{local:Tr 'More ▾'}" Click="ShowExamples"
+                    ToolTip="{local:Tr 'Open selected layers or try an example'}">
                 <Button.ContextMenu>
                     <ContextMenu Placement="Bottom">
-                        <MenuItem Header="Open selected layers…" Click="OpenLayersClicked" InputGestureText="Ctrl+Shift+L"/>
+                        <MenuItem Header="{local:Tr 'Open selected layers…'}" Click="OpenLayersClicked" InputGestureText="Ctrl+Shift+L"/>
                         <Separator/>
-                        <MenuItem x:Name="PhotonicsMenu" Header="Open photonics example" Click="ExampleClicked"/>
-                        <MenuItem x:Name="InverterMenu" Header="Edit inverter example" Click="InverterClicked"/>
+                        <MenuItem x:Name="PhotonicsMenu" Header="{local:Tr 'Open photonics example'}" Click="ExampleClicked"/>
+                        <MenuItem x:Name="InverterMenu" Header="{local:Tr 'Edit inverter example'}" Click="InverterClicked"/>
                     </ContextMenu>
                 </Button.ContextMenu>
             </Button>
             <StackPanel x:Name="Analysis" Orientation="Horizontal" Margin="15,2,0,2" IsEnabled="False">
-                <Button Content="_Compare…" Click="CompareClicked" ToolTip="Compare the selected cell with another file"/>
+                <Button Content="{local:Tr '_Compare…'}" Click="CompareClicked" ToolTip="{local:Tr 'Compare the selected cell with another file'}"/>
                 <ComboBox x:Name="Target" SelectedIndex="0" Margin="12,0,5,0" MinWidth="92"
-                          AutomationProperties.Name="Document check">
+                          AutomationProperties.Name="{local:Tr 'Document check'}">
                     <ComboBoxItem Content="GDSII"/>
                     <ComboBoxItem Content="OASIS"/>
-                    <ComboBoxItem Content="Doctor" Tag="doctor"/>
-                    <ComboBoxItem Content="Preview repair" Tag="repair"/>
-                    <ComboBoxItem Content="Preview optimization" Tag="optimize"/>
+                    <ComboBoxItem Content="{local:Tr 'Doctor'}" Tag="doctor"/>
+                    <ComboBoxItem Content="{local:Tr 'Preview repair'}" Tag="repair"/>
+                    <ComboBoxItem Content="{local:Tr 'Preview optimization'}" Tag="optimize"/>
                 </ComboBox>
-                <Button Content="_Check" Click="PreflightClicked" ToolTip="Preflight a format or preview maintenance across all cells"/>
+                <Button Content="{local:Tr '_Check'}" Click="PreflightClicked" ToolTip="{local:Tr 'Preflight a format or preview maintenance across all cells'}"/>
             </StackPanel>
             <StackPanel x:Name="Tools" Orientation="Horizontal" Margin="15,2,0,2" IsEnabled="False">
-                <Button Content="−" MinWidth="36" Click="ZoomOut" ToolTip="Zoom out (−)" AutomationProperties.Name="Zoom out"/>
-                <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn" ToolTip="Zoom in (+)" AutomationProperties.Name="Zoom in"/>
-                <Button Content="Fit" Click="FitClicked" ToolTip="Fit selected cell (F)"/>
-                <ToggleButton Margin="12,0,0,0" Content="Polygon" x:Name="PolygonButton" Click="TogglePolygon"
-                              ToolTip="Draw a polygon (P)"/>
-                <ToggleButton Margin="5,0,0,0" Content="Measure" x:Name="MeasureButton" Click="ToggleMeasure"
-                              ToolTip="Mark two points to measure distance (M). Press Escape to clear."/>
-                <ToggleButton Margin="5,0,0,0" Content="SVG Clip" x:Name="SvgButton" Click="ToggleSvg"
-                              ToolTip="Drag a rectangle to export visible layers (Ctrl+3). Esc cancels."/>
+                <Button Content="−" MinWidth="36" Click="ZoomOut" ToolTip="{local:Tr 'Zoom out (−)'}" AutomationProperties.Name="{local:Tr 'Zoom out'}"/>
+                <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn" ToolTip="{local:Tr 'Zoom in (+)'}" AutomationProperties.Name="{local:Tr 'Zoom in'}"/>
+                <Button Content="{local:Tr 'Fit'}" Click="FitClicked" ToolTip="{local:Tr 'Fit selected cell (F)'}"/>
+                <ToggleButton Margin="12,0,0,0" Content="{local:Tr 'Polygon'}" x:Name="PolygonButton" Click="TogglePolygon"
+                              ToolTip="{local:Tr 'Draw a polygon (P)'}"/>
+                <ToggleButton Margin="5,0,0,0" Content="{local:Tr 'Measure'}" x:Name="MeasureButton" Click="ToggleMeasure"
+                              ToolTip="{local:Tr 'Mark two points to measure distance (M). Press Escape to clear.'}"/>
+                <ToggleButton Margin="5,0,0,0" Content="{local:Tr 'SVG Clip'}" x:Name="SvgButton" Click="ToggleSvg"
+                              ToolTip="{local:Tr 'Drag a rectangle to export visible layers (Ctrl+3). Esc cancels.'}"/>
             </StackPanel>
         </WrapPanel>
         <Grid Grid.Row="1" x:Name="Workspace" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="232" MinWidth="160" MaxWidth="410"/>
+                <ColumnDefinition Width="250" MinWidth="220" MaxWidth="410"/>
                 <ColumnDefinition Width="4"/>
                 <ColumnDefinition Width="*" MinWidth="310"/>
                 <ColumnDefinition Width="4"/>
@@ -79,42 +79,50 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Text="Cells" Style="{StaticResource Heading}" Margin="4,8,0,10"/>
+                <DockPanel Margin="4,8,0,10">
+                    <TextBlock x:Name="CellCount" DockPanel.Dock="Right" VerticalAlignment="Center" Opacity="0.78"/>
+                    <TextBlock Text="{local:Tr 'Cells'}" Style="{StaticResource Heading}"/>
+                </DockPanel>
                 <TreeView Grid.Row="1" x:Name="Cells" BorderThickness="0"
-                          AutomationProperties.Name="Cell hierarchy"
+                          AutomationProperties.Name="{local:Tr 'Cell hierarchy'}"
                           SelectedItemChanged="TreeSelection" VirtualizingPanel.IsVirtualizing="True"/>
                 <DockPanel Grid.Row="2" Margin="4,15,0,10" LastChildFill="False">
                     <Menu VerticalAlignment="Center" Background="Transparent">
-                        <MenuItem Header="Layers ▾" ToolTip="KLayout layer views (.lyp)">
-                            <MenuItem Header="Load view (.lyp)…" Click="LoadLayers"/>
-                            <MenuItem Header="Save view (.lyp)…" Click="SaveLayers"/>
-                            <MenuItem Header="Reset view" Click="ResetLayers"/>
+                        <MenuItem Header="{local:Tr 'Layers ▾'}" ToolTip="{local:Tr 'KLayout layer views (.lyp)'}">
+                            <MenuItem Header="{local:Tr 'Load view (.lyp)…'}" Click="LoadLayers"/>
+                            <MenuItem Header="{local:Tr 'Save view (.lyp)…'}" Click="SaveLayers"/>
+                            <MenuItem Header="{local:Tr 'Reset view'}" Click="ResetLayers"/>
                         </MenuItem>
                     </Menu>
-                    <Button x:Name="HideLayers" DockPanel.Dock="Right" Content="None" Click="ShowNone" Padding="8,3"/>
-                    <Button x:Name="OnlyLayers" DockPanel.Dock="Right" Content="All" Click="ShowAll" Padding="8,3" Margin="0,0,6,0"/>
+                    <Button x:Name="HideLayers" DockPanel.Dock="Right" Content="{local:Tr 'None'}" Click="ShowNone" Padding="8,3"/>
+                    <Button x:Name="OnlyLayers" DockPanel.Dock="Right" Content="{local:Tr 'All'}" Click="ShowAll" Padding="8,3" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="LayerCount" VerticalAlignment="Center" Margin="6,0"
+                               Opacity="0.78" ToolTip="{local:Tr 'Visible layers / total'}"/>
                 </DockPanel>
                 <Grid Grid.Row="3" Margin="4,0,0,6">
                     <TextBox x:Name="LayerQuery" TextChanged="LayerSearchChanged" Padding="6,4,48,4"
-                             ToolTip="Layer numbers, pairs or names, e.g. 1/0 1/10 1/99. Enter shows only matches."
-                             AutomationProperties.Name="Find layers by number or name"/>
-                    <TextBlock x:Name="LayerHint" Text="Layer or name" Margin="8,0,0,0" VerticalAlignment="Center"
+                             ToolTip="{local:Tr 'Layer numbers, pairs or names, e.g. 1/0 1/10 1/99. Enter shows only matches.'}"
+                             AutomationProperties.Name="{local:Tr 'Find layers by number or name'}"/>
+                    <TextBlock x:Name="LayerHint" Text="{local:Tr 'Layer or name'}" Margin="8,0,0,0" VerticalAlignment="Center"
                                Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" IsHitTestVisible="False"/>
                     <StackPanel x:Name="LayerSummary" Visibility="Collapsed" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,3,0">
                         <TextBlock x:Name="MatchCount" VerticalAlignment="Center"/>
                         <Button Content="×" BorderThickness="0" Background="Transparent" Click="ClearLayerQuery"
-                                ToolTip="Clear search" AutomationProperties.Name="Clear layer search" Padding="4,0"/>
+                                ToolTip="{local:Tr 'Clear search'}" AutomationProperties.Name="{local:Tr 'Clear layer search'}" Padding="4,0"/>
                     </StackPanel>
                 </Grid>
-                <ListBox Grid.Row="4" x:Name="Layers" BorderThickness="0" AutomationProperties.Name="Visible layers"
+                <ListBox Grid.Row="4" x:Name="Layers" BorderThickness="0" AutomationProperties.Name="{local:Tr 'Visible layers'}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged"
                                       AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="13" Height="13" Background="{Binding Color}" Margin="0,0,9,0"
-                                            CornerRadius="3" BorderThickness="1" BorderBrush="#33000000"/>
+                                    <Border Width="13" Height="13" BorderBrush="{Binding Color}" BorderThickness="1"
+                                            CornerRadius="2" Margin="0,0,9,0">
+                                        <Border Background="{Binding Color}"
+                                                Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=CheckBox}, Converter={StaticResource BoolVisibility}}"/>
+                                    </Border>
                                     <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </CheckBox>
@@ -123,39 +131,39 @@
                 </ListBox>
             </Grid>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
-            <local:LayoutCanvas Grid.Column="2" x:Name="Canvas" AutomationProperties.Name="Layout viewport"
-                                AutomationProperties.HelpText="Arrows pan. Plus and minus zoom. Enter selects the center. F fits. M measures. P draws a polygon. Space cycles overlapping shapes. Q edits vertices. Ctrl+3 exports an SVG region."/>
+            <local:LayoutCanvas Grid.Column="2" x:Name="Canvas" AutomationProperties.Name="{local:Tr 'Layout viewport'}"
+                                AutomationProperties.HelpText="{local:Tr 'Arrows pan. Plus and minus zoom. Enter selects the center. F fits. M measures. P draws a polygon. Space cycles overlapping shapes. Q edits vertices. Ctrl+3 exports an SVG region.'}"/>
             <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
             <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="12,8,16,14">
-                    <TextBlock Text="Document" Style="{StaticResource Heading}"/>
+                    <TextBlock Text="{local:Tr 'Document'}" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="FileInfo" Style="{StaticResource Detail}"/>
                     <StackPanel x:Name="DrawPanel" Visibility="Collapsed">
                         <TextBlock x:Name="DraftTitle" Margin="0,14,0,4" Style="{StaticResource Heading}"/>
                         <DockPanel>
-                            <TextBlock VerticalAlignment="Center" Text="Layer / datatype" Margin="0,0,6,0"/>
-                            <TextBox x:Name="DrawLayer" Text="1/0" AutomationProperties.Name="New polygon layer and datatype"/>
+                            <TextBlock VerticalAlignment="Center" Text="{local:Tr 'Layer / datatype'}" Margin="0,0,6,0"/>
+                            <TextBox x:Name="DrawLayer" Text="1/0" AutomationProperties.Name="{local:Tr 'New polygon layer and datatype'}"/>
                         </DockPanel>
-                        <TextBlock Style="{StaticResource Detail}" Text="Click corners. Hold Shift for a straight axis. Double-click or press Enter to close. Esc cancels."/>
+                        <TextBlock Style="{StaticResource Detail}" Text="{local:Tr 'Click corners. Hold Shift for a straight axis. Double-click or press Enter to close. Esc cancels.'}"/>
                         <UniformGrid Columns="2" Margin="0,8,0,4">
-                            <Button x:Name="BackButton" Content="Back" Margin="0,0,4,0" Click="BackVertex"/>
-                            <Button x:Name="FinishButton" Content="Finish" Click="FinishPolygon"/>
+                            <Button x:Name="BackButton" Content="{local:Tr 'Back'}" Margin="0,0,4,0" Click="BackVertex"/>
+                            <Button x:Name="FinishButton" Content="{local:Tr 'Finish'}" Click="FinishPolygon"/>
                         </UniformGrid>
                     </StackPanel>
                     <UniformGrid x:Name="HistoryPanel" Columns="2" Margin="0,10,0,0" Visibility="Collapsed">
-                        <Button x:Name="UndoButton" Content="Undo" Margin="0,0,4,0" Click="UndoEdit" ToolTip="Undo (Ctrl+Z)"/>
-                        <Button x:Name="RedoButton" Content="Redo" Click="RedoEdit" ToolTip="Redo (Ctrl+Shift+Z)"/>
+                        <Button x:Name="UndoButton" Content="{local:Tr 'Undo'}" Margin="0,0,4,0" Click="UndoEdit" ToolTip="{local:Tr 'Undo (Ctrl+Z)'}"/>
+                        <Button x:Name="RedoButton" Content="{local:Tr 'Redo'}" Click="RedoEdit" ToolTip="{local:Tr 'Redo (Ctrl+Shift+Z)'}"/>
                     </UniformGrid>
-                    <Expander x:Name="CopyPanel" Header="Save layout copy…" Margin="0,12,0,0">
+                    <Expander x:Name="CopyPanel" Header="{local:Tr 'Save layout copy…'}" Margin="0,12,0,0">
                         <StackPanel Margin="0,8,0,0">
-                            <TextBlock Text="All cells, including hidden layers. The source stays unchanged."
+                            <TextBlock Text="{local:Tr 'All cells, including hidden layers. The source stays unchanged.'}"
                                        Style="{StaticResource Detail}"/>
                             <ComboBox x:Name="CopyFormat" SelectedIndex="0" Margin="0,8,0,4"
-                                      AutomationProperties.Name="Copy format">
+                                      AutomationProperties.Name="{local:Tr 'Copy format'}">
                                 <ComboBoxItem Content="GDSII (.gds)"/>
                                 <ComboBoxItem Content="OASIS (.oas)"/>
                             </ComboBox>
-                            <CheckBox x:Name="CopyGzip" Content="Gzip (.gz)" Margin="0,4"/>
+                            <CheckBox x:Name="CopyGzip" Content="{local:Tr 'Gzip (.gz)'}" Margin="0,4"/>
                             <CheckBox x:Name="ExpandGroups" Margin="0,4">
                                 <CheckBox.Style>
                                     <Style TargetType="CheckBox">
@@ -166,7 +174,7 @@
                                         </Style.Triggers>
                                     </Style>
                                 </CheckBox.Style>
-                                <TextBlock Text="Expand unsupported repetitions (max 100,000 records)" TextWrapping="Wrap"/>
+                                <TextBlock Text="{local:Tr 'Expand unsupported repetitions (max 100,000 records)'}" TextWrapping="Wrap"/>
                             </CheckBox>
                             <CheckBox x:Name="AnchorText" Margin="0,4">
                                 <CheckBox.Style>
@@ -178,60 +186,106 @@
                                         </Style.Triggers>
                                     </Style>
                                 </CheckBox.Style>
-                                <TextBlock Text="Keep text and anchors only (drop GDSII text styles and transforms)" TextWrapping="Wrap"/>
+                                <TextBlock Text="{local:Tr 'Keep text and anchors only (drop GDSII text styles and transforms)'}" TextWrapping="Wrap"/>
                             </CheckBox>
                             <StackPanel x:Name="EditPanel" Visibility="Collapsed">
                                 <CheckBox x:Name="ChangeLabel" Margin="0,5">
-                                    <TextBlock Text="Change selected label in all instances" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{local:Tr 'Change selected label in all instances'}" TextWrapping="Wrap"/>
                                 </CheckBox>
                                 <TextBox x:Name="Replacement" IsEnabled="{Binding ElementName=ChangeLabel, Path=IsChecked}"
-                                         Margin="0,0,0,6" AutomationProperties.Name="Replacement label"/>
+                                         Margin="0,0,0,6" AutomationProperties.Name="{local:Tr 'Replacement label'}"/>
                             </StackPanel>
-                            <Button Content="Preflight and save…" Click="SaveCopy" Margin="0,6,0,0"/>
+                            <Button Content="{local:Tr 'Preflight and save…'}" Click="SaveCopy" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Expander>
                     <Separator Margin="0,15"/>
-                    <TextBlock Text="Selection" Style="{StaticResource Heading}"/>
+                    <TextBlock Text="{local:Tr 'Selection'}" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="Selection" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
                     <WrapPanel x:Name="PolygonActions" Visibility="Collapsed" Margin="0,9,0,0">
-                        <Button Content="Vertices (Q)…" Click="EditVertices" Margin="0,0,4,4"/>
-                        <Button Content="Delete" Click="DeletePolygon" Margin="0,0,0,4"/>
+                        <Button Content="{local:Tr 'Vertices (Q)…'}" Click="EditVertices" Margin="0,0,4,4"/>
+                        <Button Content="{local:Tr 'Delete'}" Click="DeletePolygon" Margin="0,0,0,4"/>
                     </WrapPanel>
                     <StackPanel Visibility="{Binding ElementName=SvgButton, Path=IsChecked, Converter={StaticResource BoolVisibility}}">
                         <Separator Margin="0,15"/>
-                        <TextBlock Text="SVG clip" Style="{StaticResource Heading}"/>
-                        <CheckBox x:Name="SvgLabels" IsChecked="True" Content="Include labels" Margin="0,4"/>
-                        <CheckBox x:Name="SvgTransparent" Content="Transparent background" Margin="0,4"/>
+                        <TextBlock Text="{local:Tr 'SVG clip'}" Style="{StaticResource Heading}"/>
+                        <CheckBox x:Name="SvgLabels" IsChecked="True" Content="{local:Tr 'Include labels'}" Margin="0,4"/>
+                        <CheckBox x:Name="SvgTransparent" Content="{local:Tr 'Transparent background'}" Margin="0,4"/>
                     </StackPanel>
                     <Separator Margin="0,15"/>
-                    <TextBlock x:Name="ReportTitle" Text="Checks" Style="{StaticResource Heading}"/>
+                    <TextBlock x:Name="ReportTitle" Text="{local:Tr 'Checks'}" Style="{StaticResource Heading}"/>
                     <WrapPanel>
-                        <Button Content="Go to area…" Click="EnterArea" Margin="0,6,6,4"
-                                ToolTip="Jump to a DBU window or export SVG (Ctrl+J)"/>
-                        <Button Content="Load markers…" Click="LoadMarkers" Margin="0,6,0,4"
-                                ToolTip="Locate KLayout .lyrdb markers in cell-local coordinates"/>
+                        <Button Content="{local:Tr 'Go to area…'}" Click="EnterArea" Margin="0,6,6,4"
+                                ToolTip="{local:Tr 'Jump to a DBU window or export SVG (Ctrl+J)'}"/>
+                        <Button Content="{local:Tr 'Load markers…'}" Click="LoadMarkers" Margin="0,6,0,4"
+                                ToolTip="{local:Tr 'Locate KLayout .lyrdb markers in cell-local coordinates'}"/>
                     </WrapPanel>
                     <TextBlock x:Name="Report" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
                     <StackPanel x:Name="Locations"/>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-        <StackPanel Grid.Row="1" x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center">
-            <Image Source="layouttk.ico" Width="80" Height="80" Margin="0,0,0,10"/>
-            <TextBlock Text="layouttk" FontSize="36" FontWeight="SemiBold" TextAlignment="Center"/>
-            <TextBlock Margin="0,10,0,22" Text="Open a GDSII or OASIS layout, or drop a file here."/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <Button Content="Choose a layout…" Click="OpenClicked" Padding="20,7"/>
-                <Button Content="Open selected layers…" Click="OpenLayersClicked" Margin="10,0,0,0" Padding="18,7"/>
-                <Button Content="New layout" Click="NewClicked" Margin="10,0,0,0" Padding="20,7"
-                        ToolTip="Draw on a blank 1 nm grid"/>
+        <Grid Grid.Row="1" x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="384"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <Viewbox Width="230" HorizontalAlignment="Left" AutomationProperties.Name="layouttk">
+                    <Canvas Width="494" Height="108">
+                        <Image Source="artwork/mark-dark.png" Width="100" Height="100"/>
+                        <Path Canvas.Left="123" Canvas.Top="12" Data="{StaticResource Wordmark}"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                    </Canvas>
+                </Viewbox>
+                <TextBlock Margin="0,12,0,24" Text="{local:Tr 'Drop a GDSII or OASIS file here'}" Opacity="0.8"/>
+                <Button Content="{local:Tr 'Open File…'}" Click="OpenClicked" Padding="16,10" IsDefault="True"
+                        HorizontalAlignment="Stretch" ToolTip="{local:Tr 'Open layout (Ctrl+O)'}"/>
+                <Button Content="{local:Tr 'New Layout'}" Click="NewClicked" Margin="0,8,0,0" Padding="16,10"
+                        HorizontalAlignment="Stretch" ToolTip="{local:Tr 'Blank TOP cell, 1 nm/DBU (Ctrl+N)'}"/>
+                <Button Content="{local:Tr 'Open selected layers…'}" Click="OpenLayersClicked" Margin="0,8,0,0"
+                        HorizontalAlignment="Stretch" Padding="16,10" ToolTip="{local:Tr 'Open selected layers (Ctrl+Shift+L)'}"/>
             </StackPanel>
-        </StackPanel>
-        <DockPanel Grid.Row="2" Margin="16,8">
-            <TextBlock x:Name="Pointer" DockPanel.Dock="Right" FontSize="12" FontFamily="Consolas" Margin="18,0,0,0"/>
-            <TextBlock x:Name="Scale" DockPanel.Dock="Right" FontSize="12"/>
-            <TextBlock x:Name="Status" FontSize="12" TextTrimming="CharacterEllipsis"
-                       AutomationProperties.LiveSetting="Polite" Text="Ready" />
+            <Border Grid.Column="1" Width="1" Margin="38,0" Opacity="0.2"
+                    Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <TextBlock Text="{local:Tr 'Example layouts'}" Style="{StaticResource Heading}" Margin="10,0,0,12"/>
+                <Button x:Name="OpenPhotonics" Click="ExampleClicked" Padding="10" HorizontalContentAlignment="Left"
+                        HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="Transparent">
+                    <StackPanel Orientation="Horizontal">
+                        <Image Source="artwork/photonic.png" Width="128" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <StackPanel VerticalAlignment="Center" Margin="18,0,0,0">
+                            <TextBlock Text="{local:Tr 'Mach–Zehnder interferometer'}" FontWeight="SemiBold"/>
+                            <TextBlock Text="SiEPIC   /   OASIS" Margin="0,6" Opacity="0.78"/>
+                            <TextBlock Text="{local:Tr 'Ctrl+3   Drag to export SVG'}" FontSize="13"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="OpenInverter" Click="InverterClicked" Padding="10" HorizontalContentAlignment="Left"
+                        HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="Transparent" Margin="0,8,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Image Source="artwork/inverter.png" Width="128" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <StackPanel VerticalAlignment="Center" Margin="18,0,0,0">
+                            <TextBlock Text="{local:Tr 'Inverter'}" FontWeight="SemiBold"/>
+                            <TextBlock Text="SKY130   /   GDSII" Margin="0,6" Opacity="0.78"/>
+                            <TextBlock Text="{local:Tr 'Q   Edit vertices'}" FontSize="13"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+        <DockPanel Grid.Row="2" Margin="16,6">
+            <Menu DockPanel.Dock="Right" x:Name="LocaleMenu" Background="Transparent" Margin="12,0,0,0">
+                <MenuItem Header="English / 中文" AutomationProperties.Name="{local:Tr 'Language'}">
+                    <MenuItem x:Name="UseSystem" Header="{local:Tr 'System default'}" Tag="system" IsCheckable="True" Click="LanguageClicked"/>
+                    <MenuItem x:Name="UseEnglish" Header="English" Tag="en" IsCheckable="True" Click="LanguageClicked"/>
+                    <MenuItem x:Name="UseChinese" Header="简体中文" Tag="zh-CN" IsCheckable="True" Click="LanguageClicked"/>
+                </MenuItem>
+            </Menu>
+            <TextBlock x:Name="Pointer" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="12" FontFamily="Consolas" Margin="18,0,0,0"/>
+            <TextBlock x:Name="Scale" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="12"/>
+            <TextBlock x:Name="Status" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"
+                       AutomationProperties.LiveSetting="Polite" Text="{local:Tr 'Ready'}" />
         </DockPanel>
     </Grid>
 </Window>

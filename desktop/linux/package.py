@@ -33,7 +33,9 @@ def package(archive, output, kind, preview, arch="amd64"):
         if header[:6] != b"\x7fELF\x02\x01" or header[18:20] != {"amd64": b"\x3e\0", "arm64": b"\xb7\0"}[arch]:
             raise ValueError(f"Expected a Linux {arch} engine")
         for name in ["layouttk-viewer", "engine.py", "delivery.py", "drawing.py", "polygons.py", "layouttk.png",
-                     "LICENSE", "THIRD-PARTY-LICENSES.txt", "examples/openebl-mzi.oas"]:
+                     "ui_text.py", "start.py", "zh-CN.json", "examples/sky130-inv.gds",
+                     "artwork/inverter.png", "artwork/photonic.png", "artwork/lockup-light.png",
+                     "artwork/lockup-dark.png", "LICENSE", "THIRD-PARTY-LICENSES.txt", "examples/openebl-mzi.oas"]:
             if not (tree / name).is_file():
                 raise ValueError(f"Missing {name}")
         # RPM owns only the directories explicitly included in the manifest.

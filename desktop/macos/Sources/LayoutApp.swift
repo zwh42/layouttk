@@ -1,5 +1,16 @@
 import SwiftUI
 
+private extension Tool {
+    var title: LocalizedStringKey {
+        switch self {
+        case .polygon: "Polygon"
+        case .svg: "SVG Clip"
+        case .inspect: "Inspect"
+        case .measure: "Measure"
+        }
+    }
+}
+
 @MainActor
 final class LayoutDelegate: NSObject, NSApplicationDelegate {
     weak var workspace: Workspace?
@@ -15,10 +26,12 @@ struct LayoutApp: App {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openDocument) private var openDocument
     @FocusedValue(\.designAction) private var designAction
+    @AppStorage(InterfaceLanguage.preference) private var language: InterfaceLanguage = .system
     @State private var model = Workspace()
     var body: some Scene {
         Window("layouttk", id: "main") {
             WorkspaceView(model: model)
+                .environment(\.locale, language.locale)
                 .frame(minWidth: 780, minHeight: 510)
                 .onAppear { appDelegate.workspace = model }
                 .onOpenURL { if $0.pathExtension.lowercased() != "ltkdesign" { model.open($0) } }
@@ -29,9 +42,12 @@ struct LayoutApp: App {
                     }
                 }
         }.defaultSize(width: 1280, height: 820).commands {
+            CommandGroup(replacing: .appSettings) {
+                Menu(language.text("Language")) { LanguageOptions() }
+            }
             CommandGroup(replacing: .newItem) {
-                Button("New Layout") { createDesign(newDocument) }.keyboardShortcut("n")
-                Button("Open…") {
+                Button(language.text("New Layout")) { createDesign(newDocument) }.keyboardShortcut("n")
+                Button(language.text("Open…")) {
                     let panel = NSOpenPanel()
                     if panel.runModal() == .OK, let url = panel.url {
                         if url.pathExtension.lowercased() == "ltkdesign" {
@@ -45,63 +61,64 @@ struct LayoutApp: App {
                         }
                     }
                 }.keyboardShortcut("o")
-                Button("Open Selected Layers…") { openWindow(id: "main"); model.chooseFile(selectedLayers: true) }
+                Button(language.text("Open Selected Layers…")) { openWindow(id: "main"); model.chooseFile(selectedLayers: true) }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-                Button("Open Photonics Example") { if let url = model.example { openWindow(id: "main"); model.open(url) } }
-                Button("Edit Inverter Example") {
+                Button(language.text("Open Photonics Example")) { if let url = model.example { openWindow(id: "main"); model.open(url) } }
+                Button(language.text("Edit Inverter Example")) {
                     if let url = model.inverter { openWindow(id: "main"); model.open(url, selectElement: 13) }
                 }
                 Divider()
-                Button("Compare with…") { model.chooseFile(compare: true) }
+                Button(language.text("Compare with…")) { model.chooseFile(compare: true) }
                     .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(!model.complete)
-                MaintenanceMenu(model: model).disabled(!model.complete)
-                Button("Save Layout Copy…") { model.beginCopy() }
+                MaintenanceMenu(model: model).environment(\.locale, language.locale).disabled(!model.complete)
+                Button(language.text("Save Layout Copy…")) { model.beginCopy() }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(!model.complete || designAction != nil)
-                Menu("Layer view (.lyp)") { LayerViewActions(model: model) }
+                Menu(language.text("Layer view (.lyp)")) { LayerViewActions(model: model).environment(\.locale, language.locale) }
                     .disabled(model.file == nil || model.loading != nil)
-                Menu("Conversion Preflight") {
-                    Button("GDSII") { model.check("gds") }
-                    Button("OASIS") { model.check("oas") }
+                Menu(language.text("Conversion Preflight")) {
+                    Button(language.text("GDSII")) { model.check("gds") }
+                    Button(language.text("OASIS")) { model.check("oas") }
                 }.disabled(!model.complete)
             }
             CommandGroup(after: .toolbar) {
-                Button("Fit Cell") { if let designAction { designAction(.fit) } else { model.fit() } }.keyboardShortcut("0")
-                Button("Zoom In") { if let designAction { designAction(.zoomIn) } else { model.zoom(1.5) } }.keyboardShortcut("=")
-                Button("Zoom Out") { if let designAction { designAction(.zoomOut) } else { model.zoom(1 / 1.5) } }.keyboardShortcut("-")
-                Toggle("Show Grid", isOn: $model.grid).keyboardShortcut("g")
-                Toggle("Show Labels", isOn: $model.labels).keyboardShortcut("l")
-                Toggle("Show Inspector", isOn: $model.inspector).keyboardShortcut("i", modifiers: [.command, .option])
+                Button(language.text("Fit Cell")) { if let designAction { designAction(.fit) } else { model.fit() } }.keyboardShortcut("0")
+                Button(language.text("Zoom In")) { if let designAction { designAction(.zoomIn) } else { model.zoom(1.5) } }.keyboardShortcut("=")
+                Button(language.text("Zoom Out")) { if let designAction { designAction(.zoomOut) } else { model.zoom(1 / 1.5) } }.keyboardShortcut("-")
+                Toggle(language.text("Show Grid"), isOn: $model.grid).keyboardShortcut("g")
+                Toggle(language.text("Show Labels"), isOn: $model.labels).keyboardShortcut("l")
+                Toggle(language.text("Show Inspector"), isOn: $model.inspector).keyboardShortcut("i", modifiers: [.command, .option])
             }
-            CommandMenu("Tools") {
-                Button("Inspect") {
+            CommandMenu(language.text("Tools")) {
+                Button(language.text("Inspect")) {
                     if let designAction { designAction(.select) } else { model.switchTool(.inspect) }
                 }.keyboardShortcut("1")
-                Button("Measure") {
+                Button(language.text("Measure")) {
                     if let designAction { designAction(.ruler) } else { model.switchTool(.measure) }
                 }.keyboardShortcut("2")
-                Button("Export SVG Clip") {
+                Button(language.text("Export SVG Clip")) {
                     if let designAction { designAction(.clip) } else { model.switchTool(.svg) }
                 }.keyboardShortcut("3").disabled(designAction == nil && (model.file == nil || model.loading != nil))
-                Button("Go to Area or Export SVG…") {
+                Button(language.text("Go to Area or Export SVG…")) {
                     if let designAction { designAction(.area) } else { model.enterArea() }
                 }.keyboardShortcut("j").disabled(designAction == nil && (model.file == nil || model.loading != nil))
-                Button("Polygon (P)") {
+                Button(language.text("Polygon (P)")) {
                     if let designAction { designAction(.polygon) }
                     else { model.switchTool(.polygon) }
                 }.disabled(designAction == nil && !model.complete)
-                Button("Edit vertices (Q)") {
+                Button(language.text("Edit vertices (Q)")) {
                     if let designAction { designAction(.vertices) } else { model.polygonProperties() }
                 }.disabled(designAction == nil && (model.selection?.kind != "polygon" || !model.complete))
-                Button("Delete Polygon") {
+                Button(language.text("Delete Polygon")) {
                     if let designAction { designAction(.deletePolygon) } else { model.polygonProperties(delete: true) }
                 }.disabled(designAction == nil && (model.selection?.kind != "polygon" || !model.complete))
 
-                Button("Clear Selection") { if let designAction { designAction(.cancel) } else { if model.tool == .svg || model.tool == .polygon { model.tool = .inspect }; model.clearSelection() } }.keyboardShortcut(.escape, modifiers: [])
+                Button(language.text("Clear Selection")) { if let designAction { designAction(.cancel) } else { if model.tool == .svg || model.tool == .polygon { model.tool = .inspect }; model.clearSelection() } }.keyboardShortcut(.escape, modifiers: [])
             }
         }
         DocumentGroup(newDocument: Design()) { file in
             DesignEditor(document: file.$document)
+                .environment(\.locale, language.locale)
         }.defaultSize(width: 1180, height: 760)
     }
 }
@@ -113,9 +130,14 @@ struct WorkspaceView: View {
     var body: some View {
         Group {
             if model.file == nil {
-                LayoutCanvas(workspace: model)
-                    .overlay { if model.loading == nil { emptyView } }
-                    .overlay(alignment: .top) { messages }
+                StartView(model: model, create: { createDesign(newDocument) }) { file in
+                    Task {
+                        do { try await openDocument(at: file) }
+                        catch { model.error = error.localizedDescription }
+                    }
+                }
+                .disabled(model.loading != nil)
+                .overlay(alignment: .top) { if model.loading != nil { messages } }
             } else { viewer }
         }
         .sheet(item: $model.edits.properties) { info in PolygonPanel(model: model, info: info) }
@@ -135,7 +157,7 @@ struct WorkspaceView: View {
 
     private var viewer: some View {
         NavigationSplitView {
-            Sidebar(model: model).navigationSplitViewColumnWidth(min: 196, ideal: 248, max: 440)
+            Sidebar(model: model).navigationSplitViewColumnWidth(min: 218, ideal: 252, max: 440)
         } detail: {
             VStack(spacing: 0) {
                 if !model.readOnly && (model.tool == .polygon || (model.tool == .inspect && (model.selection?.kind == "polygon"
@@ -158,37 +180,6 @@ struct WorkspaceView: View {
         }
     }
 
-    private var emptyView: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "square.3.layers.3d").font(.system(size: 46))
-                .foregroundStyle(Color(nsColor: Ink.layer(0)))
-            Text("layouttk").font(.system(size: 32, weight: .semibold, design: .rounded))
-            Button { createDesign(newDocument) } label: {
-                Label("New Layout", systemImage: "plus").frame(width: 190)
-            }.buttonStyle(.borderedProminent).controlSize(.large)
-            HStack {
-                Button("Open Design…") {
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = Design.readableContentTypes
-                    if panel.runModal() == .OK, let url = panel.url {
-                        Task {
-                            do { try await openDocument(at: url) }
-                            catch { model.error = error.localizedDescription }
-                        }
-                    }
-                }
-                Button("Open Layout") { model.chooseFile() }
-                Button("Open Selected Layers…") { model.chooseFile(selectedLayers: true) }
-            }.controlSize(.large)
-            HStack(spacing: 16) {
-                Button("Open Photonics Example") { if let url = model.example { model.open(url) } }
-                Button("Edit Inverter Example") { if let url = model.inverter { model.open(url, selectElement: 13) } }
-            }.buttonStyle(.link)
-            Text("Drop a GDSII or OASIS file here.").foregroundStyle(.secondary)
-        }.padding(36).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
-            .environment(\.colorScheme, .dark)
-    }
-
     @ViewBuilder private var messages: some View {
         VStack {
             if let message = model.loading {
@@ -202,10 +193,11 @@ struct WorkspaceView: View {
             } else if model.scene.items.contains(where: { $0.kind == "proxy" }) {
                 Label("Array overview · Zoom in for detail", systemImage: "square.grid.3x3")
             }
-        }.padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.regularMaterial, in: Capsule())
+        }.font(.callout)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 10)
+            .padding(10)
             .opacity(showMessage ? 1 : 0)
             .allowsHitTesting(showMessage)
     }
@@ -223,10 +215,10 @@ struct WorkspaceView: View {
         ToolbarItem(placement: .principal) {
             Picker("Tool", selection: $model.toolbarTool) {
                 ForEach(Tool.allCases.filter { !model.readOnly || $0 != .polygon }, id: \.self) { tool in
-                    if model.viewport.size.width >= 630 {
-                        Text(tool.title).tag(tool).help(tool.title)
+                    if model.viewport.size.width >= 640 {
+                        Label(tool.title, systemImage: tool.icon).labelStyle(.titleAndIcon).tag(tool).help(tool.title)
                     } else {
-                        Label(tool.title, systemImage: tool.icon).tag(tool).help(tool.title)
+                        Image(systemName: tool.icon).accessibilityLabel(tool.title).tag(tool).help(tool.title)
                     }
                 }
             }.pickerStyle(.segmented).labelsHidden().help("Inspect (⌘1), measure (⌘2), SVG clip (⌘3) or draw a polygon (P)")
@@ -254,6 +246,7 @@ struct WorkspaceView: View {
                 Divider()
                 Toggle("Grid", isOn: $model.grid)
                 Toggle("Labels", isOn: $model.labels)
+                Menu("Language") { LanguageOptions() }
                 Divider()
                 Button("Open Photonics Example") { if let url = model.example { model.open(url) } }
                 Button("Edit Inverter Example") { if let url = model.inverter { model.open(url, selectElement: 13) } }
@@ -298,27 +291,31 @@ struct StatusBar: View {
                     Label(saved.lastPathComponent, systemImage: "checkmark.circle").lineLimit(1)
                 }.buttonStyle(.link).help("Show saved file in Finder")
             }
-            if let cursor = model.cursor {
-                Text("X \(String(cursor[0]))   Y \(String(cursor[1])) DBU").lineLimit(1)
+            if model.viewport.size.width >= 650, let info = model.metadata {
+                Label("\(model.visible.count)/\(info.layers.count)", systemImage: "square.3.layers.3d")
+                    .help("Visible layers / total layers")
+            }
+            if let cursor = model.cursor, model.viewport.size.width > 418 {
+                Text(verbatim: "X \(cursor[0])   Y \(cursor[1]) DBU").monospacedDigit().layoutPriority(1)
             }
             Divider().frame(height: 13)
-            Text("\(distanceString(model.dbuNm))/DBU")
+            Text(verbatim: "\(distanceString(model.dbuNm))/DBU").fixedSize()
         }.foregroundStyle(.secondary).font(.callout).monospacedDigit()
-            .padding(.horizontal, 16).frame(height: 32)
+            .padding(.horizontal, 12).frame(height: 32).lineLimit(1)
     }
 }
 
 @MainActor private func createDesign(_ create: NewDocumentAction) {
     let dialog = NSAlert()
-    dialog.messageText = String(localized: "New Layout")
+    dialog.messageText = localText("New Layout")
     let name = NSTextField(string: "TOP")
     let unit = NSTextField(string: "1")
     let layers = NSTextField(string: "1/0")
     layers.placeholderString = "1/0 2/0 7/2"
     let form = NSGridView(views: [
-        [NSTextField(labelWithString: String(localized: "Top cell")), name],
+        [NSTextField(labelWithString: localText("Top cell")), name],
         [NSTextField(labelWithString: "DBU (nm)"), unit],
-        [NSTextField(labelWithString: String(localized: "Initial layers")), layers]
+        [NSTextField(labelWithString: localText("Initial layers")), layers]
     ])
     form.rowSpacing = 9
     form.columnSpacing = 12
@@ -326,17 +323,17 @@ struct StatusBar: View {
     form.frame.size = form.fittingSize
     dialog.accessoryView = form
     dialog.window.initialFirstResponder = unit
-    dialog.addButton(withTitle: String(localized: "Create"))
-    dialog.addButton(withTitle: String(localized: "Cancel"))
-    dialog.informativeText = String(localized: "Separate layer pairs with spaces, e.g. 1/0 7/2.")
+    dialog.addButton(withTitle: localText("Create"))
+    dialog.addButton(withTitle: localText("Cancel"))
+    dialog.informativeText = localText("Separate layer pairs with spaces, e.g. 1/0 7/2.")
     while dialog.runModal() == .alertFirstButtonReturn {
         let top = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let nm = DesignGrid.number(unit.stringValue), DesignGrid(nm: nm).valid else {
-            dialog.informativeText = String(localized: "Enter a positive DBU in nm, for example 0.5.")
+            dialog.informativeText = localText("Enter a positive DBU in nm, for example 0.5.")
             continue
         }
         guard !top.isEmpty, let pairs = Design.initialLayers(layers.stringValue) else {
-            dialog.informativeText = String(localized: "Enter a top cell and unique layers, e.g. 1/0 7/2.")
+            dialog.informativeText = localText("Enter a top cell and unique layers, e.g. 1/0 7/2.")
             continue
         }
         let project = Design(grid: DesignGrid(nm: nm), top: top, layers: pairs)
@@ -350,9 +347,9 @@ private struct MaintenanceMenu: View {
 
     var body: some View {
         Menu("Layout Diagnostics") {
-            Button("Doctor") { model.maintenance("doctor", title: String(localized: "Doctor")) }
-            Button("Preview Repair") { model.maintenance("repair", title: String(localized: "Preview Repair")) }
-            Button("Preview Optimization") { model.maintenance("optimize", title: String(localized: "Preview Optimization")) }
+            Button("Doctor") { model.maintenance("doctor", title: "Doctor") }
+            Button("Preview Repair") { model.maintenance("repair", title: "Preview Repair") }
+            Button("Preview Optimization") { model.maintenance("optimize", title: "Preview Optimization") }
         }
     }
 }

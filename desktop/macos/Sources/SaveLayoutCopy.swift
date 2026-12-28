@@ -75,7 +75,7 @@ struct SaveLayoutCopy: View {
                 if let error {
                     Text(error).foregroundStyle(.red).textSelection(.enabled)
                 } else if let result, checked == plan {
-                    Label(result.canWrite ? String(localized: "Encodable") : String(localized: "Cannot encode"),
+                    Label(result.canWrite ? localText("Encodable") : localText("Cannot encode"),
                           systemImage: result.canWrite ? "checkmark.circle" : "exclamationmark.triangle")
                     if let summary = result.expansion {
                         Text("\(summary.emittedRecords) replacement records · \(summary.preservedArrays) arrays kept")
@@ -124,10 +124,10 @@ struct SaveLayoutCopy: View {
         let bare = source.file.pathExtension.lowercased() == "gz" ? source.file.deletingPathExtension() : source.file
         panel.nameFieldStringValue = bare.deletingPathExtension().lastPathComponent + "-copy" + suffix
         panel.isExtensionHidden = false
-        panel.title = String(localized: "Save Layout Copy")
+        panel.title = localText("Save Layout Copy")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard url.lastPathComponent.lowercased().hasSuffix(suffix) else {
-            error = String(localized: "Choose a filename ending in \(suffix).")
+            error = localText("Choose a filename ending in \(suffix).")
             return
         }
         saving = true

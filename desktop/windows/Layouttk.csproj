@@ -11,6 +11,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="layouttk.ico" />
+    <EmbeddedResource Include="../zh-CN.json" LogicalName="layouttk.zh-CN.json" WithCulture="false" />
+    <Resource Include="../artwork/*.png" Link="artwork/%(Filename)%(Extension)" />
+    <Resource Include="../../brand/mark-dark.png" Link="artwork/mark-dark.png" />
     <None Include="../engine/target/release/layouttk-engine.exe"
           Condition="Exists('../engine/target/release/layouttk-engine.exe')"
           Link="layouttk-engine.exe"
@@ -18,7 +21,6 @@
   </ItemGroup>
   <Target Name="IncludeRuntimeNotices" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
     <ItemGroup>
-    <Resource Include="layouttk.ico" />
       <Notice Include="%(ResolvedRuntimePack.PackageDirectory)/LICENSE*;%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES*"
               Condition="'%(ResolvedRuntimePack.FrameworkName)' != 'Microsoft.AspNetCore.App'">
         <Framework>%(ResolvedRuntimePack.FrameworkName)</Framework>

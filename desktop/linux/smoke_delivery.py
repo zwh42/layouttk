@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
+from ui_text import language, tr
 from delivery import AreaDialog, CopyDialog, GTK4, MarkerDialog
 from drawing import Camera, LayerFilter, parse_area
 
@@ -29,6 +30,14 @@ def exercise_delivery(window, path, items, cell, rectangle):
     assert LayerFilter("CORE").matches((1, 0), "Core pad")
     sidebar = window.nav if GTK4 else window
     sidebar.layer_search.set_text("4294967296/0")
+    original = language()
+    selected = window.editor.scene.selected
+    for tag, title in (("zh-CN", "多边形"), ("en", "Polygon")):
+        window.switch_language(tag, save=False)
+        assert window.editor.toggle.get_label() == title
+        assert sidebar.layer_search.get_text() == "4294967296/0"
+        assert visible() == layers and window.editor.scene.selected == selected
+    window.switch_language(original, save=False)
     sidebar.layer_search.emit("activate")
     assert visible() == layers
     chosen = layers[:3]
@@ -89,7 +98,7 @@ def exercise_delivery(window, path, items, cell, rectangle):
         copy = Path(tmp) / "review.gds.gz"
         dialog.publish(str(copy))
         yield
-        assert results and results.pop() == "Saved " + str(copy), dialog.info.get_text()
+        assert results and results.pop() == tr("Saved ") + str(copy), dialog.info.get_text()
         with copy.open("rb") as stream:
             assert stream.read(2) == b"\x1f\x8b"
         window.engine.request("compare", collect, path=str(copy), cell=cell)
@@ -104,11 +113,11 @@ def exercise_delivery(window, path, items, cell, rectangle):
             projected.anchors.set_active(True)
             projected.next_step()
             yield
-            assert projected.ready and "8 labels" in projected.info.get_text()
+            assert projected.ready and tr("Discarding styles on {:,} labels").format(8) in projected.info.get_text()
             destination = Path(tmp) / "sky.oas"
             projected.publish(str(destination))
             yield
-            assert destination.is_file() and results.pop() == "Saved " + str(destination)
+            assert destination.is_file() and results.pop() == tr("Saved ") + str(destination)
     yield from exercise_polygons(window)
     if cell == "EBeam_LukasChrostowski_MZI":
         yield from exercise_instance(window)
@@ -143,6 +152,9 @@ def exercise_delivery(window, path, items, cell, rectangle):
     dialog.cancel()
     yield
     assert editor.modified and editor.cell == "TOP" and editor.revision == 1
+    window.switch_language("zh-CN" if original == "en" else "en", save=False)
+    assert editor.modified and editor.cell == "TOP" and editor.revision == 1 and editor.undo
+    window.switch_language(original, save=False)
     window._load(path, selected_layers=True)
     yield
     dialog = window.layer_choice
@@ -163,7 +175,7 @@ def exercise_delivery(window, path, items, cell, rectangle):
     yield
     assert editor.read_only and not editor.toggle.get_sensitive() and visible() == chosen
     assert not editor.bar.get_visible()
-    assert "Read-only" in window.get_title()
+    assert tr("Selected layers · Read-only · ") in window.get_title()
     from gi.repository import Gdk
     for key in (Gdk.KEY_p, Gdk.KEY_q, Gdk.KEY_Delete):
         assert not editor.key(key, 0)

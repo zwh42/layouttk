@@ -2,6 +2,7 @@
 import math
 import cairo
 
+from ui_text import tr
 from gi.repository import Gdk, Gtk
 from drawing import Camera, PALETTE as PALETTE, distance, draw_clip, draw_grid, draw_items, outline
 
@@ -25,7 +26,7 @@ class Canvas(Gtk.DrawingArea):
         self.fitted = True
         self.connect("resize", self._resize)
         self.set_draw_func(self._draw)
-        self.update_property([Gtk.AccessibleProperty.LABEL], ["Layout viewport"])
+        self.update_property([Gtk.AccessibleProperty.LABEL], [tr("Layout viewport")])
 
         motion = Gtk.EventControllerMotion.new()
         motion.connect("motion", self._motion)
@@ -48,8 +49,8 @@ class Canvas(Gtk.DrawingArea):
         self.end = self.start = self.selected = None
         self.editor.candidates = []
         self.editor.update()
-        self.details("Drag to export visible layers · Esc to cancel" if self.clipping else
-                     "Click two points to measure" if self.measure else "")
+        self.details(tr("Drag to export visible layers · Esc to cancel") if self.clipping else
+                     tr("Click two points to measure") if self.measure else "")
         self.queue_draw()
 
     def clear_scene(self):
@@ -170,7 +171,7 @@ class Canvas(Gtk.DrawingArea):
             p = self.view.world(x, y)
             if not self.start or self.end:
                 self.start, self.end = p, None
-                self.details(f"From {p} DBU   ·   Choose an endpoint")
+                self.details(tr("From {} DBU   ·   Choose an endpoint").format(p))
             else:
                 self.end = p
                 dx, dy = p[0] - self.start[0], p[1] - self.start[1]

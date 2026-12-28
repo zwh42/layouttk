@@ -71,6 +71,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
     private readonly List<Shape> shapes = [];
     private DrawingGroup? drawing;
     private Shape? selected;
+    internal Item? Selection => selected?.Item;
     private View rendered;
     private long[]? bounds;
     private long[]? bookmark;

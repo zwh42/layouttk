@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
+using static Layouttk.Ui;
+
 namespace Layouttk;
 
 internal partial class LayerChoiceDialog : Window
@@ -24,7 +26,7 @@ internal partial class LayerChoiceDialog : Window
     {
         all = scan.Layers.Select(count => new Row(count)).ToArray();
         InitializeComponent();
-        FileLabel.Text = $"{Path.GetFileName(file)} · {scan.Cells:N0} cells · {scan.DbuNm:G8} nm/DBU";
+        FileLabel.Text = F($"{Path.GetFileName(file)} · {scan.Cells:N0} cells · {scan.DbuNm:G8} nm/DBU");
         ApplyFilter();
         Loaded += (_, _) => Query.Focus();
     }
@@ -49,7 +51,7 @@ internal partial class LayerChoiceDialog : Window
     {
         int selected = all.Count(r => r.Selected);
         Submit.IsEnabled = selected is > 0 and <= 4096;
-        Summary.Text = selected > 4096 ? "Select up to 4,096 layers" : $"{selected:N0} of {all.Length:N0} selected";
+        Summary.Text = selected > 4096 ? T("Select up to 4,096 layers") : F($"{selected:N0} of {all.Length:N0} selected");
     }
 
     private void AddMatches(object sender, RoutedEventArgs e)

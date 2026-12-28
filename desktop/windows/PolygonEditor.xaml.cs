@@ -7,6 +7,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
+using static Layouttk.Ui;
+
 namespace Layouttk;
 
 public partial class PolygonEditor : Window
@@ -40,8 +42,8 @@ public partial class PolygonEditor : Window
         Heading.Text = $"{source.Cell}  ·  #{source.Element}  ·  {source.Layer[0]}/{source.Layer[1]}";
         Heading.ToolTip = Heading.Text;
         Microns.Visibility = pm is > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Units.Text = $"Cell-local coordinates · {nm:G8} nm/DBU · {source.Properties} properties\n" +
-            "Double-click X or Y to edit. Leave off the closing point.";
+        Units.Text = F($"Cell-local coordinates · {nm:G8} nm/DBU · {source.Properties} properties\n") +
+            T("Double-click X or Y to edit. Leave off the closing point.");
         Confirm.Visibility = source.Shared && !canIsolate ? Visibility.Visible : Visibility.Collapsed;
         Scope.Visibility = canIsolate ? Visibility.Visible : Visibility.Collapsed;
         rows = source.Points.Select(p => MakeRow(p[0], p[1])).ToList();
@@ -128,8 +130,8 @@ public partial class PolygonEditor : Window
         {
             if (!Parse(rows[i].X, out long x) || !Parse(rows[i].Y, out long y))
             {
-                Error.Text = inMicrons ? $"Vertex {i + 1} needs µm on the DBU grid (up to six decimals)."
-                    : $"Vertex {i + 1} needs two signed 64-bit integers.";
+                Error.Text = inMicrons ? F($"Vertex {i + 1} needs µm on the DBU grid (up to six decimals).")
+                    : F($"Vertex {i + 1} needs two signed 64-bit integers.");
                 return null;
             }
             result[i] = [x, y];
@@ -168,7 +170,7 @@ public partial class PolygonEditor : Window
         projected = [];
         var points = ReadPoints();
         int at = Table.SelectedIndex;
-        Count.Text = $"{rows.Count} points";
+        Count.Text = F($"{rows.Count} points");
         Insert.IsEnabled = points != null && rows.Count < 8190 && at >= 0;
         Remove.IsEnabled = rows.Count > 3 && at >= 0;
         Apply.IsEnabled = points != null && rows.Count is >= 3 and <= 8190 &&

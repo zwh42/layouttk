@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
+using static Layouttk.Ui;
+
 namespace Layouttk;
 
 public partial class MainWindow
@@ -18,8 +20,8 @@ public partial class MainWindow
 
     private bool ConfirmDiscard() =>
         (!modified && Canvas.DraftCount == 0) ||
-        MessageBox.Show(this, "Discard unsaved polygons? Save a layout copy first to keep edits.",
-            "Unsaved edits", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+        MessageBox.Show(this, T("Discard unsaved polygons? Save a layout copy first to keep edits."),
+            T("Unsaved edits"), MessageBoxButton.YesNo, MessageBoxImage.Warning,
             MessageBoxResult.No) == MessageBoxResult.Yes;
 
     protected override void OnClosing(CancelEventArgs e)
@@ -31,17 +33,16 @@ public partial class MainWindow
     private void SetHistory(bool changed, bool undo, bool redo)
     {
         modified = changed;
-        Title = $"{(changed ? "* " : "")}{Path.GetFileName(documentPath)} — layouttk";
+        DocumentTitle();
         HistoryPanel.Visibility = undo || redo ? Visibility.Visible : Visibility.Collapsed;
         UndoButton.IsEnabled = undo;
         RedoButton.IsEnabled = redo;
-        CopyPanel.Header = changed ? "Save edited copy… (Ctrl+S)" : "Save layout copy…";
     }
 
     private void UpdateDraft()
     {
         var n = Canvas.DraftCount;
-        DraftTitle.Text = $"Polygon · {n} vertices";
+        DraftTitle.Text = F($"Polygon · {n} vertices");
         BackButton.IsEnabled = n != 0;
         FinishButton.IsEnabled = n >= 3;
         DrawPanel.Visibility = PolygonButton.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -50,7 +51,7 @@ public partial class MainWindow
     private bool LeaveDraft(bool cancel = false)
     {
         if (!cancel && Canvas.DraftCount > 0 &&
-            MessageBox.Show(this, "Discard the unfinished polygon?", "Drawing",
+            MessageBox.Show(this, T("Discard the unfinished polygon?"), T("Drawing"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return false;
         PolygonButton.IsChecked = false;
@@ -129,13 +130,15 @@ public partial class MainWindow
                 visibility.GetValueOrDefault((l.Number, l.Datatype), l.Visible)
         }).ToArray();
         FilterLayers();
-        FileInfo.Text = $"{Path.GetFileName(documentPath)}\n{dbuNm:G8} nm/DBU\n" +
-            $"{cells.Count:N0} cells    {layers.Length:N0} layers";
+        DocumentSummary();
         Canvas.SetColors(result.Layers);
         Canvas.ApplyEdit(result, active.Bounds);
-        ReportTitle.Text = "Polygon edit";
-        Report.Text = $"{result.FocusCell}\n" + (modified ?
-            "Unsaved edits. Ctrl+S saves all cells to a new file." : "No unsaved edits.");
+        ShowReport(() =>
+        {
+            ReportTitle.Text = T("Polygon edit");
+            Report.Text = $"{result.FocusCell}\n" + (modified ?
+                T("Unsaved edits. Ctrl+S saves all cells to a new file.") : T("No unsaved edits."));
+        });
         Locations.Children.Clear();
     }
 
@@ -146,16 +149,16 @@ public partial class MainWindow
             !uint.TryParse(number.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ||
             !uint.TryParse(datatype.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var d))
         {
-            MessageBox.Show(this, "Use two nonnegative integers, for example 7/0.", "Polygon layer");
+            MessageBox.Show(this, T("Use two nonnegative integers, for example 7/0."), T("Polygon layer"));
             DrawLayer.Focus();
             return;
         }
         string cell = active.Name;
         uint[] layer = [n, d];
         bool shared = cells.Values.Any(c => c.Dependencies.Contains(cell));
-        if (shared && MessageBox.Show(this, $"Add to every instance of {cell}?", "Shared cell",
+        if (shared && MessageBox.Show(this, F($"Add to every instance of {cell}?"), T("Shared cell"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        await Run("Adding polygon…", async () => {
+        await Run(T("Adding polygon…"), async () => {
             AcceptEdit(await engine.EditPolygon(editRevision, new { action = "add", cell, layer, points }, shared), layer);
         });
         Canvas.Focus();
@@ -168,20 +171,20 @@ public partial class MainWindow
     {
         var options = new StackPanel { Margin = new Thickness(20) };
         var dialog = new Window {
-            Title = "Delete polygon", Content = options, SizeToContent = SizeToContent.WidthAndHeight,
+            Title = T("Delete polygon"), Content = options, SizeToContent = SizeToContent.WidthAndHeight,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = this, ShowInTaskbar = false
         };
         options.Children.Add(new TextBlock {
-            Text = $"Delete polygon #{info.Element} in {info.Cell} and its properties?\n" +
-                "Only here separates this placement and keeps all others unchanged.",
+            Text = F($"Delete polygon #{info.Element} in {info.Cell} and its properties?\n") +
+                T("Only here separates this placement and keeps all others unchanged."),
             MaxWidth = 410, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14)
         });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         options.Children.Add(buttons);
         bool? local = null;
         foreach (var (caption, choice) in new (string, bool?)[] {
-            ("Cancel", null), ("Delete only here", true), ("Delete everywhere", false)
+            (T("Cancel"), null), (T("Delete only here"), true), (T("Delete everywhere"), false)
         })
         {
             var button = new Button { Content = caption, Margin = new Thickness(4, 0, 0, 0),
@@ -196,7 +199,7 @@ public partial class MainWindow
     private async Task ChangeSelected(bool remove)
     {
         if (polygon is not Item hit) return;
-        await Run("Reading original vertices…", async () => {
+        await Run(T("Reading original vertices…"), async () => {
             var info = await engine.Polygon(hit.Cell, hit.Element);
             if (remove)
             {
@@ -208,8 +211,8 @@ public partial class MainWindow
                     return;
                 }
                 if ((info.Shared || info.Properties > 0) && MessageBox.Show(this,
-                    $"Delete polygon #{info.Element} and its properties in all placements of {info.Cell}?",
-                    "Shared polygon", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                    F($"Delete polygon #{info.Element} and its properties in all placements of {info.Cell}?"),
+                    T("Shared polygon"), MessageBoxButton.YesNo, MessageBoxImage.Warning,
                     MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 AcceptEdit(await engine.EditPolygon(editRevision, info.Delete(), info.Shared));
                 return;
@@ -229,7 +232,7 @@ public partial class MainWindow
     private async Task History(bool redo)
     {
         if (!(redo ? RedoButton : UndoButton).IsEnabled || !LeaveDraft()) return;
-        await Run(redo ? "Redo…" : "Undo…", async () => {
+        await Run(redo ? T("Redo…") : T("Undo…"), async () => {
             AcceptEdit(await engine.History(editRevision, redo));
         });
         Canvas.Focus();
@@ -247,6 +250,7 @@ public partial class MainWindow
         Canvas.Present(await Request(view), view);
         if (polygon == null || !modified || !polygon.Layer.SequenceEqual(layer))
             throw new InvalidDataException("New polygon not selected");
+        SmokeLanguage();
         var info = await engine.Polygon(name, polygon.Element);
         var editor = new PolygonEditor(info, dbuNm, dbuPm, (_, _) => Task.CompletedTask);
         var changed = editor.SmokeChange(x + 1);

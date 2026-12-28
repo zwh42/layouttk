@@ -10,7 +10,9 @@ mkdir -p target/desktop
 stage=$(mktemp -d target/desktop/el8.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/$name"
-mkdir -p "$app/examples/licenses"
+mkdir -p "$app/examples/licenses" "$app/artwork"
+cp desktop/linux/{start,ui_text}.py desktop/zh-CN.json "$app/"
+cp desktop/artwork/{inverter,photonic}.png brand/lockup-{light,dark}.png "$app/artwork/"
 install -m755 "$binary" "$app/layouttk-engine"
 install -m755 desktop/linux/el8.py "$app/layouttk-viewer"
 cp desktop/linux/{delivery,engine,drawing,polygons,smoke_delivery}.py desktop/linux/layouttk.png LICENSE NOTICE THIRD-PARTY-LICENSES.txt "$app/"

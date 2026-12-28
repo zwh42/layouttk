@@ -1,5 +1,8 @@
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/banner.jpg" width="520" alt="layouttk">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/lockup-dark.png">
+    <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/lockup-light.png" width="320" alt="layouttk">
+  </picture>
 </h1>
 <p align="center"><strong>GDSII and OASIS for chips, masks and photonics</strong></p>
 <p align="center">
@@ -22,6 +25,8 @@
 <a name="gui"></a>
 
 ## Review and edit on the desktop
+
+**Source preview** · Choose English or Simplified Chinese on the start screen. Try the interferometer for SVG export or the inverter for vertex editing. [Build the desktop app](https://github.com/zwh42/layouttk/blob/main/docs/en/desktop.rst) to try the new interface. The 0.10.0 installers use the earlier design.
 
 **layouttk 0.10.0** · [Install and use](https://github.com/zwh42/layouttk/blob/main/docs/en/desktop.rst) · [Try three workflows](https://github.com/zwh42/layouttk/blob/main/docs/en/layout-exchange.md)
 

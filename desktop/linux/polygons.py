@@ -5,6 +5,7 @@ import re
 import time
 
 import cairo
+from ui_text import tr
 from gi.repository import Gdk, GLib, Gtk
 
 from delivery import GTK4
@@ -34,9 +35,9 @@ def entry(value, width=10):
 
 
 def confirm(owner, message, action, yes, local=None):
-    choices = [("Cancel", None)]
+    choices = [(tr("Cancel"), None)]
     if local:
-        choices.append(("Delete only here", local))
+        choices.append((tr("Delete only here"), local))
     choices.append((action, yes))
 
     def choose(index):
@@ -108,7 +109,7 @@ class Coordinates(Gtk.Window):
     PAGE = 9
 
     def __init__(self, editor, info, occurrence=None):
-        super().__init__(title="Polygon vertices · Q", modal=True, transient_for=editor.owner)
+        super().__init__(title=tr("Polygon vertices · Q"), modal=True, transient_for=editor.owner)
         self.set_destroy_with_parent(True)
         self.editor, self.info = editor, info
         self.occurrence = occurrence
@@ -127,7 +128,7 @@ class Coordinates(Gtk.Window):
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.drawing = Gtk.DrawingArea()
         self.drawing.set_size_request(230, 185)
-        self.drawing.set_tooltip_text("Click a vertex to edit its coordinates.")
+        self.drawing.set_tooltip_text(tr("Click a vertex to edit its coordinates."))
         if GTK4:
             self.drawing.set_draw_func(self.draw)
             gesture = Gtk.GestureClick.new()
@@ -140,23 +141,23 @@ class Coordinates(Gtk.Window):
             self.drawing.connect("button-press-event", lambda _, event: self.pick_vertex(event.x, event.y))
         caption = "{}  ·  #{}\n{}/{}  ·  {:.10g} nm/DBU".format(
             info["cell"], info["element"], *info["layer"], editor.nm)
-        self.confirmed = Gtk.CheckButton(label="Apply to all instances\nand repetitions")
+        self.confirmed = Gtk.CheckButton(label=tr("Apply to all instances\nand repetitions"))
         self.error = Gtk.Label(xalign=0, wrap=True, max_width_chars=30)
         pack(column, Gtk.Label(label=caption, xalign=0, wrap=True, max_width_chars=30),
-             self.drawing, Gtk.Label(label="Cell-local coordinates.\nThe last edge closes automatically.", xalign=0))
-        self.microns = Gtk.CheckButton(label="Coordinates in µm")
+             self.drawing, Gtk.Label(label=tr("Cell-local coordinates.\nThe last edge closes automatically."), xalign=0))
+        self.microns = Gtk.CheckButton(label=tr("Coordinates in µm"))
         if editor.pm:
             self.microns.connect("toggled", self.switch_units)
             pack(column, self.microns)
         if occurrence:
             if GTK4:
-                self.local = Gtk.CheckButton(label="Only here")
+                self.local = Gtk.CheckButton(label=tr("Only here"))
                 self.confirmed.set_group(self.local)
             else:
-                self.local = Gtk.RadioButton.new_with_label_from_widget(None, "Only here")
-                self.confirmed = Gtk.RadioButton.new_with_label_from_widget(self.local, "All placements")
+                self.local = Gtk.RadioButton.new_with_label_from_widget(None, tr("Only here"))
+                self.confirmed = Gtk.RadioButton.new_with_label_from_widget(self.local, tr("All placements"))
             self.local.set_active(True)
-            self.local.set_tooltip_text("Separate the selected occurrence. Shared cells may be copied.")
+            self.local.set_tooltip_text(tr("Separate the selected occurrence. Shared cells may be copied."))
             pack(column, self.local, self.confirmed)
         elif info["referenced"] or info["repeated"]:
             pack(column, self.confirmed)
@@ -169,9 +170,9 @@ class Coordinates(Gtk.Window):
         for i, title in enumerate(self.headers):
             grid.attach(title, i, 0, 1, 1)
         for i in range(self.PAGE):
-            fields = [Gtk.Label(), entry("", 12), entry("", 12),
-                      button("+", lambda i=i: self.insert(i), "Insert vertex after"),
-                      button("−", lambda i=i: self.remove(i), "Remove vertex")]
+            fields = [Gtk.Label(width_chars=5, xalign=1), entry("", 12), entry("", 12),
+                      button("+", lambda i=i: self.insert(i), tr("Insert vertex after")),
+                      button("−", lambda i=i: self.remove(i), tr("Remove vertex"))]
             self.entries.append(fields)
             for j, field in enumerate(fields):
                 grid.attach(field, j, i+1, 1, 1)
@@ -183,13 +184,13 @@ class Coordinates(Gtk.Window):
                         focus = Gtk.EventControllerFocus.new()
                         focus.connect("enter", lambda _, i=i: self.select(i))
                         field.add_controller(focus)
-        self.prev = button("‹", lambda: self.page(self.start-self.PAGE), "Previous vertices")
-        self.next = button("›", lambda: self.page(self.start+self.PAGE), "Next vertices")
+        self.prev = button("‹", lambda: self.page(self.start-self.PAGE), tr("Previous vertices"))
+        self.next = button("›", lambda: self.page(self.start+self.PAGE), tr("Next vertices"))
         self.count = Gtk.Label()
-        self.apply = button("Apply", self.submit)
+        self.apply = button(tr("Apply"), self.submit)
         actions = Gtk.Box(spacing=6)
         pack(actions, self.prev, self.count, self.next, Gtk.Label(hexpand=True),
-             button("Cancel", self.dismiss), self.apply)
+             button(tr("Cancel"), self.dismiss), self.apply)
         grid.attach(actions, 0, self.PAGE+1, 5, 1)
         pack(body, column, grid)
         if not GTK4:
@@ -246,7 +247,7 @@ class Coordinates(Gtk.Window):
         self.next.set_sensitive(self.start+self.PAGE < len(self.rows))
         self.count.set_text("{}–{} / {}".format(self.start+1, min(len(self.rows), self.start+self.PAGE), len(self.rows)))
         self.error.set_text("")
-        self.drawing.queue_draw()
+        self.select(max(0, min(self.focus - self.start, self.PAGE - 1, len(self.rows) - self.start - 1)))
 
     def focus_row(self, field, _, i):
         if field.has_focus():
@@ -254,6 +255,12 @@ class Coordinates(Gtk.Window):
 
     def select(self, i):
         self.focus = self.start+i
+        for index, fields in enumerate(self.entries):
+            number = str(self.start + index + 1)
+            if i == index:
+                fields[0].set_markup("<b>▸ " + number + "</b>")
+            else:
+                fields[0].set_text(number)
         self.drawing.queue_draw()
 
     def changed(self, field, i, axis):
@@ -272,8 +279,8 @@ class Coordinates(Gtk.Window):
         return None
 
     def invalid(self):
-        self.error.set_text("Enter µm on the DBU grid (up to six decimals)." if self.pm
-                            else "Use integer coordinates in DBU.")
+        self.error.set_text(tr("Enter µm on the DBU grid (up to six decimals).") if self.pm
+                            else tr("Use integer coordinates in DBU."))
 
     def switch_units(self, control):
         if control.get_active() == bool(self.pm):
@@ -345,7 +352,7 @@ class Coordinates(Gtk.Window):
         elif self.occurrence and self.local.get_active():
             self.editor.apply("replace", self.info, points, occurrence=self.occurrence)
         elif not self.confirmed.get_active():
-            self.error.set_text("Confirm the shared definition first.")
+            self.error.set_text(tr("Confirm the shared definition first."))
         else:
             self.editor.apply("replace", self.info, points)
 
@@ -355,26 +362,30 @@ class PolygonEditor:
         self.owner = owner
         self.pending = False
         self.dialog = None
-        self.toggle = Gtk.ToggleButton(label="Polygon")
-        self.toggle.set_tooltip_text("Draw a polygon (P)")
+        bind = owner.labels.bind
+
+        def tool(title, action, tip=None):
+            return bind(button("", action), label=title, tooltip_text=tip or title)
+
+        self.toggle = bind(Gtk.ToggleButton(), label="Polygon", tooltip_text="Draw a polygon (P)")
         self.toggle.connect("toggled", self.mode)
         self.bar = Gtk.Box(spacing=6)
         if not GTK4:
             self.bar.set_no_show_all(True)
         self.layer = entry("1/0", 10)
-        self.layer.set_tooltip_text("Drawing layer/datatype, e.g. 7/0")
+        bind(self.layer, tooltip_text="Drawing layer/datatype, e.g. 7/0")
         self.layer.connect("activate", lambda *_: self.owner.canvas.grab_focus())
         self.count = Gtk.Label()
-        self.finish = button("Finish", self.complete, "Enter or double-click to close")
+        self.finish = tool("Finish", self.complete, "Enter or double-click to close")
         self.actions = [
-            button("Vertices (Q)", self.properties),
-            button("Delete", lambda: self.properties(True), "Delete polygon"),
-            button("Undo", lambda: self.request("undo"), "Ctrl+Z"),
-            button("Redo", lambda: self.request("redo"), "Ctrl+Shift+Z"),
-            button("Save copy…", owner.save_copy if GTK4 else owner.copy, "Ctrl+S"),
+            tool("Vertices (Q)", self.properties),
+            tool("Delete", lambda: self.properties(True), "Delete polygon"),
+            tool("Undo", lambda: self.request("undo"), "Ctrl+Z"),
+            tool("Redo", lambda: self.request("redo"), "Ctrl+Shift+Z"),
+            tool("Save copy…", owner.save_copy if GTK4 else owner.copy, "Ctrl+S"),
         ]
-        self.tools = [Gtk.Label(label="Layer"), self.layer, self.count, self.finish,
-                      button("Remove last", self.pop), button("Cancel", self.cancel)]
+        self.tools = [bind(Gtk.Label(), label="Layer"), self.layer, self.count, self.finish,
+                      tool("Remove last", self.pop), tool("Cancel", self.cancel)]
         pack(self.bar, *(self.tools + self.actions))
         self.reset()
 
@@ -419,8 +430,8 @@ class PolygonEditor:
         if self.pending:
             return
         if self.modified or self.points:
-            confirm(self.owner, "Discard unsaved polygons? Save a layout copy first to keep edits.",
-                    "Discard", proceed)
+            confirm(self.owner, tr("Discard unsaved polygons? Save a layout copy first to keep edits."),
+                    tr("Discard"), proceed)
         else:
             proceed()
 
@@ -448,7 +459,7 @@ class PolygonEditor:
                 visible = [b.pair for b in self.owner.layers.get_children() if b.get_active()]
             pair = selected["layer"] if selected else (visible or [(1, 0)])[0]
             self.layer.set_text("{}/{}".format(*pair))
-            self.text("Click vertices · Shift for H/V · Double-click or Enter to finish · Esc to cancel")
+            self.text(tr("Click vertices · Shift for H/V · Double-click or Enter to finish · Esc to cancel"))
         else:
             self.text("")
         self.scene.selected = None
@@ -460,9 +471,21 @@ class PolygonEditor:
         self.marker = None
         self.toggle.set_active(False)
 
+    def relabel(self):
+        if self.scene.selected:
+            self.select(self.scene.selected)
+        elif self.active:
+            self.text(tr("Click vertices · Shift for H/V · Double-click or Enter to finish · Esc to cancel"))
+        elif GTK4 and self.scene.clipping:
+            self.text(tr("Drag to export visible layers · Esc to cancel"))
+        elif GTK4 and self.scene.measure and not self.scene.end:
+            self.text(tr("From {} DBU   ·   Choose an endpoint").format(self.scene.start)
+                      if self.scene.start else tr("Click two points to measure"))
+        self.update()
+
     def can_switch(self):
         if self.points:
-            self.text("Finish this polygon first or press Esc to discard it.")
+            self.text(tr("Finish this polygon first or press Esc to discard it."))
             self.owner.canvas.grab_focus()
             return False
         return not self.pending
@@ -474,7 +497,7 @@ class PolygonEditor:
             item.set_visible(bool(visible) and not self.active)
         for item in self.tools:
             item.set_visible(self.active)
-        self.count.set_text("{} vertices".format(len(self.points)))
+        self.count.set_text(tr("{} vertices").format(len(self.points)))
         self.finish.set_sensitive(len(self.points) >= 3)
         self.bar.set_visible(not self.read_only and bool(self.active or any(flags)))
         self.bar.set_sensitive(not self.pending)
@@ -524,16 +547,16 @@ class PolygonEditor:
     def select(self, item):
         self.scene.selected = item
         if item:
-            text = "{} {} · {}/{} · {} #{} · {}".format(item["kind"].title(), item["text"] or "",
+            text = "{} {} · {}/{} · {} #{} · {}".format(tr(item["kind"].title()), item["text"] or "",
                 *item["layer"], item["cell"], item["element"], item["path"])
             if self.read_only:
-                text = "{} {} · {}/{} · {}".format(item["kind"].title(), item["text"] or "",
+                text = "{} {} · {}/{} · {}".format(tr(item["kind"].title()), item["text"] or "",
                                                     *item["layer"], item["cell"])
             elif item["kind"] == "polygon":
-                text += " · Q vertices · Delete"
+                text += tr(" · Q vertices · Delete")
             if len(self.candidates) > 1:
-                text += " · Space for next"
-            self.text(text + " · Local {} DBU".format(item["local_bounds"]))
+                text += tr(" · Space for next")
+            self.text(text + tr(" · Local {} DBU").format(item["local_bounds"]))
         else:
             self.text("")
         self.update()
@@ -649,13 +672,13 @@ class PolygonEditor:
                 return
             elif delete:
                 if item.get("occurrence"):
-                    message = "Delete this polygon and its properties? Only here keeps the other placements unchanged."
-                    confirm(self.owner, message, "Delete everywhere",
+                    message = tr("Delete this polygon and its properties? Only here keeps the other placements unchanged.")
+                    confirm(self.owner, message, tr("Delete everywhere"),
                             lambda: self.apply("delete", info),
                             lambda: self.apply("delete", info, occurrence=item["occurrence"]))
                 elif info["referenced"] or info["repeated"] or info["properties"]:
-                    message = "Delete polygon and its properties in every placement of {}?".format(info["cell"])
-                    confirm(self.owner, message, "Delete", lambda: self.apply("delete", info))
+                    message = tr("Delete polygon and its properties in every placement of {}?").format(info["cell"])
+                    confirm(self.owner, message, tr("Delete"), lambda: self.apply("delete", info))
                 else:
                     self.apply("delete", info)
             else:
@@ -675,11 +698,11 @@ class PolygonEditor:
             if len(layer) != 2 or any(not 0 <= n <= 2**32-1 for n in layer):
                 raise ValueError()
         except ValueError:
-            self.text("Enter layer/datatype, for example 7/0")
+            self.text(tr("Enter layer/datatype, for example 7/0"))
             return
         info = dict(layer=layer, cell=self.cell, referenced=self.cell in self.references)
         if info["referenced"]:
-            confirm(self.owner, "Change every placement of {}?".format(self.cell), "Apply to all",
+            confirm(self.owner, tr("Change every placement of {}?").format(self.cell), tr("Apply to all"),
                     lambda: self.apply("add", info, self.points))
         else:
             self.apply("add", info, self.points)

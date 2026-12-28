@@ -8,7 +8,11 @@ cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
 desktop/linux/layouttk-viewer tests/fixtures/public_layouts/openebl-mzi.oas
 ```
 
-The launcher also accepts no arguments. Drop a local file into the window or choose **Photonics Example** to inspect the [SiEPIC MZI](../../tests/fixtures/public_layouts/README.md). To use a different engine, set `LAYOUTTK_ENGINE` to its absolute path. The launcher looks next for `layouttk-engine` beside the scripts, then in the release build directory.
+The launcher also accepts no arguments. Drop a local file into the window or choose **Mach–Zehnder interferometer** to inspect the [SiEPIC MZI](../../tests/fixtures/public_layouts/README.md). To use a different engine, set `LAYOUTTK_ENGINE` to its absolute path. The launcher looks next for `layouttk-engine` beside the scripts, then in the release build directory.
+
+Choose **English / 中文** at startup. With a file open, use **Layout actions → Language** on GTK 4 or the bottom-right language menu on GTK 3. The shells share `$XDG_CONFIG_HOME/layouttk/language` (default `~/.config/layouttk/language`). Set `LAYOUTTK_LANGUAGE=en`, `zh-CN` or `system` to override the initial choice for a launch.
+
+启动页右上角可切换简体中文和英文。打开文件后，GTK 4 使用右上角 **版图操作 → 语言**，GTK 3 使用右下角菜单。
 
 | Task | Interaction |
 | --- | --- |
@@ -29,7 +33,7 @@ Press Ctrl+Shift+L for a stored layer count and read-only selection. Choose one 
 | Task | Interaction |
 | --- | --- |
 | New file | Ctrl+N starts a blank TOP at 1 nm/DBU. The first drawing layer is 1/0. |
-| Inspect and edit | Choose **Edit Inverter** to select the active polygon. For a manual selection, click and press Space to cycle. Press Q to inspect or change local coordinates. From a top cell, Q and Delete offer **Only here** for a placed polygon. Choose **All placements** to edit the original definition. |
+| Inspect and edit | Choose **Inverter** to select the active polygon. For a manual selection, click and press Space to cycle. Press Q to inspect or change local coordinates. From a top cell, Q and Delete offer **Only here** for a placed polygon. Choose **All placements** to edit the original definition. |
 | Draw | Press P, check the layer pair and click corners. Shift constrains axes. Enter or double-click closes the polygon. Esc cancels. |
 | Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
 | Save | Ctrl+S opens Save layout copy for all cells, including hidden layers. Check shared instances. Text edits apply only to the exported copy. |
@@ -40,7 +44,7 @@ Press Ctrl+Shift+L for a stored layer count and read-only selection. Choose one 
 
 The [inverter and splitter walkthrough](../../docs/en/layout-exchange.md) includes expected counts and independent checks. On GTK 3 use the labeled toolbar controls.
 
-在 **Edit Inverter** 中按 Q 修改选中多边形的局部坐标，P 逐点绘制，Delete 删除。在顶层选中真实轮廓，保留 **Only here** 即可只改选中位置。Ctrl+S 另存完整副本，Ctrl+3 框出可见层 SVG，Ctrl+J 输入精确窗口坐标。[中文操作说明](../../docs/zh-CN/layout-exchange.md)
+打开 **反相器** 后按 Q 修改选中多边形的局部坐标，P 逐点绘制，Delete 删除。在顶层选中真实轮廓，保留 **仅此处** 即可只改选中位置。Ctrl+S 另存完整副本，Ctrl+3 框出可见层 SVG，Ctrl+J 输入精确窗口坐标。[中文操作说明](../../docs/zh-CN/layout-exchange.md)
 
 ## Portable archives and native packages
 
@@ -83,6 +87,8 @@ This package contains a static musl engine and a GTK 3 shell using the system
 Python 3.6 bindings. No layouttk wheel, Rust installation or GTK 4 is needed
 at runtime. Select a cell, toggle layers, drag to pan and scroll to zoom.
 Fit, Check GDS, Check OASIS and Compare use the same engine protocol.
+The **File** and **Maintenance** menus group saving, checks, comparison and report loading. Choose **English / 中文** at the bottom right to change the interface language.
+
 The compact shell includes picking, polygon editing, report navigation and SVG export. Ctrl+J accepts exact DBU bounds. From a top cell, Q and Delete can isolate one placement. All placements changes the shared definition. Use GTK 4 for a ruler and interactive comparison bookmarks.
 To build, install the Rust x86_64-unknown-linux-musl target and musl-tools,
 then run `bash desktop/linux/build-el8.sh` from the repository root.

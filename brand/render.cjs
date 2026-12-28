@@ -1,83 +1,121 @@
-// Run with Node.js and @resvg/resvg-js 2.6.2. All identity lettering is drawn as paths.
-const { writeFileSync } = require("node:fs");
-const { join } = require("node:path");
+// Generate all layouttk artwork from the same 16-unit grid. No font files required.
+const fs = require("node:fs");
+const path = require("node:path");
 const { Resvg } = require("@resvg/resvg-js");
 
-function exportArt(name, width, height, body, pixels, vector = true) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="layouttk">
+const ink = "#102633", paper = "#F9FBFC", copper = "#FF6B38";
+const tile = (radius, dark = false) => `
+  <rect width="16" height="16" rx="${radius}" fill="${ink}"/>
+  ${dark ? '<rect x=".12" y=".12" width="15.76" height="15.76" rx="3.38" fill="none" stroke="#5F7884" stroke-width=".24"/>' : ""}
+  <path fill="${paper}" d="M3 3h2.5v6L7 10.5h6V13H6l-3-3Z"/>
+  <path fill="${copper}" d="M7 3h6v6h-2.5V5.5H7ZM7 7h2v2H7Z" />`;
+
+// Letterforms share square terminals and the mark's diagonal cut.
+const letters = (color) => `
+  <g transform="translate(123 12)" fill="${color}" fill-rule="evenodd">
+    <path d="M0 2h13v70H0Z"/>
+    <path d="M24 19h34l9 9v44H34L22 60V50l11-11h21v-5l-4-4H24ZM40 49l-5 5v3l4 4h15V49Z"/>
+    <path d="M73 19h14l11 34 11-34h14l-23 64-10 9H76V80h9l5-5 2-5Z"/>
+    <path d="M139 19h23l12 12v29l-12 12h-23l-12-12V31Zm5 12-4 4v21l4 4h13l4-4V35l-4-4Z"/>
+    <path d="M184 19h13v36l5 5h14V19h13v53h-33l-12-12Z"/>
+    <path id="t" d="M244 5h13v14h15v12h-15v24l5 5h10v12h-16l-12-12V31h-8V19h8Z"/>
+    <path d="M286 5h13v14h15v12h-15v24l5 5h10v12h-16l-12-12V31h-8V19h8Z"/>
+    <path d="M324 2h13v39l17-22h16l-19 24 20 29h-16l-14-20-4 5v15h-13Z"/>
+  </g>`;
+const lockup = (color, dark = false) => `<g transform="translate(8 8)">
+  <g transform="scale(6.25)">${tile(3.5, dark)}</g>
+  ${letters(color)}
+</g>`;
+
+function svg(w, h, art) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="layouttk">
   <title>layouttk</title>
-${body}
-</svg>\n`;
-  if (vector) writeFileSync(join(__dirname, name + ".svg"), svg);
-  const renderer = new Resvg(svg, { font: { loadSystemFonts: name === "social" }, fitTo: { mode: "width", value: pixels } });
-  const bytes = renderer.render().asPng();
-  if (name) writeFileSync(join(__dirname, name + ".png"), bytes);
-  return bytes;
+  ${art}
+</svg>\n`.replace(/ +$/gm, "");
 }
 
-const themes = {
-  light: ["#101D36", "#244EE5", "#1C81FB", "#244EE5", "#191364"],
-  dark: ["#F4F8FF", "#59DDFD", "#2875F4", "#243BBF", "#141153"],
-  neutral: ["#4564C9", "#2875CE", "#1C81FB", "#244EE5", "#191364"]
-};
-
-// Opposing S-bends and the central resonator share the 100-unit desktop icon grid.
-function mark(t, small = false) {
-  return `  <defs>
-    <linearGradient id="face" x1=".3" y1="0" x2=".7" y2="1">
-      <stop stop-color="${t[2]}"/><stop offset=".55" stop-color="${t[3]}"/><stop offset="1" stop-color="${t[4]}"/>
-    </linearGradient>
-  </defs>
-  <rect x=".5" y=".5" width="99" height="99" rx="23" fill="url(#face)" stroke="${t[2]}" stroke-opacity=".75"/>
-  <g fill="none" stroke-linecap="round" stroke-width="${small ? 9 : 8}">
-    <circle cx="50" cy="50" r="17" stroke="white" stroke-width="${small ? 10 : 9}"/>
-    <path d="M20 18H57C73 18 70 42 85 42" stroke="#ABFBFF"/>
-    <path d="M80 82H43C27 82 30 58 15 58" stroke="#4DE8FF"/>
-  </g>`;
+function write(name, data) {
+  fs.writeFileSync(path.join(__dirname, name), data);
 }
 
-function lockup(t) {
-  return `  <g transform="translate(9 15) scale(1.14)">
-${mark(t)}
-  </g>
-  <g fill="none" stroke="${t[0]}" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M156 33V99"/>
-    <circle cx="205" cy="76" r="23"/>
-    <path d="M228 53V99M251 53L273 99M296 53L270 111Q265 123 253 123"/>
-    <circle cx="333" cy="76" r="23"/>
-    <path d="M377 53V80C377 106 417 106 417 80V53M417 80V99M445 37V84Q445 99 460 99M433 55H459"/>
-    <path d="M486 37V84Q486 99 501 99M474 55H500M522 33V99M556 53L523 80M537 69L558 99" stroke="${t[1]}"/>
-  </g>`;
+function raster(name, source, width) {
+  const image = new Resvg(source, {font: {loadSystemFonts: false}, fitTo: {mode:"width",value:width}});
+  write(name, image.render().asPng());
 }
 
-for (const style of ["light", "dark"]) {
-  exportArt("mark-" + style, 100, 100, mark(themes[style]), 512);
-  exportArt("lockup-" + style, 576, 144, lockup(themes[style]), 1152);
+function artwork(name, w, h, body, width) {
+  const source = svg(w, h, body);
+  write(name + ".svg", source);
+  raster(name + ".png", source, width);
+  return source;
 }
-exportArt("lockup", 576, 144, lockup(themes.neutral), 1152);
 
-// Equal-pitch waveguides around a side-coupled ring, for link previews.
-const traces = Array.from({length: 6}, (_, i) => {
-  const step = 12 * i, bend = 90 - step, radius = 110 + step;
-  return `    <path d="M${690 + step} -24V115a${bend} ${bend} 0 0 0 ${bend} ${bend}H928a${radius} ${radius} 0 0 1 0 ${2 * radius}H470a${bend} ${bend} 0 0 0 -${bend} ${bend}V650"/>`;
-}).join("\n");
-exportArt("social", 1200, 630, `  <defs>
-    <pattern id="mesh" width="42" height="42" patternUnits="userSpaceOnUse">
-      <path d="M42 0H0V42" fill="none" stroke="#87CCF7" stroke-opacity=".11"/>
-    </pattern>
-    <radialGradient id="ink" cx=".82" cy=".4" r=".8">
-      <stop stop-color="#102D69"/><stop offset="1" stop-color="#091527"/>
-    </radialGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#ink)"/>
-  <rect width="1200" height="630" fill="url(#mesh)"/>
-  <g fill="none" stroke-width="5" stroke="#4084FD">
-${traces}
-  </g>
-  <g fill="none" stroke-linecap="round">
-    <circle cx="928" cy="315" r="71" stroke="#70E7FC" stroke-width="18"/>
-    <path d="M650 263H737C780 263 767 225 812 225H928A90 90 0 0 1 928 405H812C767 405 780 367 737 367H650" stroke="#52D5F6" stroke-width="7"/>
-    <path d="M75 90H105M90 75V105M1095 540H1125M1110 525V555" stroke="#A9C9FF" stroke-width="3"/>
-  </g>
-  <g transform="translate(68 206) scale(.94)">${lockup(themes.dark)}</g>
-  <text x="81" y="394" fill="#D0E4FF" font-family="Arial, sans-serif" font-size="35" font-weight="400">GDSII &amp; OASIS layout toolkit</text>`, 1200);
+// Windows paints the wordmark with the active theme's foreground brush.
+const glyphs = Array.from(letters(ink).matchAll(/ d="([^"]+)"/g), match => match[1]);
+write("../desktop/windows/Wordmark.xaml", `<!-- Generated by brand/render.cjs -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Geometry x:Key="Wordmark">
+        ${glyphs.join("\n        ")}
+    </Geometry>
+</ResourceDictionary>
+`);
+
+const mark = artwork("mark-light", 16, 16, tile(3.5), 512);
+artwork("mark-dark", 16, 16, tile(3.5, true), 512);
+artwork("lockup-light", 510, 116, lockup(ink), 1020);
+artwork("lockup-dark", 510, 116, lockup(paper, true), 1020);
+artwork("lockup", 510, 116, lockup(ink), 1020);
+artwork("app", 16, 16, tile(0), 1024);
+raster("favicon.png", mark, 64);
+raster("../desktop/linux/layouttk.png", mark, 512);
+
+// A routed bus, contact array and two masks continue the shapes of the mark.
+function banner(w, h) {
+  const y = h / 2;
+  const tracks = Array.from({length: 9}, (_, i) => {
+    const x = 767 + 25*i, by = y + 86 - i*25;
+    return `<path d="M${x} -8V${by-65}l65 65H${w+12}"/>`;
+  });
+  const pads = Array.from({length: 4}, (_, row) =>
+    Array.from({length: 5}, (_, col) => {
+      const x = 1007 + col*38, yp = y - 282 + row*38;
+      return `<path d="M${x} ${yp}h24v24h-24Z" fill="#42606D"/><path d="M${x+7} ${yp+7}h10v10h-10Z" fill="#9DB0B8"/>`;
+    }).join("\n      ")).join("\n      ");
+  return `<rect width="${w}" height="${h}" fill="${ink}"/>
+  <g fill="none" stroke="#2E4C5A" stroke-width="10">${tracks.join("\n    ")}</g>
+  <g>${pads}</g>
+  <path fill="none" stroke="${copper}" stroke-width="16" d="M767 ${h}V${y+198}l61-61h385"/>
+  <path d="M-8 0H615L727 112V${h+8}H-8Z" fill="#F2F5F6"/>
+  <g transform="translate(64 ${y-67}) scale(1.16)">${lockup(ink)}</g>`;
+}
+artwork("social", 1200, 630, banner(1200,630), 1200);
+raster("banner.png", svg(1200,675,banner(1200,675)), 1600);
+
+// Thumbnails always come from the two open layouts packaged with the app.
+const { execFileSync } = require("node:child_process");
+const os = require("node:os");
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "layouttk-brand-"));
+try {
+  const target = path.resolve(__dirname, "../desktop/artwork");
+  fs.mkdirSync(target, {recursive: true});
+  const examples = [
+    ["photonic", "openebl-mzi.oas", "EBeam_LukasChrostowski_MZI", "-40000,-43000,645000,453000", []],
+    ["inverter", "sky130-inv.gds", "sky130_fd_sc_hd__inv_1", "-420,410,1800,2018", ["65/20", "66/20", "66/44", "67/20", "67/44", "68/20"]]
+  ];
+  for (const [name, file, cell, window, layers] of examples) {
+    const drawing = path.join(work, name + ".svg");
+    execFileSync(process.env.LAYOUTTK_CLI || "layouttk", [
+      "view", "svg", path.resolve(__dirname, "../tests/fixtures/public_layouts", file), drawing,
+      "--cell", cell, "--window=" + window, "--no-labels", ...layers.flatMap(layer => ["--layer", layer])
+    ]);
+    const source = fs.readFileSync(drawing, "utf8");
+    // Keep outlines legible at 120 logical pixels. These previews never enter the engine.
+    const size = Number(source.match(/viewBox="0 0 (\d+)/)[1]);
+    const art = source.replaceAll('stroke-width=".85"', `stroke-width="${size / 216}"`);
+    raster("../desktop/artwork/" + name + ".png", art, 432);
+    fs.unlinkSync(drawing);
+  }
+} finally {
+  fs.rmdirSync(work);
+}

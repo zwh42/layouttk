@@ -1,24 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="576" height="144" viewBox="0 0 576 144" role="img" aria-label="layouttk">
+<svg xmlns="http://www.w3.org/2000/svg" width="510" height="116" viewBox="0 0 510 116" role="img" aria-label="layouttk">
   <title>layouttk</title>
-  <g transform="translate(9 15) scale(1.14)">
-  <defs>
-    <linearGradient id="face" x1=".3" y1="0" x2=".7" y2="1">
-      <stop stop-color="#2875F4"/><stop offset=".55" stop-color="#243BBF"/><stop offset="1" stop-color="#141153"/>
-    </linearGradient>
-  </defs>
-  <rect x=".5" y=".5" width="99" height="99" rx="23" fill="url(#face)" stroke="#2875F4" stroke-opacity=".75"/>
-  <g fill="none" stroke-linecap="round" stroke-width="8">
-    <circle cx="50" cy="50" r="17" stroke="white" stroke-width="9"/>
-    <path d="M20 18H57C73 18 70 42 85 42" stroke="#ABFBFF"/>
-    <path d="M80 82H43C27 82 30 58 15 58" stroke="#4DE8FF"/>
+  <g transform="translate(8 8)">
+  <g transform="scale(6.25)">
+  <rect width="16" height="16" rx="3.5" fill="#102633"/>
+  <rect x=".12" y=".12" width="15.76" height="15.76" rx="3.38" fill="none" stroke="#5F7884" stroke-width=".24"/>
+  <path fill="#F9FBFC" d="M3 3h2.5v6L7 10.5h6V13H6l-3-3Z"/>
+  <path fill="#FF6B38" d="M7 3h6v6h-2.5V5.5H7ZM7 7h2v2H7Z" /></g>
+
+  <g transform="translate(123 12)" fill="#F9FBFC" fill-rule="evenodd">
+    <path d="M0 2h13v70H0Z"/>
+    <path d="M24 19h34l9 9v44H34L22 60V50l11-11h21v-5l-4-4H24ZM40 49l-5 5v3l4 4h15V49Z"/>
+    <path d="M73 19h14l11 34 11-34h14l-23 64-10 9H76V80h9l5-5 2-5Z"/>
+    <path d="M139 19h23l12 12v29l-12 12h-23l-12-12V31Zm5 12-4 4v21l4 4h13l4-4V35l-4-4Z"/>
+    <path d="M184 19h13v36l5 5h14V19h13v53h-33l-12-12Z"/>
+    <path id="t" d="M244 5h13v14h15v12h-15v24l5 5h10v12h-16l-12-12V31h-8V19h8Z"/>
+    <path d="M286 5h13v14h15v12h-15v24l5 5h10v12h-16l-12-12V31h-8V19h8Z"/>
+    <path d="M324 2h13v39l17-22h16l-19 24 20 29h-16l-14-20-4 5v15h-13Z"/>
   </g>
-  </g>
-  <g fill="none" stroke="#F4F8FF" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M156 33V99"/>
-    <circle cx="205" cy="76" r="23"/>
-    <path d="M228 53V99M251 53L273 99M296 53L270 111Q265 123 253 123"/>
-    <circle cx="333" cy="76" r="23"/>
-    <path d="M377 53V80C377 106 417 106 417 80V53M417 80V99M445 37V84Q445 99 460 99M433 55H459"/>
-    <path d="M486 37V84Q486 99 501 99M474 55H500M522 33V99M556 53L523 80M537 69L558 99" stroke="#59DDFD"/>
-  </g>
+</g>
 </svg>

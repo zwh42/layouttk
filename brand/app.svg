@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="layouttk">
+  <title>layouttk</title>
+
+  <rect width="16" height="16" rx="0" fill="#102633"/>
+
+  <path fill="#F9FBFC" d="M3 3h2.5v6L7 10.5h6V13H6l-3-3Z"/>
+  <path fill="#FF6B38" d="M7 3h6v6h-2.5V5.5H7ZM7 7h2v2H7Z" />
+</svg>

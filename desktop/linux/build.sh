@@ -22,7 +22,9 @@ mkdir -p "$out"
 stage=$(mktemp -d "$out/stage.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/$name"
-mkdir -p "$app/examples/licenses"
+mkdir -p "$app/examples/licenses" "$app/artwork"
+cp desktop/linux/{start,ui_text}.py desktop/zh-CN.json "$app/"
+cp desktop/artwork/{inverter,photonic}.png brand/lockup-{light,dark}.png "$app/artwork/"
 install -m 755 "$binary" \
   desktop/linux/layouttk-viewer "$app/"
 cp desktop/linux/{canvas,delivery,drawing,engine,polygons,smoke,smoke_delivery,viewer}.py desktop/linux/layouttk.png "$app/"
@@ -46,9 +48,12 @@ sudo apt-get install python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0
 ./layouttk-viewer examples/openebl-mzi.oas
 ```
 
-For editing, choose **Edit Inverter**, then press Q. P draws a polygon. Space cycles overlaps. Delete removes the selection. Ctrl+Z undoes. Ctrl+S opens Save layout copy. From a top cell, choose Only here to preserve other instances. All placements edits the shared definition. [Local guide](layout-exchange.en.md)
+Use **English / 中文** at startup or **Layout actions → Language** while reviewing a layout.
+在启动页或 **版图操作 → 语言** 中切换简体中文和英文。
 
-选 **Edit Inverter** 后按 Q 即可改点。P 逐点绘制，空格轮换重叠对象，Delete 删除。Ctrl+Z 撤销，Ctrl+S 另存。从顶层选中多边形后可选 Only here 只改一处，All placements 则修改全部实例。[中文操作与核验](layout-exchange.zh-CN.md)
+For editing, choose **Inverter**, then press Q. P draws a polygon. Space cycles overlaps. Delete removes the selection. Ctrl+Z undoes. Ctrl+S opens Save layout copy. From a top cell, choose Only here to preserve other instances. All placements edits the shared definition. [Local guide](layout-exchange.en.md)
+
+选 **反相器** 后按 Q 即可改点。P 逐点绘制，空格轮换重叠对象，Delete 删除。Ctrl+Z 撤销，Ctrl+S 另存。从顶层选中多边形后可选“仅此处”单独修改，也可选择“所有实例”修改共享定义。[中文操作与核验](layout-exchange.zh-CN.md)
 
 Use Ctrl+J to enter exact DBU bounds. Use Ctrl+3 to draw a box and save the visible layers to a new SVG. The menu includes KLayout layer views (.lyp) and Save layout copy (Ctrl+Shift+E). A copy includes hidden layers. Select a text anchor before saving to edit that label across its instances.
 

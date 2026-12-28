@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-magick app.jpg -strip -resize 512x512 ../desktop/linux/layouttk.png
-magick app.jpg -strip -define icon:auto-resize=256,128,96,64,48,32,24,16 ../desktop/windows/layouttk.ico
-magick app.jpg -strip -resize 64x64 favicon.png
+node render.cjs
+# JPEG aliases for older README and link-preview URLs.
+for name in app banner; do
+  magick "$name.png" -sampling-factor 4:4:4 -quality 96 -strip "$name.jpg"
+done
+magick mark-light.png -strip -define icon:auto-resize=256,128,96,64,48,32,24,16 ../desktop/windows/layouttk.ico

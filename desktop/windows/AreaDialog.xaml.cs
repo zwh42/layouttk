@@ -4,6 +4,8 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 
+using static Layouttk.Ui;
+
 namespace Layouttk;
 
 internal partial class AreaDialog : Window
@@ -42,8 +44,8 @@ internal partial class AreaDialog : Window
         Area = Parse(Coordinates.Text);
         Zoom.IsEnabled = Area != null;
         Export.IsEnabled = Area != null && visible > 0;
-        Notice.Text = Area == null ? "Enter four integers with x₀ < x₁ and y₀ < y₁." :
-                      visible == 0 ? "Show a layer before exporting." : $"SVG includes {visible} visible layers.";
+        Notice.Text = Area == null ? T("Enter four integers with x₀ < x₁ and y₀ < y₁.") :
+                      visible == 0 ? T("Show a layer before exporting.") : F($"SVG includes {visible} visible layers.");
     }
 
     private void Accept(object sender, RoutedEventArgs args)

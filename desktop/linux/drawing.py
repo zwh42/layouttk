@@ -55,6 +55,16 @@ def layer_rgb(layer, index):
     return PALETTE[index % len(PALETTE)]
 
 
+def draw_swatch(ctx, width, height, rgb, visible):
+    """An empty outline keeps the layer color identifiable while hidden."""
+    ctx.set_source_rgb(*rgb)
+    ctx.rectangle(1, 1, width - 2, height - 2)
+    if visible:
+        ctx.fill_preserve()
+        ctx.set_source_rgba(0, 0, 0, 0.2)
+    ctx.set_line_width(1.5)
+    ctx.stroke()
+
 def distance(dbu, nm):
     value = dbu * nm
     if value < 1000:

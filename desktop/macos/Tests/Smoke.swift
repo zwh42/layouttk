@@ -16,6 +16,20 @@ struct Smoke {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let bundle = ProcessInfo.processInfo.environment["LAYOUTTK_TEST_APP"] ?? "target/desktop/layouttk.app"
         let app = URL(fileURLWithPath: bundle, relativeTo: root).appendingPathComponent("Contents")
+        precondition(InterfaceLanguage.system.resolved(preferred: ["zh-CN"]) == .chinese)
+        precondition(InterfaceLanguage.system.resolved(preferred: ["en-US"]) == .english)
+        precondition(InterfaceLanguage.chinese.resolved(preferred: ["en-US"]) == .chinese)
+        let resources = app.appendingPathComponent("Resources")
+        for name in ["lockup-light", "lockup-dark", "photonic", "inverter"] {
+            let data = try Data(contentsOf: resources.appendingPathComponent(name + ".png"))
+            precondition(data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]))
+        }
+        for (tag, title) in [("en", "Select"), ("zh-Hans", "选择")] {
+            let bundle = Bundle(url: resources.appendingPathComponent(tag + ".lproj"))!
+            precondition(bundle.localizedString(forKey: "Inspect", value: nil, table: nil) == title)
+            precondition(bundle.localizedString(forKey: "TOP", value: "TOP", table: nil) == "TOP")
+        }
+        print("Verified UI languages, system fallback and launcher artwork")
         let engine = try Engine(binary: app.appendingPathComponent("Helpers/layouttk-engine"))
         let rows = [Layer(number: 1, datatype: 0, name: "Core"),
                     Layer(number: 1, datatype: 10, name: "Port"),

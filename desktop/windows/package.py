@@ -70,6 +70,12 @@ OutFile "{NAME}-setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\{NAME}"
 Icon "layouttk.ico"
+UninstallIcon "layouttk.ico"
+XPStyle on
+LoadLanguageFile "${{NSISDIR}}\Contrib\Language files\English.nlf"
+LoadLanguageFile "${{NSISDIR}}\Contrib\Language files\SimpChinese.nlf"
+LangString Existing ${{LANG_ENGLISH}} "Choose an empty directory or uninstall {label} first."
+LangString Existing ${{LANG_SIMPCHINESE}} "请选择空目录或先卸载 {label}。"
 SetCompressor /SOLID zlib
 Page instfiles
 UninstPage uninstConfirm
@@ -77,7 +83,7 @@ UninstPage instfiles
 Section
   SetShellVarContext current
   IfFileExists "$INSTDIR\*.*" 0 +3
-  MessageBox MB_ICONSTOP|MB_OK "Choose an empty directory or uninstall {label} first." /SD IDOK
+  MessageBox MB_ICONSTOP|MB_OK "$(Existing)" /SD IDOK
   Abort
   SetOverwrite off'''
     for parent, paths in itertools.groupby(sorted(files, key=lambda p: p.parent), lambda p: p.parent):

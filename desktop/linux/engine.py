@@ -7,6 +7,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from ui_text import tr
 from gi.repository import GLib
 
 HERE = Path(__file__).resolve().parent
@@ -55,7 +56,7 @@ class Engine:
         except (OSError, ValueError, RuntimeError) as exc:
             report, error = None, str(exc)
         try:
-            callback(report, error)
+            callback(report, tr(error) if error else None)
         finally:
             self._next()
 

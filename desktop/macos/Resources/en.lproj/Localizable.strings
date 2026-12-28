@@ -1,0 +1,8 @@
+/* English source keys provide the default strings. Keep an explicit English
+   bundle for AppKit dialogs when the system language is Chinese. */
+"System" = "System";
+"Language" = "Language";
+"Open…" = "Open file…";
+"Inspect" = "Select";
+"Inspector" = "Inspector";
+"Doctor" = "Check layout";

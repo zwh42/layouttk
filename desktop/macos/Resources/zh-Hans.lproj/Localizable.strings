@@ -1,5 +1,5 @@
 /* File commands and progress */
-"Open…" = "打开…";
+"Open…" = "打开文件…";
 "Open Layout" = "打开版图";
 "Open a Layout" = "打开版图";
 "Open Layout (⌘O)" = "打开版图（⌘O）";
@@ -26,16 +26,16 @@
 "Zoom Out (⌘−)" = "缩小（⌘−）";
 "Show Grid" = "显示网格";
 "Show Labels" = "显示标签";
-"Show Inspector" = "显示检查器";
+"Show Inspector" = "显示属性";
 "Options" = "选项";
 "Conversion and View Options" = "转换和视图选项";
-"Inspector" = "检查器";
-"Toggle Inspector (⌥⌘I)" = "显示或隐藏检查器（⌥⌘I）";
+"Inspector" = "属性";
+"Toggle Inspector (⌥⌘I)" = "显示或隐藏属性（⌥⌘I）";
 "Grid" = "网格";
 "Labels" = "标签";
 "Tools" = "工具";
 "Tool" = "工具";
-"Inspect" = "检查";
+"Inspect" = "选择";
 "Measure" = "测量";
 "Inspect (⌘1) or measure (⌘2)" = "检查（⌘1）或测量（⌘2）";
 "Clear Selection" = "取消选择";
@@ -242,7 +242,7 @@
 "Enter a layer/datatype pair, for example 7/0." = "请输入图层号和数据类型，例如 7/0。";
 "Inspect (⌘1), measure (⌘2), SVG clip (⌘3) or draw a polygon (P)" = "选择（⌘1）、量测（⌘2）、框选导出 SVG（⌘3）或绘制多边形（P）";
 "%lld vertices" = "%lld 个顶点";
-"Click vertices · Shift for H/V · Return to finish · Esc to cancel" = "点击加点 · Shift 锁定水平或垂直 · 回车闭合 · Esc 取消";
+"Click vertices · Shift for H/V · Return to finish · Esc to cancel" = "单击加点 · Shift 正交 · 回车闭合 · Esc 取消";
 "Q · Vertices   Space · Next overlap   Delete · Remove" = "Q 编辑顶点 · 空格切换重叠图形 · Delete 删除";
 "Coordinates are local to the source cell. The final edge closes automatically." = "坐标相对于源单元。末点自动连接到起点。";
 "Apply to all instances and repetitions" = "应用到所有实例和重复项";
@@ -310,3 +310,55 @@
 "Select up to 4,096 layers" = "最多可选择 4,096 个图层";
 "%lld of %lld selected" = "已选 %lld 层，共 %lld 层";
 "Open Read-Only" = "只读打开";
+
+/* Start window and language selection */
+"Language" = "语言";
+"System" = "跟随系统";
+"Examples" = "示例版图";
+"Mach–Zehnder interferometer" = "马赫–曾德尔干涉仪";
+"Inverter" = "反相器";
+"Open Recent" = "最近打开";
+"Q  Edit vertices" = "Q  修改顶点";
+"⌘3  Clip an SVG" = "⌘3  框选导出 SVG";
+"Format" = "格式";
+"Visible layers / total layers" = "可见图层数 / 图层总数";
+"No matching cells" = "没有匹配的单元";
+"Search by number or name. Press Return to show matches only." = "输入层号或名称，按回车只显示匹配的图层。";
+"Edit polygon vertices" = "编辑多边形顶点";
+"Layer visibility" = "图层显示";
+"Current cell" = "当前单元";
+"Selected layers are read-only." = "按图层打开的版图只供查看。";
+"View layer settings" = "图层显示设置";
+"Show only matching layers" = "只显示匹配的图层";
+"Load a layout or project" = "打开版图或工程";
+"Open Layout…" = "打开版图…";
+"Zoom to fit" = "适合窗口";
+"Hide All Layers" = "隐藏所有图层";
+
+/* Local engine messages */
+"Anchor-only text requires OASIS output" = "仅保留文字锚点时需输出 OASIS。";
+"Choose an existing cell" = "请选择现有单元。";
+"Choose one occurrence or all placements" = "请选择仅此处或所有实例。";
+"Confirm the edit to all instances and repetitions of this definition" = "请确认要修改此定义的全部实例和重复项。";
+"Database unit in nm exceeds numeric range" = "数据库单位换算为 nm 后超出数值范围。";
+"Expansion requires GDSII and a limit of 1..100000" = "展开重复项需要使用 GDSII，数量上限需为 1 到 100000。";
+"Expected a new layout filename" = "请选择新的版图文件名。";
+"Expected a regular layout file" = "请选择普通版图文件。";
+"Expected an absolute path" = "请输入绝对路径。";
+"Expected gds or oas" = "请选择 GDSII 或 OASIS。";
+"File already exists. Choose a new filename." = "文件已存在，请换一个文件名。";
+"File exceeds the 512 MiB full-document limit. Use Open Selected Layers for read-only review." = "文件超过整图载入上限 512 MiB。请用“按图层打开”进行只读审阅。";
+"Layout contains no cells" = "版图中没有单元。";
+"No polygon edit available" = "没有可用的多边形修改。";
+"Only selected layers are loaded. Open the full layout to edit, verify or save a layout copy." = "当前只载入了所选图层。请打开完整版图，再编辑、校验或保存副本。";
+"Open a layout first" = "请先打开版图。";
+"Output database unit or cell count changed" = "输出的数据库单位或单元数发生变化。";
+"Polygon vertices are unchanged" = "多边形顶点未变动。";
+"Reference lacks this cell and has multiple roots" = "对照版图缺少此单元，且有多个顶层单元。";
+"Save a layout copy or explicitly discard edits first" = "请先保存版图副本或放弃修改。";
+"Select 1..4096 layer pairs" = "请选择 1 到 4096 个图层与类型组合。";
+"The document changed. Select the polygon again." = "版图已变动。请重新选择多边形。";
+"The layout changed. Scan the layers again." = "版图已变动。请重新扫描图层。";
+"polygon edit exceeds 16 MiB history budget" = "多边形修改超出 16 MiB 的历史记录上限。";
+"request exceeds 1 MiB" = "请求超过 1 MiB。";
+"response exceeds 32 MiB" = "响应超过 32 MiB。";

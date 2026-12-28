@@ -32,8 +32,8 @@ import SwiftUI
 
     func present() -> [[Int]]? {
         let dialog = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
-        dialog.title = String(localized: "Open Selected Layers")
-        dialog.contentViewController = NSHostingController(rootView: LayerReview(choice: self))
+        dialog.title = localText("Open Selected Layers")
+        dialog.contentViewController = NSHostingController(rootView: LayerReview(choice: self).environment(\.locale, InterfaceLanguage.current.locale))
         dialog.center()
         defer { dialog.orderOut(nil) }
         return NSApp.runModal(for: dialog) == .OK && canOpen ? layers : nil

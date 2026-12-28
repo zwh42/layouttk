@@ -10,14 +10,6 @@ enum Tool: String, CaseIterable {
     var icon: String {
         switch self { case .polygon: "pentagon"; case .svg: "crop"; case .inspect: "cursorarrow"; case .measure: "ruler" }
     }
-    var title: String {
-        switch self {
-        case .polygon: String(localized: "Polygon")
-        case .svg: String(localized: "SVG Clip")
-        case .inspect: String(localized: "Inspect")
-        case .measure: String(localized: "Measure")
-        }
-    }
 }
 
 enum Report {
@@ -72,7 +64,7 @@ final class Workspace {
     func beginCopy(edit item: DrawItem? = nil) {
         guard complete, let engine, let file else { return }
         guard edits.points.isEmpty else {
-            error = String(localized: "Finish or cancel the polygon before saving.")
+            error = localText("Finish or cancel the polygon before saving.")
             return
         }
         delivery = CopySource(file: file, engine: engine, item: item)
@@ -81,9 +73,9 @@ final class Workspace {
     private func mayLeaveDrawing() -> Bool {
         guard !edits.points.isEmpty else { return true }
         let prompt = NSAlert()
-        prompt.messageText = String(localized: "Discard the unfinished polygon?")
-        prompt.addButton(withTitle: String(localized: "Keep Editing"))
-        prompt.addButton(withTitle: String(localized: "Discard Changes"))
+        prompt.messageText = localText("Discard the unfinished polygon?")
+        prompt.addButton(withTitle: localText("Keep Editing"))
+        prompt.addButton(withTitle: localText("Discard Changes"))
         return prompt.runModal() == .alertSecondButtonReturn
     }
 
@@ -118,7 +110,7 @@ final class Workspace {
 
     func chooseFile(compare: Bool = false, selectedLayers: Bool = false) {
         let panel = NSOpenPanel()
-        panel.title = selectedLayers ? String(localized: "Open Selected Layers") : compare ? String(localized: "Compare with Layout") : String(localized: "Open Layout")
+        panel.title = selectedLayers ? localText("Open Selected Layers") : compare ? localText("Compare with Layout") : localText("Open Layout")
         panel.allowedContentTypes = ["gds", "gdsii", "gds2", "oas", "oasis", "gz"].compactMap {
             UTType(filenameExtension: $0)
         }
@@ -134,7 +126,7 @@ final class Workspace {
         epoch &+= 1
         let token = epoch, executable = worker ?? binary
         error = nil
-        loading = String(localized: "Opening \(url.lastPathComponent)…")
+        loading = localText("Opening \(url.lastPathComponent)…")
         Task {
             defer { if token == epoch { loading = nil } }
             do {
@@ -145,13 +137,13 @@ final class Workspace {
                 guard token == epoch else { return }
                 let info: Inventory
                 if filtered {
-                    loading = String(localized: "Scanning layers…")
+                    loading = localText("Scanning layers…")
                     let scan = try await next.scanLayers(url)
                     guard token == epoch else { return }
-                    guard !scan.layers.isEmpty else { throw EngineError(message: String(localized: "No layers to load.")) }
+                    guard !scan.layers.isEmpty else { throw EngineError(message: localText("No layers to load.")) }
                     guard let layers = LayerChoice(scan: scan, file: url.lastPathComponent).present(),
                           token == epoch else { return }
-                    loading = String(localized: "Opening selected layers…")
+                    loading = localText("Opening selected layers…")
                     info = try await next.openLayers(url, layers: layers, stamp: scan.stamp)
                 } else {
                     info = try await next.open(url)
@@ -347,12 +339,12 @@ final class Workspace {
         guard file != nil, loading == nil else { return }
         let panel = NSOpenPanel()
         if let type = UTType(filenameExtension: "lyrdb") { panel.allowedContentTypes = [type] }
-        panel.title = String(localized: "Load Markers…")
+        panel.title = localText("Load Markers…")
         if panel.runModal() == .OK, let url = panel.url { markers(url) }
     }
 
     func markers(_ url: URL, offset: Int = 0) {
-        inspectFile(String(localized: "Reading KLayout markers…")) { engine in
+        inspectFile(localText("Reading KLayout markers…")) { engine in
             .markers(url, offset, try await engine.markers(url, offset: offset))
         }
     }
@@ -365,12 +357,12 @@ final class Workspace {
             let panel: NSSavePanel = save ? NSSavePanel() : NSOpenPanel()
             if let type = UTType(filenameExtension: "lyp") { panel.allowedContentTypes = [type] }
             if save { panel.nameFieldStringValue = file.deletingPathExtension().lastPathComponent + "-layers.lyp" }
-            panel.title = save ? String(localized: "Save Layer View…") : String(localized: "Load Layer View…")
+            panel.title = save ? localText("Save Layer View…") : localText("Load Layer View…")
             guard panel.runModal() == .OK, let selected = panel.url, token == epoch else { return }
             url = selected
         }
         let selection = Array(visible)
-        loading = String(localized: "Updating layer view…")
+        loading = localText("Updating layer view…")
         Task {
             defer { if epoch == token { loading = nil } }
             do {
@@ -382,7 +374,7 @@ final class Workspace {
                     guard epoch == token else { return }
                     metadata?.layers = view.layers
                     assignColors(view.layers)
-                    layerProfile = url.map { $0.lastPathComponent + " · " + String(localized: "\(view.matched)/\(view.layers.count) matched") }
+                    layerProfile = url.map { $0.lastPathComponent + " · " + localText("\(view.matched)/\(view.layers.count) matched") }
                     setLayers(Set(view.layers.filter { $0.visible != false }.map(\.id)))
                 }
             } catch {
@@ -394,7 +386,7 @@ final class Workspace {
     func enterArea() {
         guard loading == nil, file != nil else { return }
         guard edits.points.isEmpty else {
-            error = String(localized: "Finish or cancel the polygon before changing the view.")
+            error = localText("Finish or cancel the polygon before changing the view.")
             return
         }
         guard let choice = ClipDialogs.area(cell: cell, dbuNm: dbuNm, viewport: viewport, lastArea: lastArea,
@@ -415,7 +407,7 @@ final class Workspace {
         guard let engine, loading == nil, let file else { return }
         lastArea = window
         guard !visible.isEmpty else {
-            error = String(localized: "Select at least one layer before exporting.")
+            error = localText("Select at least one layer before exporting.")
             return
         }
         let token = epoch, root = cell, layers = Array(visible), showLabels = labels
@@ -428,7 +420,7 @@ final class Workspace {
         } catch { self.error = error.localizedDescription; return }
         let url = destination.url
         savedArtifact = nil
-        loading = String(localized: "Clipping visible layers…")
+        loading = localText("Clipping visible layers…")
         Task {
             defer { if token == epoch { loading = nil } }
             do {
@@ -444,21 +436,21 @@ final class Workspace {
     func compareFile(_ url: URL) {
         guard complete else { return }
         let root = cell
-        inspectFile(String(localized: "Comparing files…")) { engine in
+        inspectFile(localText("Comparing files…")) { engine in
             .comparison(url.lastPathComponent, try await engine.compare(url, cell: root))
         }
     }
 
     func maintenance(_ operation: String, title: String) {
         guard complete else { return }
-        inspectFile(title) { engine in
+        inspectFile(localMessage(title)) { engine in
             .maintenance(title, try await engine.maintenance(operation))
         }
     }
 
     func check(_ format: String) {
         guard complete else { return }
-        inspectFile(String(localized: "Checking conversion…")) { engine in
+        inspectFile(localText("Checking conversion…")) { engine in
             .check(format, try await engine.check(format))
         }
     }
@@ -498,10 +490,10 @@ extension Workspace {
         if edits.applying { return false }
         guard edits.modified || !edits.points.isEmpty || edits.properties != nil else { return true }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Discard unsaved polygon edits?")
-        alert.informativeText = String(localized: "Keep editing to save a layout copy. The source file is unchanged.")
-        alert.addButton(withTitle: String(localized: "Keep Editing"))
-        alert.addButton(withTitle: String(localized: "Discard Changes"))
+        alert.messageText = localText("Discard unsaved polygon edits?")
+        alert.informativeText = localText("Keep editing to save a layout copy. The source file is unchanged.")
+        alert.addButton(withTitle: localText("Keep Editing"))
+        alert.addButton(withTitle: localText("Discard Changes"))
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -525,7 +517,7 @@ extension Workspace {
         let point = polygonPoint(position, constrained: constrained)
         guard !edits.points.contains(point) else { return }
         if edits.points.count >= 8190 {
-            error = String(localized: "Polygon limit reached (8190 vertices).")
+            error = localText("Polygon limit reached (8190 vertices).")
             return
         }
         edits.points.append(point)
@@ -541,7 +533,7 @@ extension Workspace {
     func polygonProperties(delete: Bool = false) {
         guard complete, let item = selection, item.kind == "polygon", let engine else { return }
         let token = epoch
-        loading = String(localized: "Reading polygon…")
+        loading = localText("Reading polygon…")
         Task {
             do {
                 var info = try await engine.polygon(cell: item.cell, element: item.element)
@@ -553,11 +545,11 @@ extension Workspace {
                     var occurrence = item.occurrence
                     if occurrence != nil {
                         let dialog = NSAlert()
-                        dialog.messageText = String(localized: "Delete this polygon and its properties?")
-                        dialog.informativeText = String(localized: "This placement can be separated from other instances. Deleting from the definition changes every placement.")
-                        dialog.addButton(withTitle: String(localized: "Cancel"))
-                        dialog.addButton(withTitle: String(localized: "Delete Here Only"))
-                        dialog.addButton(withTitle: String(localized: "Delete Everywhere"))
+                        dialog.messageText = localText("Delete this polygon and its properties?")
+                        dialog.informativeText = localText("This placement can be separated from other instances. Deleting from the definition changes every placement.")
+                        dialog.addButton(withTitle: localText("Cancel"))
+                        dialog.addButton(withTitle: localText("Delete Here Only"))
+                        dialog.addButton(withTitle: localText("Delete Everywhere"))
                         switch dialog.runModal() {
                         case .alertSecondButtonReturn: break
                         case .alertThirdButtonReturn: occurrence = nil
@@ -578,11 +570,11 @@ extension Workspace {
 
     private func confirmDefinition(_ owner: String, deleting: Bool) -> Bool {
         let dialog = NSAlert()
-        dialog.messageText = deleting ? String(localized: "Delete this polygon and its properties?")
-                                     : String(localized: "Change a shared cell?")
-        dialog.informativeText = String(localized: "Every placement of \(owner) will change, including repetitions.")
-        dialog.addButton(withTitle: String(localized: "Cancel"))
-        dialog.addButton(withTitle: deleting ? String(localized: "Delete Polygon") : String(localized: "Apply to All"))
+        dialog.messageText = deleting ? localText("Delete this polygon and its properties?")
+                                     : localText("Change a shared cell?")
+        dialog.informativeText = localText("Every placement of \(owner) will change, including repetitions.")
+        dialog.addButton(withTitle: localText("Cancel"))
+        dialog.addButton(withTitle: deleting ? localText("Delete Polygon") : localText("Apply to All"))
         return dialog.runModal() == .alertSecondButtonReturn
     }
 
@@ -591,7 +583,7 @@ extension Workspace {
         let revision = edits.revision
         edits.issue = nil
         edits.applying = true
-        loading = String(localized: "Updating polygons…")
+        loading = localText("Updating polygons…")
         Task {
             defer { loading = nil; edits.applying = false }
             do {
@@ -653,16 +645,16 @@ enum ClipDialogs {
         let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 390, height: 24))
         input.placeholderString = "x₀, y₀, x₁, y₁"
         input.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        input.setAccessibilityLabel(String(localized: "Window coordinates in DBU"))
+        input.setAccessibilityLabel(localText("Window coordinates in DBU"))
         let box = lastArea ?? viewport.clipWindow(from: .zero, to: CGPoint(x: viewport.size.width, y: viewport.size.height))
         input.stringValue = (box ?? []).map(String.init).joined(separator: ", ")
         let alert = NSAlert()
-        alert.messageText = String(localized: "Go to Area or Export SVG")
-        let guide = String(localized: "Lower-left and upper-right in DBU (x₀, y₀, x₁, y₁).")
+        alert.messageText = localText("Go to Area or Export SVG")
+        let guide = localText("Lower-left and upper-right in DBU (x₀, y₀, x₁, y₁).")
         alert.informativeText = "\(cell) · 1 DBU = \(dbuNm) nm\n\(guide)"
-        alert.addButton(withTitle: String(localized: "Zoom to Area"))
-        alert.addButton(withTitle: String(localized: "Export SVG…")).isEnabled = canExport
-        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: localText("Zoom to Area"))
+        alert.addButton(withTitle: localText("Export SVG…")).isEnabled = canExport
+        alert.addButton(withTitle: localText("Cancel")).keyEquivalent = "\u{1b}"
         alert.accessoryView = input
         alert.window.initialFirstResponder = input
         while true {
@@ -670,7 +662,7 @@ enum ClipDialogs {
             let response = alert.runModal()
             guard response == .alertFirstButtonReturn || response == .alertSecondButtonReturn else { return nil }
             guard let area = Viewport.parseArea(input.stringValue) else {
-                alert.informativeText = String(localized: "Enter four integers with x₀ < x₁ and y₀ < y₁.")
+                alert.informativeText = localText("Enter four integers with x₀ < x₁ and y₀ < y₁.")
                 continue
             }
             return (area, response == .alertSecondButtonReturn)
@@ -687,13 +679,13 @@ enum ClipDialogs {
                             layers: [[Int]], labels: Bool) throws -> Destination? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.svg]
-        panel.title = String(localized: "Export SVG Clip")
+        panel.title = localText("Export SVG Clip")
         panel.nameFieldStringValue = name + "-clip.svg"
         let width = distanceString(Viewport.offset(window[2], window[0]) * dbuNm)
         let height = distanceString(Viewport.offset(window[3], window[1]) * dbuNm)
-        panel.message = String(localized: "\(root) · \(width) × \(height) · \(layers.count) layers. Choose a new filename.")
-        let transparent = NSButton(checkboxWithTitle: String(localized: "Transparent background"), target: nil, action: nil)
-        let text = NSButton(checkboxWithTitle: String(localized: "Include text labels"), target: nil, action: nil)
+        panel.message = localText("\(root) · \(width) × \(height) · \(layers.count) layers. Choose a new filename.")
+        let transparent = NSButton(checkboxWithTitle: localText("Transparent background"), target: nil, action: nil)
+        let text = NSButton(checkboxWithTitle: localText("Include text labels"), target: nil, action: nil)
         text.state = labels ? .on : .off
         let settings = NSStackView(views: [text, transparent])
         settings.spacing = 16

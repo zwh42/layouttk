@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from ui_text import tr
 from gi.repository import Gdk, Gtk
 
 from drawing import LayerFilter, parse_area
@@ -25,7 +26,7 @@ def open_document(owner, path, selected_layers, opened, busy, notice):
 
     def scanned(report, error):
         if error or not report["layers"]:
-            opened(None, error or "No layers to load.")
+            opened(None, error or tr("No layers to load."))
             return
         busy(False)
         notice("")
@@ -37,14 +38,14 @@ def open_document(owner, path, selected_layers, opened, busy, notice):
                     owner.refresh()
                 return
             busy(True)
-            notice("Opening selected layers…")
+            notice(tr("Opening selected layers…"))
             owner.engine.request("open_layers", opened, path=str(path), layers=pairs,
                                  stamp=report["stamp"], discard_changes=True)
 
         owner.layer_choice = LayerChoiceDialog(owner, path.name, report, finish)
         owner.layer_choice.present()
 
-    notice("Scanning layers…")
+    notice(tr("Scanning layers…"))
     owner.engine.request("scan_layers", scanned, path=str(path))
 
 
@@ -52,7 +53,7 @@ class LayerChoiceDialog(Gtk.Window):
     """Use a fixed set of native widgets even for files with thousands of pairs."""
 
     def __init__(self, owner, filename, scan, finish):
-        super().__init__(title="Open selected layers", transient_for=owner, modal=True)
+        super().__init__(title=tr("Open selected layers"), transient_for=owner, modal=True)
         self.set_destroy_with_parent(True)
         self.finish = finish
         self.selected = set()
@@ -74,21 +75,21 @@ class LayerChoiceDialog(Gtk.Window):
             item.connect("clicked", callback)
             return item
 
-        title = "{}  ·  {} cells  ·  {:.6g} nm/DBU".format(filename, scan["cells"], scan["dbu_nm"])
+        title = tr("{}  ·  {} cells  ·  {:.6g} nm/DBU").format(filename, scan["cells"], scan["dbu_nm"])
         add(body, Gtk.Label(label=title, xalign=0, ellipsize=3, max_width_chars=65))
-        add(body, Gtk.Label(label="Inspect and export SVG only. Each array counts as one record.", xalign=0))
+        add(body, Gtk.Label(label=tr("Inspect and export SVG only. Each array counts as one record."), xalign=0))
         actions = add(body, Gtk.Box(spacing=6))
         self.search = add(actions, Gtk.Entry())
-        self.search.set_placeholder_text("e.g. 1/0 1/10 1/99")
-        self.search.set_tooltip_text("Filter by layer or layer/type")
+        self.search.set_placeholder_text(tr("e.g. 1/0 1/10 1/99"))
+        self.search.set_tooltip_text(tr("Filter by layer or layer/type"))
         self.search.set_width_chars(24)
         self.search.set_hexpand(True)
         self.search.connect("changed", self.filter_rows)
         self.search.connect("activate", self.add_matches)
-        self.mark = button(actions, "Select matches", self.add_matches)
-        button(actions, "Clear", self.clear)
+        self.mark = button(actions, tr("Select matches"), self.add_matches)
+        button(actions, tr("Clear"), self.clear)
         grid = add(body, Gtk.Grid(column_spacing=20, row_spacing=3))
-        for i, title in enumerate(("Layer / Type", "Shapes", "Texts")):
+        for i, title in enumerate((tr("Layer / Type"), tr("Shapes"), tr("Texts"))):
             label = Gtk.Label(label=title, xalign=1 if i else 0)
             label.set_hexpand(True)
             grid.attach(label, i, 0, 1, 1)
@@ -102,14 +103,14 @@ class LayerChoiceDialog(Gtk.Window):
         pages = add(body, Gtk.Box(spacing=6))
         self.range_label = add(pages, Gtk.Label(xalign=0))
         self.range_label.set_hexpand(True)
-        self.back = button(pages, "Previous", lambda *_: self.page(-1))
-        self.next = button(pages, "Next", lambda *_: self.page(1))
+        self.back = button(pages, tr("Previous"), lambda *_: self.page(-1))
+        self.next = button(pages, tr("Next"), lambda *_: self.page(1))
         add(body, Gtk.Separator())
         footer = add(body, Gtk.Box(spacing=8))
         self.summary = add(footer, Gtk.Label(xalign=0))
         self.summary.set_hexpand(True)
-        button(footer, "Cancel", self.cancel)
-        self.submit = button(footer, "Open read-only", self.accept)
+        button(footer, tr("Cancel"), self.cancel)
+        self.submit = button(footer, tr("Open read-only"), self.accept)
         if GTK4:
             self.set_child(body)
             self.connect("close-request", self.cancel)
@@ -136,8 +137,8 @@ class LayerChoiceDialog(Gtk.Window):
         count = len(self.matches)
         self.start += delta * length
         end = min(count, self.start + length)
-        self.range_label.set_text("{}–{} of {}".format(self.start + 1, end, count)
-                                  if count else "No matching layers")
+        self.range_label.set_text(tr("{}–{} of {}").format(self.start + 1, end, count)
+                                  if count else tr("No matching layers"))
         self.back.set_sensitive(self.start > 0)
         self.next.set_sensitive(end < count)
         self.mark.set_sensitive(0 < count <= 4096)
@@ -154,8 +155,8 @@ class LayerChoiceDialog(Gtk.Window):
 
     def update_summary(self):
         count = len(self.selected)
-        self.summary.set_text("{} of {} selected".format(count, len(self.counts))
-                              if count <= 4096 else "Select up to 4,096 layers")
+        self.summary.set_text(tr("{} of {} selected").format(count, len(self.counts))
+                              if count <= 4096 else tr("Select up to 4,096 layers"))
         self.submit.set_sensitive(0 < count <= 4096)
 
     def toggle(self, check):
@@ -191,7 +192,7 @@ class AreaDialog(Gtk.Window):
     """Jump to a coordinate window or export the exact bounds with current layers."""
 
     def __init__(self, owner):
-        super().__init__(title="Go to area or export SVG", transient_for=owner, modal=True)
+        super().__init__(title=tr("Go to area or export SVG"), transient_for=owner, modal=True)
         self.owner = owner
         self.set_destroy_with_parent(True)
         self.cell = owner.editor.cell
@@ -211,7 +212,7 @@ class AreaDialog(Gtk.Window):
 
         label = "{}  ·  1 DBU = {} nm".format(self.cell, owner.editor.nm)
         add(body, Gtk.Label(label=label, xalign=0, ellipsize=3, max_width_chars=58))
-        add(body, Gtk.Label(label="Lower-left and upper-right in DBU (x₀, y₀, x₁, y₁)", xalign=0))
+        add(body, Gtk.Label(label=tr("Lower-left and upper-right in DBU (x₀, y₀, x₁, y₁)"), xalign=0))
         previous = owner.last_area
         view = owner.editor.view
         area = previous[1] if previous and previous[0] == self.cell else view.clip_window(
@@ -224,8 +225,8 @@ class AreaDialog(Gtk.Window):
         self.error = Gtk.Label(xalign=0)
         add(body, self.error)
         actions = Gtk.Box(spacing=10, halign=Gtk.Align.END)
-        for title, callback in (("Cancel", self.cancel), ("Export SVG…", lambda *_: self.accept(True)),
-                                ("Zoom to area", lambda *_: self.accept(False))):
+        for title, callback in ((tr("Cancel"), self.cancel), (tr("Export SVG…"), lambda *_: self.accept(True)),
+                                (tr("Zoom to area"), lambda *_: self.accept(False))):
             button = Gtk.Button(label=title)
             button.connect("clicked", callback)
             add(actions, button)
@@ -249,7 +250,7 @@ class AreaDialog(Gtk.Window):
     def accept(self, export):
         area = parse_area(self.entry.get_text())
         if not area:
-            self.error.set_text("Enter four integers with x₀ < x₁ and y₀ < y₁.")
+            self.error.set_text(tr("Enter four integers with x₀ < x₁ and y₀ < y₁."))
             return
         owner = self.owner
         self.cancel()
@@ -274,7 +275,7 @@ class CopyDialog(Gtk.Window):
     """Keep an immutable source and invalidate the preflight on every edit."""
 
     def __init__(self, owner, source, selected, saved):
-        super().__init__(title="Save layout copy", transient_for=owner, modal=True)
+        super().__init__(title=tr("Save layout copy"), transient_for=owner, modal=True)
         self.set_destroy_with_parent(True)
         self.engine, self.saved, self.source = owner.engine, saved, Path(source)
         self.editor = owner.editor
@@ -288,10 +289,10 @@ class CopyDialog(Gtk.Window):
             self.set_child(self.body)
         else:
             self.add(self.body)
-        self.add_row(Gtk.Label(label="All cells and layers, including hidden layers.", xalign=0))
-        self.add_row(Gtk.Label(label="The open layout stays unchanged.", xalign=0))
+        self.add_row(Gtk.Label(label=tr("All cells and layers, including hidden layers."), xalign=0))
+        self.add_row(Gtk.Label(label=tr("The open layout stays unchanged."), xalign=0))
         if self.pin:
-            title = "{}  ·  #{}  ·  All instances of this label".format(
+            title = tr("{}  ·  #{}  ·  All instances of this label").format(
                 self.pin["cell"], self.pin["element"])
             self.edit = Gtk.CheckButton(label=title[:72])
             self.text = Gtk.Entry()
@@ -301,10 +302,10 @@ class CopyDialog(Gtk.Window):
             self.add_row(self.text)
             self.edit.connect("toggled", self.reset)
             self.text.connect("changed", self.reset)
-        self.gds = Gtk.CheckButton(label="Write GDSII instead of OASIS")
-        self.gzip = Gtk.CheckButton(label="Gzip (.gz)")
-        self.anchors = Gtk.CheckButton(label="Keep text and anchors only (drop GDSII styles and transforms)")
-        self.expand = Gtk.CheckButton(label="Expand unsupported repetitions (max 100,000 records)")
+        self.gds = Gtk.CheckButton(label=tr("Write GDSII instead of OASIS"))
+        self.gzip = Gtk.CheckButton(label=tr("Gzip (.gz)"))
+        self.anchors = Gtk.CheckButton(label=tr("Keep text and anchors only (drop GDSII styles and transforms)"))
+        self.expand = Gtk.CheckButton(label=tr("Expand unsupported repetitions (max 100,000 records)"))
         self.gzip.set_active(self.source.suffix.lower() == ".gz")
         self.bare = self.source.with_suffix("") if self.gzip.get_active() else self.source
         self.gds.set_active(self.bare.suffix.lower() in (".gds", ".gdsii", ".gds2"))
@@ -313,7 +314,7 @@ class CopyDialog(Gtk.Window):
             field.connect("toggled", self.reset)
         self.info = Gtk.Label(xalign=0, wrap=True, max_width_chars=52, selectable=True)
         self.add_row(self.info)
-        self.action = Gtk.Button(label="Preflight")
+        self.action = Gtk.Button(label=tr("Preflight"))
         self.action.connect("clicked", self.next_step)
         self.add_row(self.action)
         if not GTK4:
@@ -334,8 +335,8 @@ class CopyDialog(Gtk.Window):
             self.text.set_sensitive(self.edit.get_active())
         self.ext = "gds" if self.gds.get_active() else "oas"
         self.suffix = "." + self.ext + (".gz" if self.gzip.get_active() else "")
-        self.info.set_text("New file · " + self.suffix)
-        self.action.set_label("Preflight")
+        self.info.set_text(tr("New file · ") + self.suffix)
+        self.action.set_label(tr("Preflight"))
 
     def options(self):
         fields = {}
@@ -355,13 +356,13 @@ class CopyDialog(Gtk.Window):
             return
         name = self.bare.stem + "-copy" + self.suffix
         if GTK4:
-            dialog = Gtk.FileDialog(title="Choose a new filename")
+            dialog = Gtk.FileDialog(title=tr("Choose a new filename"))
             dialog.set_initial_name(name)
             dialog.save(self, None, self.chosen)
         else:
-            dialog = Gtk.FileChooserDialog(title="Choose a new filename", transient_for=self,
+            dialog = Gtk.FileChooserDialog(title=tr("Choose a new filename"), transient_for=self,
                                            action=Gtk.FileChooserAction.SAVE)
-            dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save", Gtk.ResponseType.OK)
+            dialog.add_buttons(tr("Cancel"), Gtk.ResponseType.CANCEL, tr("Save"), Gtk.ResponseType.OK)
             dialog.set_current_name(name)
             if dialog.run() == Gtk.ResponseType.OK:
                 self.publish(dialog.get_filename())
@@ -372,19 +373,19 @@ class CopyDialog(Gtk.Window):
         if error:
             self.info.set_text(error)
             return
-        rows = ["Can encode" if report["can_write"] else "Conversion blocked"]
+        rows = [tr("Can encode") if report["can_write"] else tr("Conversion blocked")]
         if "expansion" in report:
             stats = report["expansion"]
-            rows.append("{:,} replacement records · {:,} arrays kept".format(
+            rows.append(tr("{:,} replacement records · {:,} arrays kept").format(
                 stats["emitted_records"], stats["preserved_arrays"]))
         if report.get("text_changes", {}).get("changed_labels"):
-            rows.append("Discarding styles on {:,} labels".format(report["text_changes"]["changed_labels"]))
+            rows.append(tr("Discarding styles on {:,} labels").format(report["text_changes"]["changed_labels"]))
         for issue in sorted(report["diagnostics"], key=lambda d: d["severity"] != "error")[:3]:
             rows.append("{} · {}".format(issue["field"], issue["reason"]))
         self.info.set_text("\n".join(rows))
         if report["can_write"]:
             self.ready = True
-            self.action.set_label("Save new copy…")
+            self.action.set_label(tr("Save new copy…"))
 
     def chosen(self, dialog, result):
         from gi.repository import GLib
@@ -398,7 +399,7 @@ class CopyDialog(Gtk.Window):
 
     def publish(self, path):
         if not path or not path.lower().endswith(self.suffix):
-            self.info.set_text("Choose a new local file ending in " + self.suffix)
+            self.info.set_text(tr("Choose a new local file ending in ") + self.suffix)
             return
         self.body.set_sensitive(False)
         options = self.options()
@@ -411,7 +412,7 @@ class CopyDialog(Gtk.Window):
                 if "label_edit" not in options:
                     self.editor.modified = False
                     self.editor.update()
-                self.saved("Saved " + path)
+                self.saved(tr("Saved ") + path)
                 self.destroy()
 
         self.engine.request("export_copy", done, path=path, **options)
@@ -420,23 +421,23 @@ class CopyDialog(Gtk.Window):
 def layer_dialog(owner, action, visible, apply, notice, busy):
     """Select the sidecar without reopening or mutating the document."""
     save = action == "save"
-    title = "Save new layer view" if save else "Load KLayout layer view"
+    title = tr("Save new layer view") if save else tr("Load KLayout layer view")
 
     def done(report, error):
         busy(False)
         if error:
             notice(error)
         elif save:
-            notice("Layer view saved")
+            notice(tr("Layer view saved"))
         else:
             apply(report)
             if action != "reset":
-                notice("{} of {} layers matched · {} unused".format(
+                notice(tr("{} of {} layers matched · {} unused").format(
                     report["matched"], len(report["layers"]), report["unused"]))
 
     def send(path):
         if not path and action != "reset":
-            notice("Choose a local .lyp file.")
+            notice(tr("Choose a local .lyp file."))
             return
         busy(True)
         if save:
@@ -478,7 +479,7 @@ def choose_sidecar(owner, title, suffix, save, send, notice):
     else:
         mode = Gtk.FileChooserAction.SAVE if save else Gtk.FileChooserAction.OPEN
         dialog = Gtk.FileChooserDialog(title=title, transient_for=owner, action=mode)
-        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save" if save else "Open",
+        dialog.add_buttons(tr("Cancel"), Gtk.ResponseType.CANCEL, tr("Save") if save else tr("Open"),
                            Gtk.ResponseType.OK)
         files = Gtk.FileFilter()
         files.set_name("KLayout (." + suffix + ")")
@@ -493,7 +494,7 @@ class MarkerDialog(Gtk.Window):
     """One page of a KLayout report. Do not change the active layer profile."""
 
     def __init__(self, owner, path):
-        super().__init__(title="KLayout markers", transient_for=owner, modal=True)
+        super().__init__(title=tr("KLayout markers"), transient_for=owner, modal=True)
         self.set_destroy_with_parent(True)
         self.owner, self.path = owner, str(path)
         self.locations = []
@@ -507,22 +508,22 @@ class MarkerDialog(Gtk.Window):
             self.add(body)
 
         self.status = Gtk.Label(xalign=0, wrap=True, max_width_chars=60)
-        self.status.set_text("Reading " + Path(path).name)
+        self.status.set_text(tr("Reading ") + Path(path).name)
         self.listing = (Gtk.DropDown.new_from_strings([]) if GTK4 else Gtk.ComboBoxText())
         self.listing.set_size_request(380, -1)
         self.listing.set_sensitive(False)
         if GTK4:
             self.listing.set_enable_search(True)
-        self.detail = Gtk.Label(label="Check the report revision. Locations are cell-local.\n"
-                                "Current layer visibility is preserved.", xalign=0)
+        self.detail = Gtk.Label(label=tr("Check the report revision. Locations are cell-local.\n"
+                                "Current layer visibility is preserved."), xalign=0)
         actions = Gtk.Box(spacing=6)
-        self.prev = Gtk.Button(label="Previous")
-        self.next = Gtk.Button(label="Next")
+        self.prev = Gtk.Button(label=tr("Previous"))
+        self.next = Gtk.Button(label=tr("Next"))
         self.prev.connect("clicked", lambda *_: self.page(max(0, self.offset - 128)))
         self.next.connect("clicked", lambda *_: self.page(self.next_offset))
-        close = Gtk.Button(label="Close")
+        close = Gtk.Button(label=tr("Close"))
         close.connect("clicked", lambda *_: self.destroy())
-        self.go = Gtk.Button(label="Show marker")
+        self.go = Gtk.Button(label=tr("Show marker"))
         self.go.connect("clicked", self.jump)
         for parent, parts in [(body, (self.status, self.listing, self.detail, actions)),
                               (actions, (self.prev, self.next, Gtk.Label(hexpand=True), close, self.go))]:
@@ -545,8 +546,8 @@ class MarkerDialog(Gtk.Window):
                 return
             self.locations = report["locations"]
             self.offset, self.next_offset = start, report["next_offset"]
-            self.status.set_text("{located} located · {unlocated} not located\n"
-                                 "{unmatched_cells} unmatched · {unsupported_values} unsupported values".format(**report))
+            self.status.set_text(tr("{located} located · {unlocated} not located\n"
+                                 "{unmatched_cells} unmatched · {unsupported_values} unsupported values").format(**report))
             labels = [m["description"][:70] for m in self.locations]
             if GTK4:
                 self.listing.set_model(Gtk.StringList.new(labels))
@@ -589,8 +590,8 @@ def marker_dialog(owner, notice):
 
     def open_file(path):
         if not path:
-            notice("Choose a local .lyrdb file.")
+            notice(tr("Choose a local .lyrdb file."))
             return
         MarkerDialog(owner, path).present()
 
-    choose_sidecar(owner, "Load KLayout markers", "lyrdb", False, open_file, notice)
+    choose_sidecar(owner, tr("Load KLayout markers"), "lyrdb", False, open_file, notice)

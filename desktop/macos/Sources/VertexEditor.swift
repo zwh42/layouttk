@@ -112,7 +112,11 @@ struct VertexEditor: View {
         let draft = candidate
         let valid = sourceDBU ? (draft != nil && (3...8190).contains(rows.count)) : draft?.valid == true
         VStack(alignment: .leading, spacing: 12) {
-            Label("Edit vertices", systemImage: "point.3.connected.trianglepath.dotted").font(.headline)
+            HStack {
+                Text("Edit vertices").font(.headline)
+                Spacer()
+                Text("\(rows.count) vertices").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            }
             HStack {
                 Text(verbatim: "1 DBU = \(String(format: "%.12g", grid.nm)) nm").foregroundStyle(.secondary)
                 Spacer()
@@ -152,23 +156,36 @@ struct VertexEditor: View {
                 Text("#").frame(width: 26)
                 Text(verbatim: "X (\(unit))").frame(maxWidth: .infinity)
                 Text(verbatim: "Y (\(unit))").frame(maxWidth: .infinity)
-                if canInsert { Spacer().frame(width: 48) }
-            }.font(.caption).foregroundStyle(.secondary)
+                if canInsert { Spacer().frame(width: 58) }
+            }.font(.callout.weight(.medium)).foregroundStyle(.secondary).padding(.horizontal, 3)
+            Divider()
             ScrollViewReader { proxy in
               ScrollView {
-                LazyVStack(spacing: 6) {
+                LazyVStack(spacing: 1) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        let active = focused?.hasPrefix(row.id.uuidString) == true
                         HStack(spacing: 5) {
-                            Text(String(index+1)).frame(width: 26).foregroundStyle(.secondary)
+                            Text(String(index+1)).frame(width: 26)
+                                .fontWeight(active ? .semibold : .regular)
+                                .foregroundStyle(active ? Color.accentColor : .secondary)
                             field(row, \.x, "X", index)
                             field(row, \.y, "Y", index)
                             if canInsert {
-                                Button("Insert Vertex", systemImage: "plus.circle") { insert(after: index) }
+                                Button { insert(after: index) } label: {
+                                    Label("Insert Vertex", systemImage: "plus.circle").frame(width: 24, height: 24)
+                                }
                                     .disabled(draft == nil || (sourceDBU && rows.count >= 8190)).help("Insert Vertex")
-                                Button("Remove Vertex", systemImage: "minus.circle") { rows.remove(at: index) }
+                                Button { rows.remove(at: index) } label: {
+                                    Label("Remove Vertex", systemImage: "minus.circle").frame(width: 24, height: 24)
+                                }
                                     .disabled(rows.count <= (polygon ? 3 : 2)).help("Remove Vertex")
                             }
-                        }.labelStyle(.iconOnly).buttonStyle(.borderless).monospacedDigit().id(row.id)
+                        }.labelStyle(.iconOnly).buttonStyle(.borderless).monospacedDigit()
+                            .padding(.vertical, 5).padding(.horizontal, 3)
+                            .background(active ? Color.accentColor.opacity(0.12) :
+                                Color.primary.opacity(index.isMultiple(of: 2) ? 0.035 : 0),
+                                in: RoundedRectangle(cornerRadius: 4))
+                            .id(row.id)
                     }
                 }
               }
@@ -185,9 +202,10 @@ struct VertexEditor: View {
             } else if !valid {
                 Text("Check dimensions, vertices and coordinate range.").foregroundStyle(.orange)
             }
+            Divider()
             HStack {
-                Button("Cancel") { finish(nil) }.keyboardShortcut(.cancelAction)
                 Spacer()
+                Button("Cancel") { finish(nil) }.keyboardShortcut(.cancelAction)
                 Button("Apply") { finish(draft) }.buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!valid || !enabled || (sourceDBU && draft?.points == original.points))
@@ -204,7 +222,7 @@ struct VertexEditor: View {
             (rows.first { $0.id == row.id } ?? row)[keyPath: key]
         }, set: { value in
             if let i = rows.firstIndex(where: { $0.id == row.id }) { rows[i][keyPath: key] = value }
-        })).textFieldStyle(.roundedBorder)
+        })).textFieldStyle(.roundedBorder).monospacedDigit()
             .focused($focused, equals: row.id.uuidString + title)
             .accessibilityLabel("\(title) · \(index+1)")
             .accessibilityIdentifier("vertex-\(index+1)-\(title)")

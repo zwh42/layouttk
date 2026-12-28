@@ -8,6 +8,32 @@ without a display.
 For desktop editing and SVG export use the matching 0.10.0 application
 and engine. See :doc:`agents` for headless review.
 
+Language and examples in the source preview
+-------------------------------------------
+
+The screenshots show the current source build. The 0.10.0 downloads
+predate the new start window and language menu. To try this interface,
+follow the build instructions for your platform below.
+
+.. image:: ../images/desktop-launch.png
+   :alt: The interferometer opens a photonic design. The inverter opens a selected polygon.
+   :width: 90%
+
+The default follows the system. Choose **English**, **简体中文** or
+**System** from the start window. With a layout open, use **layouttk →
+Language** on Mac, the bottom-right menu on Windows and Enterprise
+Linux 8, or **Layout actions → Language** on GTK 4.
+
+Switching language keeps your cell, selected polygon, layer visibility
+and undo history. The app remembers the choice per user. Cell and layer
+names, labels, DBU values and file contents stay as supplied. System
+dialogs follow the operating system. Reports can contain original engine
+diagnostics and KLayout descriptions.
+
+Open **Mach–Zehnder interferometer** to clip visible layers to SVG.
+Open **Inverter** to select a polygon, then press **Q**. Both examples
+are local files. The example images on the start screen are thumbnails.
+
 Open selected layers on a smaller machine
 -----------------------------------------
 
@@ -71,8 +97,8 @@ see :doc:`layout-exchange`.
 Select a polygon and press Q
 -----------------------------
 
-Choose **Edit Inverter Example** on macOS, **Examples** on Windows or
-the inverter sample on Linux. This selects polygon 13 on layer 65/20.
+Choose **Inverter** on the start screen or open the inverter from the
+examples menu. This selects record 13 on layer 65/20.
 In another file click the polygon with the inspection tool. Space cycles
 through overlaps. Zoom in past array boxes.
 
@@ -133,7 +159,7 @@ Check the result in KLayout
 ---------------------------
 
 Choose **Load Markers** in the macOS options menu, Windows inspector
-or Linux actions (Markers on EL8). Open the difference report below.
+or Linux actions (Maintenance on EL8). Open the difference report below.
 A red outline marks its extent in the owning cell. Check layer visibility,
 revision and grid before drawing a clip. Unlocated entries have a separate count.
 
@@ -317,4 +343,4 @@ Inspect stored records
 
 Use **Doctor** in the desktop app to scan all stored cells. **Preview repair** simulates ``layouttk repair mask.oas --simplify --deduplicate`` and **Preview optimization** simulates ``layouttk optimize mask.oas``. Both leave the open snapshot unchanged.
 
-Use Layout Diagnostics on macOS, the check selector on Windows or the layout actions menu on Linux (toolbar on EL8). Reports include up to 100 examples with zero-based record indices.
+Use Layout Diagnostics on macOS, the check selector on Windows or the layout actions menu on Linux (Maintenance on EL8). Reports include up to 100 examples with zero-based record indices.

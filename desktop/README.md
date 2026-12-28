@@ -2,6 +2,19 @@
 
 [Build and usage](../docs/en/desktop.rst) · [中文指南](../docs/zh-CN/desktop.rst) · [Local protocol](engine/README.md) · [100 million placement benchmark](benchmark.md)
 
+## Language and launch screen
+
+Open the app without a file to choose the interferometer (SVG clip) or
+inverter (Q for vertices). The language menu offers the system default,
+English and Simplified Chinese. The Windows and Linux clients use
+[one catalog](zh-CN.json). macOS uses its native localized bundles.
+Run `python3 -B desktop/check_languages.py` after changing a caption.
+Only interface strings go through localization. The engine protocol and
+document identifiers are unchanged.
+
+不带文件启动时，可直接打开干涉仪或反相器。界面默认跟随系统，
+可随时切换英文或简体中文。切换时保留当前选择和未保存的修改。
+
 | Component | Responsibilities |
 | --- | --- |
 | [Shared Rust library](../src/lib.rs) | Decode GDSII and OASIS, preserve signed integer DBU, traverse hierarchy and arrays, query an indexed scene, run encoder preflight and compare geometry and stored records. |

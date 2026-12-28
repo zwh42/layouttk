@@ -12,11 +12,13 @@ enum Ink {
 
 struct LayoutCanvas: NSViewRepresentable {
     let workspace: Workspace
+    @Environment(\.locale) private var locale
     func makeNSView(context: Context) -> DrawingView { DrawingView(workspace) }
     func updateNSView(_ view: DrawingView, context: Context) {
         if workspace.tool == .polygon {
             view.draft = workspace.edits.points
         } else if !view.draft.isEmpty { view.draft = [] }
+        view.updateAccessibility(locale)
         view.window?.isDocumentEdited = workspace.edits.modified
         // Only invalidate the drawing when its inputs change, never on passive hover.
         view.refresh(version: workspace.frameVersion, viewport: workspace.viewport,
@@ -51,8 +53,15 @@ final class DrawingView: NSView {
         clipsToBounds = true
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityHelp(String(localized: "Drag to pan. Scroll or pinch to zoom. Choose Measure for two points or SVG Clip for a rectangle."))
+        updateAccessibility(InterfaceLanguage.current.locale)
         registerForDraggedTypes([.fileURL])
+    }
+
+    private var activeLocale: Locale?
+    func updateAccessibility(_ locale: Locale) {
+        guard locale != activeLocale else { return }
+        activeLocale = locale
+        setAccessibilityHelp(localText("Drag to pan. Scroll or pinch to zoom. Choose Measure for two points or SVG Clip for a rectangle."))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -81,7 +90,7 @@ final class DrawingView: NSView {
                 return (path, item)
             }.sorted { (order[$0.1.layer] ?? 0) > (order[$1.1.layer] ?? 0) }
         }
-        setAccessibilityLabel(String(localized: "\(cell) · \(visible.count) visible layers · \(model.scene.items.count) objects"))
+        setAccessibilityLabel(localText("\(cell) · \(visible.count) visible layers · \(model.scene.items.count) objects"))
         window?.invalidateCursorRects(for: self)
         needsDisplay = true
     }

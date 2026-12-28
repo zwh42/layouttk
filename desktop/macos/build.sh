@@ -17,7 +17,9 @@ sed -e "s/VERSION_PLACEHOLDER/${version%%[-+]*}/g" -e "s/SEMVER_PLACEHOLDER/$ver
     desktop/macos/Resources/Info.plist > "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
 plutil -lint desktop/macos/Resources/zh-Hans.lproj/Localizable.strings
-cp -R desktop/macos/Resources/zh-Hans.lproj "$resources/"
+plutil -lint desktop/macos/Resources/en.lproj/Localizable.strings
+cp -R desktop/macos/Resources/{en,zh-Hans}.lproj "$resources/"
+cp brand/{mark-light,lockup-light,lockup-dark}.png desktop/artwork/{photonic,inverter}.png "$resources/"
 cp tests/fixtures/public_layouts/openebl-mzi.oas tests/fixtures/public_layouts/licenses/SiEPIC-MIT.txt "$resources/"
 cp tests/fixtures/public_layouts/sky130-inv.gds tests/fixtures/public_layouts/licenses/SKY130-Apache-2.0.txt "$resources/"
 cp docs/downloads/vertex/{change.lyrdb,CHANGES.txt} docs/downloads/splitter/ports.lyp "$resources/"
