@@ -23,6 +23,9 @@ jobs:
           - runner: ubuntu-24.04
             package: layouttk-desktop-linux-x86_64
             extension: tar.gz
+          - runner: ubuntu-24.04-arm
+            package: layouttk-desktop-linux-aarch64
+            extension: tar.gz
           - runner: macos-26
             package: layouttk-desktop-macos-arm64
             extension: zip
@@ -50,11 +53,13 @@ jobs:
 
       - name: Test the signed macOS bundle and preserve its executable permissions
         if: runner.os == 'macOS'
-        timeout-minutes: 10
+        timeout-minutes: 18
         run: |
           test "$(uname -m)" = arm64
-          bash desktop/macos/build.sh
-          bash desktop/macos/test.sh
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-apple-darwin
+          bash desktop/macos/build-universal.sh
+          bash desktop/macos/test-canvas.sh
+          python3 desktop/check_volume.py target/desktop/layouttk.app/Contents/Helpers/layouttk-engine
           out="target/desktop/$PACKAGE"
           mkdir -p "$out/examples/licenses"
           ditto target/desktop/layouttk.app "$out/layouttk.app"
@@ -63,32 +68,73 @@ jobs:
           cp desktop/engine/README.md "$out/ENGINE.md"
           cp tests/fixtures/public_layouts/{sky130-inv.gds,openebl-mzi.oas,README.md} "$out/examples/"
           cp tests/fixtures/public_layouts/licenses/{SiEPIC-MIT,SKY130-Apache-2.0}.txt "$out/examples/licenses/"
+          cp docs/downloads/vertex/{change.lyrdb,CHANGES.txt} docs/downloads/splitter/ports.lyp "$out/examples/"
+          cp docs/en/layout-exchange.md "$out/layout-exchange.en.md"
+          cp docs/zh-CN/layout-exchange.md "$out/layout-exchange.zh-CN.md"
           ditto -c -k --keepParent "$out" "$out.zip"
           ditto -x -k "$out.zip" "$RUNNER_TEMP/desktop-check"
           app="$RUNNER_TEMP/desktop-check/$PACKAGE/layouttk.app"
           codesign --verify --deep --strict "$app"
           test -x "$app/Contents/MacOS/layouttk"
           test -x "$app/Contents/Helpers/layouttk-engine"
+          universal="$PWD/target/desktop/universal/layouttk.app"
+          LAYOUTTK_TEST_APP="$universal" bash desktop/macos/package.sh
+          stage="$RUNNER_TEMP/layouttk-desktop-macos-universal"
+          ditto "$out" "$stage"
+          ditto "$universal" "$stage/layouttk.app"
+          codesign --verify --deep --strict "$stage/layouttk.app"
+          ditto -c -k --keepParent "$stage" "target/desktop/layouttk-desktop-macos-universal.zip"
+          ditto -x -k "target/desktop/layouttk-desktop-macos-universal.zip" "$RUNNER_TEMP/universal-check"
+          extracted="$RUNNER_TEMP/universal-check/layouttk-desktop-macos-universal/layouttk.app"
+          codesign --verify --deep --strict "$extracted"
+          lipo "$extracted/Contents/MacOS/layouttk" -verify_arch arm64 x86_64
 
+      - name: Fetch the pinned Linux package builder
+        if: runner.os == 'Linux'
+        run: bash desktop/linux/install-nfpm.sh
       - name: Install GTK and a virtual display
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth dbus-x11
+            python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth dbus-x11 musl-tools
       - name: Open the bundled GDSII and OASIS samples in the extracted GTK application
         if: runner.os == 'Linux'
         env:
           GSK_RENDERER: cairo
         run: |
-          bash desktop/linux/build.sh
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "$(uname -m)-unknown-linux-musl"
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            bash desktop/linux/build.sh --musl-arm64
+          else
+            bash desktop/linux/build.sh --musl-x64
+          fi
+          python3 desktop/linux/package.py --only "$(dpkg --print-architecture)"
           tar -C "$RUNNER_TEMP" -xzf "target/desktop/$PACKAGE.tar.gz"
+          python3 desktop/check_volume.py "$RUNNER_TEMP/$PACKAGE/layouttk-engine"
           cd "$RUNNER_TEMP/$PACKAGE"
           test -x layouttk-engine
           for fixture in sky130-inv.gds openebl-mzi.oas; do
             timeout 60s xvfb-run -a dbus-run-session -- ./layouttk-viewer --smoke-test "examples/$fixture"
           done
 
+      - name: Install, run and remove the native Debian package
+        if: runner.os == 'Linux'
+        env:
+          GSK_RENDERER: cairo
+          GTK_A11Y: none
+        run: |
+          sudo dpkg -i target/desktop/*.deb
+          for fixture in sky130-inv.gds openebl-mzi.oas; do
+            timeout 90s xvfb-run -a dbus-run-session -- /usr/bin/layouttk-viewer --smoke-test "/usr/lib/layouttk/examples/$fixture"
+          done
+          sudo dpkg --purge layouttk-desktop
+          test ! -e /usr/bin/layouttk-viewer
+          test ! -d /usr/lib/layouttk
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.13'
       - name: Publish the self-contained Windows application with .NET 10
         if: runner.os == 'Windows'
         shell: pwsh
@@ -98,8 +144,8 @@ jobs:
           $out = "target/desktop/$env:PACKAGE"
           New-Item -ItemType Directory -Force target/desktop | Out-Null
           Move-Item target/windows $out
-          Copy-Item tests/fixtures/public_layouts/sky130-inv.gds "$out/examples"
-          Copy-Item tests/fixtures/public_layouts/licenses/SKY130-Apache-2.0.txt "$out/examples/licenses"
+          python desktop/check_volume.py "$out/layouttk-engine.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop file export check failed.' }
           Copy-Item docs/en/desktop.rst "$out/README.rst"
           Copy-Item docs/zh-CN/desktop.rst "$out/README.zh-CN.rst"
           Copy-Item desktop/engine/README.md "$out/ENGINE.md"
@@ -108,8 +154,15 @@ jobs:
                    'licenses/Microsoft.WindowsDesktop.App/LICENSE') {
             if (!(Test-Path "$out/$file" -PathType Leaf)) { throw "Missing $file" }
           }
-          [IO.Compression.ZipFile]::CreateFromDirectory(
-            (Resolve-Path $out).Path, "$PWD/$out.zip", [IO.Compression.CompressionLevel]::Optimal, $true)
+          $nsis = Join-Path $env:ProgramFiles 'NSIS'
+          $nsis32 = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'NSIS'
+          $env:PATH = "$nsis;$nsis32;$env:PATH"
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to install NSIS' }
+          }
+          python desktop/windows/package.py --source $out
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to build Windows ZIP/NSIS installer' }
       - name: Open the bundled GDSII and OASIS samples in the extracted WPF application
         if: runner.os == 'Windows'
         shell: pwsh
@@ -123,10 +176,32 @@ jobs:
             if ($app.ExitCode -ne 0) { throw "Smoke test failed for $fixture with exit code $($app.ExitCode)" }
           }
 
+      - name: Verify per-user install and uninstall preserve unrelated files
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item target/desktop/*-windows-x64-setup.exe
+          $dir = Join-Path "$env:LOCALAPPDATA/Programs" ($setup.BaseName -replace '-setup$', '')
+          if (Test-Path $dir) { throw 'The install destination must be new' }
+          $proc = Start-Process $setup.FullName -ArgumentList '/S' -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw 'Installer failed' }
+          $binary = Get-FileHash "$dir/Layouttk.exe"
+          if ($binary.Hash -ne (Get-FileHash "$env:RUNNER_TEMP/$env:PACKAGE/Layouttk.exe").Hash) { throw 'Installer differs from ZIP' }
+          Set-Content "$dir/personal.gds" -Value 'retain'
+          $proc = Start-Process "$dir/Uninstall.exe" -ArgumentList '/S' -PassThru -Wait
+          if ($proc.ExitCode -ne 0 -or (Test-Path "$dir/Layouttk.exe") -or (Get-Content "$dir/personal.gds") -ne 'retain') {
+            throw 'Uninstall did not preserve user data'
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.package }}
-          path: target/desktop/${{ matrix.package }}.${{ matrix.extension }}
+          path: |
+            target/desktop/${{ matrix.package }}.${{ matrix.extension }}
+            target/desktop/*.deb
+            target/desktop/*-setup.exe
+            target/desktop/*-macos-universal.dmg
+            target/desktop/*-macos-universal.pkg
+            target/desktop/layouttk-desktop-macos-universal.zip
           if-no-files-found: error
           overwrite: true
           compression-level: 0
@@ -138,16 +213,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Fetch the pinned Linux package builder
+        run: bash desktop/linux/install-nfpm.sh
       - name: Build a static x86_64 engine for Enterprise Linux 8
         run: |
           sudo apt-get update
           sudo apt-get install -y musl-tools
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target x86_64-unknown-linux-musl
           bash desktop/linux/build-el8.sh
+          python3 desktop/linux/package.py --only el8
       - name: Smoke-test both formats in EL8 user space
         run: |
           docker run --rm -v "$PWD/target/desktop:/packages:ro" almalinux:8 bash -ec '
-            dnf install -y python3 python3-gobject python3-cairo gtk3 xorg-x11-server-Xvfb tar gzip dejavu-sans-fonts
+            dnf install -y python3 python3-gobject python3-cairo gtk3 librsvg2 xorg-x11-server-Xvfb tar gzip dejavu-sans-fonts
             cd /tmp
             tar -xzf /packages/layouttk-desktop-linux-el8-x86_64.tar.gz
             cd layouttk-desktop-linux-el8-x86_64
@@ -155,11 +233,17 @@ jobs:
             export DISPLAY=:99 NO_AT_BRIDGE=1
             sleep 2
             for sample in examples/*.gds examples/*.oas; do
-              timeout 70 ./layouttk-viewer --smoke-test "$sample"
-            done'
+              timeout 90 ./layouttk-viewer --smoke-test "$sample"
+            done
+            dnf install -y /packages/*.rpm
+            timeout 90 /usr/bin/layouttk-viewer --smoke-test /usr/lib/layouttk/examples/sky130-inv.gds
+            rpm -e layouttk-desktop
+            test ! -e /usr/bin/layouttk-viewer'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: layouttk-desktop-linux-el8-x86_64
-          path: target/desktop/layouttk-desktop-linux-el8-x86_64.tar.gz
+          path: |
+            target/desktop/layouttk-desktop-linux-el8-x86_64.tar.gz
+            target/desktop/*.rpm
           if-no-files-found: error
           overwrite: true

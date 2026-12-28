@@ -1,0 +1,6 @@
+# The Skill distributed in wheels and CLI archives is byte-for-byte verifiable.
+.agents/skills/layouttk/** -text
+LICENSE text eol=lf
+docs/downloads/** -text
+tests/fixtures/public_layouts/*.gds -text
+tests/fixtures/public_layouts/*.oas -text

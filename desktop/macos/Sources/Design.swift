@@ -160,8 +160,9 @@ struct Design: FileDocument, Codable, Equatable {
     }
 
     func export(to url: URL, binary: URL) throws {
-        let input = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: input) }
+        let scratch = try Self.workingDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let input = scratch.appendingPathComponent("design.json")
         try specification().write(to: input, options: .atomic)
         let process = Process(), errors = Pipe()
         process.executableURL = binary
@@ -174,5 +175,51 @@ struct Design: FileDocument, Codable, Equatable {
             throw NSError(domain: "layouttk.create", code: Int(process.terminationStatus),
                           userInfo: [NSLocalizedDescriptionKey: String(decoding: diagnostics, as: UTF8.self)])
         }
+    }
+
+    private static func workingDirectory() throws -> URL {
+        let files = FileManager.default
+        let dir = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: dir, withIntermediateDirectories: false,
+                                  attributes: [.posixPermissions: 0o700])
+        return dir
+    }
+
+    /// Preserve the original grid, child placements and project palette. Empty
+    /// layer slots have no corresponding stored record in the stream snapshot.
+    func clipLayers(in child: String?, hidden: Set<[Int]>) -> [[Int]] {
+        let references = Set(contents(of: child).compactMap(\.target))
+        let used = Set(shapes.lazy.filter {
+            $0.target == nil && ($0.owner == child || $0.owner.map(references.contains) == true)
+        }.map(\.layer))
+        return layers.filter { !hidden.contains($0) && used.contains($0) }
+    }
+
+    func exportSVG(to url: URL, child: String?, layers selected: [[Int]], window: [Int],
+                   labels: Bool, transparent: Bool, helpers: URL) async throws -> SVGReport {
+        guard !selected.isEmpty else { throw EngineError(message: "Select at least one layer before exporting.") }
+        let scratch = try Self.workingDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let snapshot = scratch.appendingPathComponent("design.oas")
+        let profile = scratch.appendingPathComponent("colors.lyp")
+        // A transient stream keeps the editor and the file viewer on the same
+        // indexed, full-resolution clipping path, including paths and instances.
+        try export(to: snapshot, binary: helpers.appendingPathComponent("layouttk-create"))
+        let engine = try Engine(binary: helpers.appendingPathComponent("layouttk-engine"))
+        let layout = try await engine.open(snapshot)
+        let used = Set(selected)
+        let colors = layers.enumerated().compactMap { index, pair -> String? in
+            guard used.contains(pair) else { return nil }
+            let color = String(format: "#%06X", Layer.palette[index % Layer.palette.count])
+            return "<properties><fill-color>\(color)</fill-color><visible>true</visible>"
+                + "<source>\(pair[0])/\(pair[1])@1</source></properties>"
+        }
+        if layout.layers.map(\.id) != layers {
+            let xml = "<layer-properties>\(colors.joined())</layer-properties>"
+            try xml.write(to: profile, atomically: true, encoding: .utf8)
+            _ = try await engine.layerView(profile)
+        }
+        return try await engine.exportSVG(to: url, cell: child ?? top, window: window,
+                                          layers: selected, labels: labels, transparent: transparent)
     }
 }

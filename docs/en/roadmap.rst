@@ -8,6 +8,32 @@ then rerun checks and prepare a tapeout package through the CLI or MCP.
 All interfaces should agree on physical dimensions, instance positions and
 diagnostics for the same file.
 
+Version 0.10.0
+----------------------
+
+The :doc:`industry review <industry-workflows>` prioritizes a small change
+that can be handed off and checked. See :doc:`desktop` and
+:doc:`layout-exchange` to reproduce these examples.
+
+* Scan before loading and review selected layer pairs read-only.
+  Use the same window with :doc:`agents` or the CLI. Verify the installed
+  Skill and start the MCP server read-only.
+* Export one aligned SVG for a visible multilayer window. Reuse a numeric
+  KLayout layer view. Follow .lyrdb items to their source cells.
+* Select, draw or delete a polygon on macOS, Windows or Linux. Press Q
+  to edit exact local vertices. Check the impact on referenced cells,
+  undo and redo, then save a new file. The SKY130 example checks a single
+  10 nm move by reading five outputs in KLayout. The SiEPIC example
+  isolates one placed polygon, checks all eight layers and preserves
+  the 159 label strings and positions.
+* Keep strict conversion by default. Report deliberate expansions and
+  the loss of local text appearance. Test separate installer formats and
+  disposable volumes as part of handoff.
+
+Still open are multi-object instance edits, hole editing,
+full technology and report semantics, verified 100 GB workloads,
+publisher signing, machine-specific formats and process signoff.
+
 Next milestones
 ---------------
 

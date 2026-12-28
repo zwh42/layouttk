@@ -3,6 +3,8 @@ import SwiftUI
 struct Sidebar: View {
     @Bindable var model: Workspace
     @State private var filter = ""
+    @State private var layerFilter = ""
+    @FocusState private var findingLayers: Bool
 
     // Use path-based expansion: shared definitions can occur under many parents.
     private struct Row: Identifiable {
@@ -68,26 +70,62 @@ struct Sidebar: View {
                 }.listStyle(.sidebar)
             }.frame(minHeight: 150)
             VStack(spacing: 4) {
+                let matches = Layer.search(layerFilter, in: model.metadata?.layers ?? [])
+                let searching = layerFilter.contains { !$0.isWhitespace && $0 != "," && $0 != "，" }
                 HStack {
                     Text("Layers").font(.headline)
                     Spacer()
-                    Button("All") { model.setLayers(Set(model.layerOrder.keys)) }
-                    Button("None") { model.setLayers([]) }
+                    Menu {
+                        LayerViewActions(model: model)
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }.menuStyle(.borderlessButton).fixedSize().help("Layer view (.lyp)")
+                    if searching {
+                        Button("Only") { isolate(matches) }.disabled(matches.isEmpty)
+                        Button("Hide") { model.setLayers(model.visible.subtracting(matches.map(\.id))) }
+                            .disabled(matches.isEmpty)
+                    } else {
+                        Button("All") { model.setLayers(Set(model.layerOrder.keys)) }
+                        Button("None") { model.setLayers([]) }
+                    }
                 }.buttonStyle(.link).padding(.horizontal, 16).padding(.top, 10)
+                HStack(spacing: 5) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Layer or name", text: $layerFilter).textFieldStyle(.plain)
+                        .focused($findingLayers).onSubmit { if searching { isolate(matches) } }
+                        .onExitCommand { layerFilter = ""; findingLayers = false }
+                    if !layerFilter.isEmpty {
+                        Text("\(matches.count)").monospacedDigit().foregroundStyle(.secondary)
+                        Button("Clear", systemImage: "xmark.circle.fill") { layerFilter = "" }
+                            .buttonStyle(.plain).labelStyle(.iconOnly)
+                    }
+                }.padding(.horizontal, 9).frame(height: 28)
+                    .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+                    .padding(.horizontal, 12)
+                    .help("Enter layer numbers, pairs or names, e.g. 1/0 1/10 1/99. Press Return to show only matches.")
+                if searching && matches.isEmpty {
+                    Text("No matching layers").foregroundStyle(.secondary).padding(.top, 8)
+                }
                 ScrollView {
                     LazyVStack(spacing: 1) {
-                        ForEach(model.metadata?.layers ?? []) { layer in
+                        ForEach(matches) { layer in
                             layerRow(layer)
                         }
                     }.padding(.horizontal, 10).padding(.bottom, 8)
                 }
             }.frame(minHeight: 135, idealHeight: 310)
-        }
+        }.onChange(of: model.file) { layerFilter = "" }
+    }
+
+    private func isolate(_ matches: [Layer]) {
+        guard !matches.isEmpty else { return }
+        model.setLayers(Set(matches.map(\.id)))
+        findingLayers = false
     }
 
     private func layerRow(_ layer: Layer) -> some View {
         let on = model.visible.contains(layer.id)
-        let tone = Color(nsColor: Ink.layer(model.layerOrder[layer.id] ?? 0))
+        let tone = Color(nsColor: model.colors[layer.id] ?? Ink.layer(0))
         return Button {
             var next = model.visible
             if on { next.remove(layer.id) } else { next.insert(layer.id) }
@@ -119,6 +157,35 @@ struct Inspector: View {
             if let report = model.report {
                 Section {
                     switch report {
+                    case let .markers(url, offset, result):
+                        Text(url.lastPathComponent).font(.headline)
+                        LabeledContent("Located", value: String(result.located))
+                        LabeledContent("Not located", value: String(result.unlocated))
+                        if result.unmatchedCells > 0 {
+                            LabeledContent("Unmatched cells", value: String(result.unmatchedCells))
+                        }
+                        if result.unsupportedValues > 0 {
+                            LabeledContent("Unsupported values", value: String(result.unsupportedValues))
+                        }
+                        Text("Check that the report matches this revision. Markers use local cell coordinates.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        if offset > 0 || result.nextOffset != nil {
+                            HStack {
+                                Button("Previous") { model.markers(url, offset: max(0, offset - 128)) }
+                                    .disabled(offset == 0)
+                                Spacer()
+                                Button("Next") {
+                                    if let next = result.nextOffset { model.markers(url, offset: next) }
+                                }.disabled(result.nextOffset == nil)
+                            }
+                        }
+                        ForEach(Array(result.locations.enumerated()), id: \.offset) { _, location in
+                            Button {
+                                model.focus(location)
+                            } label: {
+                                Label(location.description, systemImage: "scope").lineLimit(2)
+                            }.help(location.description)
+                        }
                     case let .maintenance(title, result):
                         Text(title).font(.headline)
                         Text("Read-only · All cells").foregroundStyle(.secondary)
@@ -170,11 +237,16 @@ struct Inspector: View {
             if let item = model.selection {
                 Section("Selection") {
                     LabeledContent("Kind", value: NSLocalizedString(item.kind.capitalized, comment: "Object type"))
-                    if let text = item.text { Text(text).fontWeight(.medium) }
+                    if let text = item.text {
+                        Text(text).fontWeight(.medium)
+                        if !model.readOnly { Button("Edit Label in Copy…") { model.beginCopy(edit: item) }.disabled(model.loading != nil) }
+                    }
                     LabeledContent("Layer", value: item.layer.map(String.init).joined(separator: "/"))
                     LabeledContent("Cell", value: item.cell)
-                    LabeledContent("Record", value: String(item.element))
-                    if !item.path.isEmpty { Text(item.path).font(.callout.monospaced()) }
+                    if !model.readOnly {
+                        LabeledContent("Record", value: String(item.element))
+                        if !item.path.isEmpty { Text(item.path).font(.callout.monospaced()) }
+                    }
                     if let box = item.localBounds { boxLabel("Local bounds · DBU", box) }
                     if let first = item.points.first {
                         let box = item.points.reduce([first[0], first[1], first[0], first[1]]) { r, p in

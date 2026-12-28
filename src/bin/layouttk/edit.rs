@@ -114,6 +114,13 @@ Save this JSON in edits.json, or pass - as the edits filename and send it on std
 Operations execute in order. Required fields are listed first; optional fields follow |.
   add_cell: cell
   add_element: cell, element (a record from model export)
+  replace_label: cell, element (zero-based stored index), expected, text (all instances)
+  edit_polygon: change (action add, replace or delete, cell, layer [7,0])
+    add/replace: points in local integer DBU, implicit closing edge
+    replace/delete: element (zero-based), expected (original local points)
+  edit_polygon_at: change (replace/delete only), occurrence (path from query select)
+    Isolates one placement from a true top. 64 path steps and 16 MiB copy limit.
+    Changes affect all instances and repetitions of the source definition.
   add_polygons: cell, layer ("7/0"), polygons (list of rings in [x,y] coordinates)
   add_packed_polygons: cell, layer, vertices, indptr (prefix indices from query polygons)
   copy_cell: source, name | origin, transform
@@ -183,6 +190,19 @@ enum Operation {
     AddElement {
         cell: String,
         element: Element,
+    },
+    ReplaceLabel {
+        cell: String,
+        element: usize,
+        expected: String,
+        text: String,
+    },
+    EditPolygon {
+        change: layouttk::polygon_edit::PolygonEdit,
+    },
+    EditPolygonAt {
+        change: layouttk::polygon_edit::PolygonEdit,
+        occurrence: layouttk::polygon_edit::PolygonPath,
     },
     AddPolygons {
         cell: String,
@@ -369,6 +389,21 @@ impl Operation {
                 layout.add_cell(cell)?;
             }
             Self::AddElement { cell, element } => layout.add_element(&cell, element)?,
+            Self::ReplaceLabel {
+                cell,
+                element,
+                expected,
+                text,
+            } => layout.replace_label(&cell, element, &expected, &text)?,
+            Self::EditPolygon { change } => {
+                let element = layout.edit_polygon(&change)?;
+                return Ok(json!({"cell": change.cell(), "element": element}));
+            }
+            Self::EditPolygonAt { change, occurrence } => {
+                return Ok(serde_json::to_value(
+                    layout.edit_polygon_at(&change, &occurrence)?,
+                )?);
+            }
             Self::AddPolygons {
                 cell,
                 layer,

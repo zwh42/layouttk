@@ -1205,11 +1205,31 @@ fn offline_agent_examples_run_in_both_languages() {
         include_bytes!("../.agents/skills/layouttk/assets/shift.json"),
     )
     .unwrap();
+    std::fs::write(
+        root.join("vertex.json"),
+        include_bytes!("../.agents/skills/layouttk/assets/vertex.json"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("edge.lyrdb"),
+        include_bytes!("../.agents/skills/layouttk/assets/edge.lyrdb"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("pair.json"),
+        include_bytes!("../.agents/skills/layouttk/assets/pair.json"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("instance.json"),
+        include_bytes!("../.agents/skills/layouttk/assets/instance.json"),
+    )
+    .unwrap();
 
     let mut original = None;
     for args in steps {
         match args.as_slice() {
-            ["create", _, filename] => {
+            ["create", "sample.json", filename] => {
                 success(root, &args);
                 original = Some(std::fs::read(root.join(filename)).unwrap());
             }
@@ -1256,6 +1276,48 @@ fn offline_agent_examples_run_in_both_languages() {
                         "layer":{"number":67,"datatype":20},"area_dbu2":3200.0
                     }])
                 );
+            }
+            ["view", "scan", ..] => {
+                let response = parsed(success(root, &args));
+                let report = &response["report"];
+                assert_eq!(report["cells"], 2);
+                assert_eq!(report["references"], 1);
+                assert_eq!(report["layers"].as_array().unwrap().len(), 3);
+                assert_eq!(report["layers"][2]["texts"], 1);
+            }
+            ["view", "svg", ..] => {
+                let drawing = parsed(success(root, &args));
+                let svg = &drawing["report"]["svg"];
+                assert_eq!(svg["layers"], json!([[67, 20], [67, 21]]));
+                assert_eq!(svg["paths"], 1);
+                assert_eq!(svg["labels"], 1);
+                assert_eq!(svg["window"], json!([190, 90, 350, 150]));
+            }
+            ["query", "select", "pair.oas", ..] => {
+                let report = parsed(success(root, &args));
+                let hits = &report["report"]["result"];
+                assert_eq!(hits["count"], 1);
+                assert_eq!(
+                    hits["records"][0]["path"],
+                    json!([["TOP", 1, 0], ["WG", 0, 0]])
+                );
+            }
+            ["query", "polygon", file, ..] => {
+                let polygon = parsed(success(root, &args));
+                let shape = &polygon["report"]["result"];
+                let x = if *file == "changed.oas" || shape["cell"] == "WG_U1" {
+                    210
+                } else {
+                    200
+                };
+                assert_eq!(shape["points"][2], json!([x, 40]));
+                assert_eq!(shape["referenced"], true);
+            }
+            ["query", "markers", ..] => {
+                let markers = parsed(success(root, &args));
+                let location = &markers["report"]["result"]["locations"][0];
+                assert_eq!(location["cell"], "WG");
+                assert_eq!(location["bounds"], json!([190, 30, 210, 50]));
             }
             ["verify", _, "shifted.oas", ..] => {
                 let output = run(root, &args);
@@ -1907,4 +1969,476 @@ fn indexed_clip_reuses_blocks_and_protects_both_files() {
     let mut same = args;
     same[2] = "mask.oas";
     assert!(!run(root, &same).status.success());
+}
+
+#[test]
+fn cli_clips_multilayer_svg_and_expands_gds_only_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut layout = Layout::new("MASK", 1e-9).unwrap();
+    let cell = layout.add_cell("TOP").unwrap();
+    for n in 1..4 {
+        let mut polygon = Element::Polygon {
+            layer: Layer {
+                number: n,
+                datatype: 0,
+            },
+            points: vec![
+                Point { x: 0, y: 0 },
+                Point { x: 20, y: 0 },
+                Point { x: 20, y: 20 },
+                Point { x: 0, y: 20 },
+            ],
+        };
+        polygon
+            .set_repetition(Some(layouttk::Repetition::Offsets(vec![Point {
+                x: 30,
+                y: 0,
+            }])))
+            .unwrap();
+        cell.elements.push(polygon);
+    }
+    layouttk::write(&layout, root.join("mask.oas.gz")).unwrap();
+    let args = [
+        "view",
+        "svg",
+        "mask.oas.gz",
+        "clip.svg",
+        "--cell",
+        "TOP",
+        "--layer",
+        "2/0",
+        "--layer",
+        "3/0",
+        "--window=10,0,40,10",
+        "--transparent",
+        "--format",
+        "json",
+    ];
+    let output = success(root, &args);
+    let obj: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(obj["report"]["svg"]["paths"], 4);
+    let svg = std::fs::read_to_string(root.join("clip.svg")).unwrap();
+    let scan: Value = serde_json::from_slice(
+        &success(root, &["view", "scan", "mask.oas.gz", "--format", "json"]).stdout,
+    )
+    .unwrap();
+    assert_eq!(scan["report"]["layers"].as_array().unwrap().len(), 3);
+    assert_eq!(scan["report"]["layers"][1]["shapes"], 1);
+    let mut read = args.to_vec();
+    read[3] = "filtered.svg";
+    read.push("--read-layers");
+    let filtered: Value = serde_json::from_slice(&success(root, &read).stdout).unwrap();
+    assert_eq!(filtered["report"]["svg"], obj["report"]["svg"]);
+    assert_eq!(
+        std::fs::read_to_string(root.join("filtered.svg")).unwrap(),
+        svg
+    );
+    read[7] = "33/1";
+    assert!(!run(root, &read).status.success());
+    assert_eq!(
+        std::fs::read_to_string(root.join("filtered.svg")).unwrap(),
+        svg
+    );
+    assert!(
+        !run(
+            root,
+            &[
+                "view",
+                "svg",
+                "mask.oas.gz",
+                "missing.svg",
+                "--cell",
+                "TOP",
+                "--window=0,0,40,40",
+                "--read-layers"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        !run(
+            root,
+            &["view", "scan", "mask.oas.gz", "--oas-budget-bytes", "1"]
+        )
+        .status
+        .success()
+    );
+    assert!(!root.join("missing.svg").exists());
+    assert!(svg.contains("viewBox=\"0 0 30 10\""));
+    assert!(!svg.contains("layer-1-0") && !svg.contains("background"));
+    assert!(svg.contains("layer-2-0") && svg.contains("layer-3-0"));
+    assert!(!run(root, &args).status.success());
+    assert_eq!(std::fs::read_to_string(root.join("clip.svg")).unwrap(), svg);
+    let check = [
+        "check",
+        "mask.oas.gz",
+        "--to",
+        "gds",
+        "--json",
+        "--expand-repetitions",
+        "6",
+    ];
+    assert!(!run(root, &check[..5]).status.success());
+    let report: Value = serde_json::from_slice(&success(root, &check).stdout).unwrap();
+    assert_eq!(report["expansion"]["emitted_records"], 6);
+    let out = root.join("out.gds.gz");
+    std::fs::write(&out, b"keep").unwrap();
+    assert!(
+        !run(
+            root,
+            &[
+                "convert",
+                "mask.oas.gz",
+                "out.gds.gz",
+                "--expand-repetitions",
+                "5"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(std::fs::read(&out).unwrap(), b"keep");
+    let cmd = [
+        "convert",
+        "mask.oas.gz",
+        "out.gds.gz",
+        "--expand-repetitions",
+        "6",
+        "--format",
+        "json",
+    ];
+    let converted: Value = serde_json::from_slice(&success(root, &cmd).stdout).unwrap();
+    assert_eq!(report["expansion"], converted["report"]["expansion"]);
+    assert_eq!(
+        layouttk::read(out, None).unwrap().cells[0].elements.len(),
+        6
+    );
+    assert!(
+        !run(
+            root,
+            &[
+                "convert",
+                "mask.oas.gz",
+                "out.oas",
+                "--expand-repetitions",
+                "6"
+            ]
+        )
+        .status
+        .success()
+    );
+}
+
+#[test]
+fn label_edits_check_the_prior_value_and_fail_without_replacing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut mask = Layout::new("DIE", 1e-9).unwrap();
+    mask.add_cell("PAD").unwrap().elements.push(Element::Text {
+        layer: Layer {
+            number: 1,
+            datatype: 10,
+        },
+        text: "IN".into(),
+        origin: Point { x: 20, y: 10 },
+        text_reference: None,
+        style: None,
+    });
+    layouttk::write(&mask, root.join("pad.oas.gz")).unwrap();
+    let spec = json!({"version":1,"operations":[{"op":"replace_label","cell":"PAD","element":0,"expected":"IN","text":"OUT"}]});
+    std::fs::write(root.join("change.json"), spec.to_string()).unwrap();
+    success(
+        root,
+        &["edit", "pad.oas.gz", "change.json", "changed.gds.gz"],
+    );
+    let saved = root.join("changed.gds.gz");
+    let copy = layouttk::read(&saved, None).unwrap();
+    assert!(matches!(&copy.cells[0].elements[0],Element::Text{text,..} if text=="OUT"));
+    let prev = std::fs::read(&saved).unwrap();
+    let failed = run(
+        root,
+        &["edit", "changed.gds.gz", "change.json", "changed.gds.gz"],
+    );
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("label mismatch"));
+    assert_eq!(std::fs::read(&saved).unwrap(), prev);
+}
+
+#[test]
+fn klayout_profile_drives_svg_visibility_and_explicit_layers_override_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(
+        root.join("example.json"),
+        include_bytes!("../.agents/skills/layouttk/assets/sample.json"),
+    )
+    .unwrap();
+    success(root, &["create", "example.json", "layout.oas.gz"]);
+    std::fs::write(
+        root.join("input.lyp"),
+        r##"<layer-properties><properties>
+        <source>67/20@1</source><fill-color>#1555bf</fill-color><name>A &amp; B</name>
+        </properties></layer-properties>"##,
+    )
+    .unwrap();
+    let args = [
+        "view",
+        "layers",
+        "layout.oas.gz",
+        "visible.lyp",
+        "--lyp",
+        "input.lyp",
+        "--layer",
+        "67/20",
+        "--format",
+        "json",
+    ];
+    let report: Value = serde_json::from_slice(&success(root, &args).stdout).unwrap();
+    assert_eq!(report["report"]["layer_view"]["matched"], 1);
+    assert!(!run(root, &args).status.success());
+    let args = [
+        "view",
+        "svg",
+        "layout.oas.gz",
+        "clip.svg",
+        "--cell",
+        "TOP",
+        "--lyp",
+        "visible.lyp",
+        "--window=195,70,350,160",
+    ];
+    success(root, &args);
+    let data = std::fs::read_to_string(root.join("clip.svg")).unwrap();
+    assert!(data.contains("#1555BF") && data.contains("A &amp; B"));
+    assert!(!data.contains("layer-20-0") && !data.contains("layer-67-21"));
+    let mut override_args = args.to_vec();
+    override_args[3] = "override.svg";
+    override_args.extend(["--layer", "67/21"]);
+    success(root, &override_args);
+    let explicit = std::fs::read_to_string(root.join("override.svg")).unwrap();
+    assert!(explicit.contains(">IN</text>") && !explicit.contains("layer-67-20"));
+}
+#[test]
+fn query_source_polygon_and_apply_guarded_edits_to_gds_and_oasis() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut mask = Layout::new("MASK", 1e-9).unwrap();
+    mask.add_cell("TOP").unwrap();
+    layouttk::write(&mask, root.join("mask.gds")).unwrap();
+    let write_request = |change| {
+        let spec = json!({"version":1,"operations":[{"op":"edit_polygon","change":change}]});
+        std::fs::write(root.join("op.json"), spec.to_string()).unwrap();
+    };
+    let inspect = |file: &str| {
+        parsed(success(
+            root,
+            &["query", "polygon", file, "--cell", "TOP", "--element", "0"],
+        ))["report"]["result"]
+            .clone()
+    };
+    write_request(
+        json!({"action":"add","cell":"TOP","layer":[7,0],"points":[[-7,1],[10,1],[2,16]]}),
+    );
+    success(root, &["edit", "mask.gds", "op.json", "drawn.oas.gz"]);
+    let info = inspect("drawn.oas.gz");
+    assert_eq!(info["points"].as_array().unwrap().len(), 3);
+    assert_eq!(info["layer"], json!([7, 0]));
+    assert_eq!(info["referenced"], false);
+    write_request(json!({"action":"replace","cell":"TOP","element":0,
+        "layer":info["layer"],"expected":info["points"],"points":[[-7,1],[10,1],[2,18]]}));
+    success(root, &["edit", "drawn.oas.gz", "op.json", "edited.gds"]);
+    let new = inspect("edited.gds");
+    assert!(new["points"].as_array().unwrap().contains(&json!([2, 18])));
+    let before = std::fs::read(root.join("edited.gds")).unwrap();
+    let err = run(root, &["edit", "edited.gds", "op.json", "edited.gds"]);
+    assert!(!err.status.success());
+    assert!(String::from_utf8_lossy(&err.stderr).contains("stale polygon"));
+    assert_eq!(std::fs::read(root.join("edited.gds")).unwrap(), before);
+    write_request(json!({"action":"delete","cell":"TOP","element":0,
+        "layer":new["layer"],"expected":new["points"]}));
+    success(root, &["edit", "edited.gds", "op.json", "empty.oas"]);
+    let empty = layouttk::read(root.join("empty.oas"), None).unwrap();
+    assert!(empty.cells[0].elements.is_empty());
+}
+#[test]
+fn gds_text_anchors_are_opt_in_bounded_and_reported_for_oasis_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/public_layouts/sky130-inv.gds");
+    let source = std::fs::read(&path).unwrap();
+    std::fs::write(root.join("sky.gds"), &source).unwrap();
+    let strict = run(root, &["check", "sky.gds", "--to", "oas", "--json"]);
+    assert!(!strict.status.success());
+    let plan = parsed(success(
+        root,
+        &[
+            "check",
+            "sky.gds",
+            "--to",
+            "oas",
+            "--oas-text-anchors",
+            "--format",
+            "json",
+        ],
+    ));
+    let report = &plan["report"];
+    assert_eq!(report["can_write"], true);
+    assert_eq!(report["text_changes"]["changed_labels"], 8);
+    assert_eq!(report["text_changes"]["presentations"], 7);
+    let out = parsed(success(
+        root,
+        &[
+            "convert",
+            "sky.gds",
+            "copy.oas.gz",
+            "--oas-text-anchors",
+            "--format",
+            "json",
+        ],
+    ));
+    assert_eq!(out["report"]["text_changes"], report["text_changes"]);
+    let before = std::fs::read(root.join("copy.oas.gz")).unwrap();
+    assert!(
+        !run(root, &["convert", "sky.gds", "copy.oas.gz"])
+            .status
+            .success()
+    );
+    assert_eq!(std::fs::read(root.join("copy.oas.gz")).unwrap(), before);
+    assert!(
+        !run(
+            root,
+            &["convert", "sky.gds", "out.gds", "--oas-text-anchors"]
+        )
+        .status
+        .success()
+    );
+    assert!(!root.join("out.gds").exists());
+    std::fs::write(root.join("source.oas"), &source).unwrap();
+    assert!(
+        !run(
+            root,
+            &["convert", "source.oas", "source.oas", "--oas-text-anchors"]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(std::fs::read(root.join("source.oas")).unwrap(), source);
+}
+#[test]
+fn locate_report_markers_before_exporting_a_review_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut db = Layout::new("SAMPLE", 1e-9).unwrap();
+    db.add_cell("TOP").unwrap();
+    layouttk::write(&db, root.join("sample.oas")).unwrap();
+    std::fs::write(root.join("check.lyrdb"),"<report-database><top-cell>TOP</top-cell><items><item><cell>TOP</cell><values><value>box: (1,2;3,4)</value></values></item></items></report-database>").unwrap();
+    let args = ["query", "markers", "sample.oas", "--lyrdb", "check.lyrdb"];
+    let row = parsed(success(root, &args))["report"]["result"].clone();
+    assert_eq!(row["located"], 1);
+    assert_eq!(
+        row["locations"][0]["bounds"],
+        json!([1000, 2000, 3000, 4000])
+    );
+    for limit in ["0", "513"] {
+        let mut command = args.to_vec();
+        command.extend(["--limit", limit]);
+        assert!(!run(root, &command).status.success());
+    }
+}
+
+#[test]
+fn edit_one_mzi_splitter_guards_the_entire_occurrence() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::copy(
+        "tests/fixtures/public_layouts/openebl-mzi.oas",
+        root.join("chip.oas"),
+    )
+    .unwrap();
+    let top = "EBeam_LukasChrostowski_MZI";
+    let device = "ebeam_y_1550";
+    let hits = parsed(success(
+        root,
+        &[
+            "query",
+            "select",
+            "chip.oas",
+            "--cell",
+            top,
+            "--kind",
+            "polygon",
+            "--source",
+            device,
+            "--window=80000,128500,94800,135500",
+            "--layer",
+            "68/0",
+        ],
+    ));
+    let path = &hits["report"]["result"]["records"][0]["path"];
+    assert_eq!(path, &json!([[top, 4, 1], [device, 5, 0]]));
+    let info = parsed(success(
+        root,
+        &[
+            "query",
+            "polygon",
+            "chip.oas",
+            "--cell",
+            device,
+            "--element",
+            "5",
+        ],
+    ));
+    let before = &info["report"]["result"]["points"];
+    let mut after = before.clone();
+    after[2][1] = 3600.into();
+    let spec = json!({"version":1,"operations":[{"op":"edit_polygon_at","occurrence":path,
+        "change":{"action":"replace","cell":device,"layer":[68,0],"element":5,
+            "expected":before,"points":after}}]});
+    let op = root.join("edit.json");
+    std::fs::write(&op, spec.to_string()).unwrap();
+    let args = ["edit", "chip.oas", "edit.json", "out.oas"];
+    success(root, &args);
+    let saved = std::fs::read(root.join("out.oas")).unwrap();
+    let db = layouttk::read(root.join("out.oas"), None).unwrap();
+    assert_eq!(json!(db.polygon_info(device, 5).unwrap().points), *before);
+    assert_eq!(
+        json!(db.polygon_info("ebeam_y_1550_U1", 5).unwrap().points),
+        after
+    );
+    for broken in [
+        json!([[device, 5, 0]]),
+        json!([[top, 4, 2], [device, 5, 0]]),
+        json!([[top, 4, 1], [device, 5, 1]]),
+        json!([[top, 4, true], [device, 5, 0]]),
+    ] {
+        let mut bad = spec.clone();
+        bad["operations"][0]["occurrence"] = broken;
+        std::fs::write(&op, bad.to_string()).unwrap();
+        assert!(!run(root, &args).status.success());
+        assert_eq!(std::fs::read(root.join("out.oas")).unwrap(), saved);
+    }
+}
+
+#[test]
+fn offline_skill_is_bundled_and_never_replaces_existing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let cmd = ["skill", "practice.zip", "--format", "json"];
+    let response = parsed(success(root, &cmd));
+    assert_eq!(response["status"], "ok");
+    assert_eq!(
+        std::fs::read(root.join("practice.zip")).unwrap(),
+        layouttk::skill::archive()
+    );
+    std::fs::write(root.join("practice.zip"), b"original").unwrap();
+    assert!(!run(root, &cmd).status.success());
+    assert_eq!(
+        std::fs::read(root.join("practice.zip")).unwrap(),
+        b"original"
+    );
+    assert!(!run(root, &["skill", "layout.gds"]).status.success());
+    assert!(!root.join("layout.gds").exists());
 }

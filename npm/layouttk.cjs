@@ -5,6 +5,8 @@ const { join } = require('node:path');
 const platform = process.platform + '-' + process.arch;
 const executable = {
   'darwin-arm64': 'darwin-arm64',
+  'darwin-x64': 'darwin-x64',
+  'linux-arm64': 'linux-arm64',
   'linux-x64': 'linux-x64',
   'win32-x64': 'win32-x64.exe',
 }[platform];

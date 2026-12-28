@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from graphlib import CycleError, TopologicalSorter
 from html import escape
 from itertools import product
@@ -563,6 +565,111 @@ def svg_fragment(
         node.attrib.pop("data-cell", None)
     _static_paint(root)
     return tostring(root, encoding="unicode")
+
+
+def _sidecar(source, suffix, mib):
+    limit = mib * 1024 * 1024
+    if isinstance(source, bytes):
+        data = source
+    else:
+        if not Path(source).is_file():
+            raise ValueError(f"expected a regular .{suffix} file")
+        with open(source, "rb") as stream:
+            data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f".{suffix} exceeds {mib} MiB")
+    return data, hashlib.sha256(data).hexdigest()
+
+
+def review_markers(layout, lyrdb, *, offset=0, limit=128, lyrdb_sha256=None):
+    """Return a page of KLayout marker locations in cell-local integer DBU.
+
+    lyrdb is a regular path or UTF-8 bytes, up to 8 MiB. Offset counts
+    locatable items. The source item number is one-based. Use window for
+    clipping and bounds for the outward-rounded marker envelope.
+    """
+    if type(offset) is not int or not 0 <= offset < 2**63:
+        raise ValueError("marker offset must be a nonnegative integer below 2**63")
+    if type(limit) is not int or not 1 <= limit <= 512:
+        raise ValueError("marker limit must be 1..512")
+    data, digest = _sidecar(lyrdb, "lyrdb", 8)
+    if lyrdb_sha256 is not None and digest != lyrdb_sha256:
+        raise ValueError("marker report fingerprint mismatch")
+    return json.loads(layout._markers_json(data, offset=offset, limit=limit)) | {"lyrdb_sha256": digest}
+
+
+def _lyp_bytes(source, expected=None):
+    if source is None:
+        if expected is not None:
+            raise ValueError("lyp_sha256 requires lyp")
+        return None, {}
+    data, digest = _sidecar(source, "lyp", 4)
+    if expected is not None and digest != expected:
+        raise ValueError("layer view fingerprint mismatch")
+    return data, {"lyp_sha256": digest}
+
+
+def scan_layers(path, *, budget_bytes=512 * 1024**2):
+    """Count stored shape and text records by layer, without retaining geometry.
+
+    Keep cell names and references for validation. The retained-data budget
+    excludes decoder buffers, the layer table, and indexes. Repetitions count
+    once. Layer numbers and text types share the numeric datatype column.
+    """
+    from ._native import _scan_layers_json
+
+    if type(budget_bytes) is not int or not 0 < budget_bytes < 2**63:
+        raise ValueError("budget_bytes must be a positive integer")
+    return json.loads(_scan_layers_json(path, budget_bytes))
+
+
+def write_layer_view(layout, path=None, *, layers=None, lyp=None, lyp_sha256=None):
+    """Resolve a KLayout numeric layer view or save it to a new .lyp file.
+
+    An explicit layer list replaces visibility. Missing PDK layers stay visible.
+    The returned dict includes names, colors, flags and match counts.
+    """
+    from .spatial import pair
+
+    data, hashes = _lyp_bytes(lyp, lyp_sha256)
+    if layers is not None:
+        layers = [pair(tag) for tag in layers]
+    return json.loads(layout._layer_view_json(layers=layers, output=path, lyp=data)) | hashes
+
+
+def write_svg_clip(layout, path, *, cell, window, layers=None, labels=True,
+                   transparent=False, tolerance_dbu=0.25, limit=100_000,
+                   lyp=None, lyp_sha256=None):
+    """Export a new, layered SVG or pass path=None to preview its report.
+
+    Pass a Layout or a reusable SvgClipIndex snapshot. An optional .lyp file
+    supplies colors, names and visibility. Explicit layers override visibility.
+    Pass two ordered integer DBU corners in the selected cell. No margins or
+    display proxies are added. All requested layers use the same coordinate
+    system. The operation fails on empty material and labels or budget overflow.
+    """
+    from .analysis import _box
+    from .spatial import pair
+
+    x0, y0, x1, y1 = _box(window)
+    if layers is not None:
+        layers = [pair(tag) for tag in layers]
+    if type(labels) is not bool or type(transparent) is not bool:
+        raise ValueError("labels and transparent must be booleans")
+    if type(limit) is not int or not 0 < limit < 2**63:
+        raise ValueError("positive limit required")
+    from ._native import SvgClipIndex
+
+    if any(type(v) is not int for v in (x0, y0, x1, y1)):
+        raise ValueError("SVG requires integer DBU coordinates")
+    if type(tolerance_dbu) not in (float, int) or not isfinite(tolerance_dbu) or tolerance_dbu <= 0:
+        raise ValueError("expected a positive SVG tolerance")
+    data, hashes = _lyp_bytes(lyp, lyp_sha256)
+    index = layout if isinstance(layout, SvgClipIndex) else SvgClipIndex(layout)
+    return json.loads(index._svg_clip_json(
+        cell, ((x0, y0), (x1, y1)), layers=layers, labels=labels, lyp=data,
+        transparent=transparent, tolerance_dbu=tolerance_dbu, limit=limit, output=path,
+    )) | hashes
 
 
 def write_svg(layout, path, *, cell=None, **options):

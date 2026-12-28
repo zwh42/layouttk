@@ -1,6 +1,6 @@
 # layouttk desktop engine
 
-Each native window starts its own `layouttk-engine` child process with private stdin and stdout pipes. It keeps one decoded layout and a cached Rust `SceneIndex`. The shell owns the camera, selection, rendering, platform file dialogs and commands. The worker reads local files, never opens a network listener and never writes a layout. It exits at EOF. A restart requires another `open`.
+Each native window starts its own `layouttk-engine` child process with private stdin and stdout pipes. It keeps one decoded layout and a cached Rust `SceneIndex`. The shell owns the camera, selection, rendering, platform file dialogs and commands. The worker reads local files, never opens a network listener and writes only explicitly requested new files. It exits at EOF. A restart requires another `open`.
 
 Build and test from this directory.
 
@@ -36,6 +36,19 @@ Supply an absolute path to a regular GDSII or OASIS file. Format detection uses 
 
 `top_cells` contains every root. Each cell row lists its distinct direct dependencies. Bounds are conservative extents in that cell's own coordinates, including descendants and text anchors. Empty cells have null bounds. Allow a nonzero camera margin for point or line bounds. A layer name is the first applicable embedded shape or text name, or null. The numeric pair remains authoritative even for named layers.
 
+### scan_layers and open_layers
+
+Scan without replacing the current session. In the next request substitute the returned opaque `report.stamp` verbatim. The table contains `format`, `dbu_nm`, `cells`, `top_cells`, `references` and `layers` rows of `number`, `datatype`, `shapes` and `texts`. Counts cover stored records, including one per array.
+
+```json
+{"id":20,"op":"scan_layers","path":"/work/top.gds"}
+{"id":21,"op":"open_layers","path":"/work/top.gds","layers":[[67,0]],"stamp":"STAMP_FROM_20"}
+```
+
+Submit 1 to 4096 existing pairs. Set `discard_changes` only after confirmation when replacing a dirty session. Both passes compare length and modification time at the start and end. On `stale_scan` rescan and reconfirm. The stamp detects common changes, not content identity. The previously open document survives failures.
+
+`read_only: true` means a partial scene. Use `frame`, `markers`, `layer_view`, `export_layers` and `export_svg`, or open another layout. The remaining operations return `partial_view`, including source record lookup, edits, undo/redo, verification and layout copies. Filtered ordinals cannot identify full-file elements. A full open is limited to 512 MiB of input. Selective reads allow larger uncompressed files with a 512 MiB retained-data budget plus buffers and indexes. The gzip inflation limit stays at 512 MiB. Scan supports at most 100,000 distinct pairs.
+
 ### frame
 
 Supply the cell to view, a nonempty window in its coordinates, and a positive finite scale in DBU per display pixel. `layers` is an allowlist of layer and datatype pairs. Omit it to show all layers. An empty list shows none.
@@ -53,6 +66,61 @@ Supply the cell to view, a nonempty window in its coordinates, and a positive fi
 ### check
 
 `to` accepts `gds` or `oas`. The shared target encoder's preflight checks the entire snapshot, including hidden layers. Each diagnostic contains `severity`, `cell`, `element`, `layer`, `field` and `reason`. Location fields can be null. Warnings alone leave `can_write` true. This operation checks format representation only.
+
+### edit_polygon, polygon_info, undo and redo
+
+A native client can start a blank `TOP` on a 1 nm grid or open an existing layout. Opening also accepts outer gzip streams. The first inventory carries `dbu_nm` and an optional exact `dbu_pm` for typed µm input. A layer entry may include its name, RGB color and visibility. A successful open or new document resets the revision to zero. A modified session returns `unsaved` unless the user explicitly authorized `discard_changes: true`.
+
+```json
+{"id":10,"op":"new_layout"}
+{"id":11,"op":"edit_polygon","revision":0,"change":{"action":"add","cell":"TOP","layer":[7,0],"points":[[0,0],[40,0],[40,20],[0,20]]}}
+{"id":12,"op":"polygon_info","cell":"TOP","element":0}
+{"id":13,"op":"edit_polygon","revision":1,"change":{"action":"replace","cell":"TOP","layer":[7,0],"element":0,"expected":[[0,0],[40,0],[40,20],[0,20]],"points":[[0,0],[40,0],[44,20],[0,20]]}}
+{"id":14,"op":"undo","revision":2}
+{"id":15,"op":"redo","revision":3}
+{"id":16,"op":"edit_polygon","revision":4,"change":{"action":"delete","cell":"TOP","layer":[7,0],"element":0,"expected":[[0,0],[40,0],[44,20],[0,20]]}}
+```
+
+Use `polygon_info` with the frame's source `cell` and zero-based `element`. It returns exact local points, layer, property and sharing flags. Pass those original ordered points back as `expected` for replace and delete. Use 3–8,190 vertices without duplicating the first. Never invert or save a frame outline. Replacement retains attached properties and repetitions. Definition-wide deletion removes the complete record.
+
+For a definition-wide edit of a referenced cell or repeated record, explain the impact to the user before sending `confirm_shared: true`. Otherwise the worker returns `shared_definition`. An old revision yields `stale_revision`. A no-op is `unchanged`. Invalid rings and history limits fail without committing. Every successful change, undo or redo increments the revision. The result contains the refreshed inventory plus `focus_cell`, optional `focus_element`, `revision`, `modified`, `can_undo` and `can_redo`. Refresh the frame before enabling selection. The worker retains at most 64 edits and a 16 MiB serialized history budget per document. New changes clear redo.
+
+A real placed polygon in a `frame` may have an `occurrence` array. Each step is `[cell name, stored record index, repetition ordinal]`, zero-based and ordered from an unreferenced top cell to the polygon. Display strings and overview boxes are never machine paths. If the field is absent, leave isolation unavailable. For a shared pick with a path, default to **Only here**. Send the path unchanged alongside `change` for replace or delete. Add always targets a definition.
+
+```json
+{"id":17,"op":"edit_polygon","revision":0,"occurrence":[["EBeam_LukasChrostowski_MZI",4,1],["ebeam_y_1550",5,0]],"change":{"action":"replace","cell":"ebeam_y_1550","element":5,"layer":[68,0],"expected":[[-7400,-3500],[7400,-3500],[7400,3500],[-7400,3500]],"points":[[-7400,-3500],[7400,-3500],[7400,3600],[-7400,3500]]}}
+```
+
+Run this request on a fresh `openebl-mzi.oas`. The example copies `ebeam_y_1550_U1` and splits one repetition. Local points precede all offsets and transforms. A valid path takes 1–64 steps. The copy budget is 16 MiB. On success, `instance` describes the forward edit, including `created_cells`, `split_groups`, the affected cell and index, and the new path or null for deletion. Refresh the cell list, preserving zoom. Re-select via `focus_occurrence` when present, including the original path after undo. Do not reuse earlier record indices. Combining a path with `confirm_shared: true` fails with `invalid_scope`. On any failure keep the prior scene, revision and history.
+
+### layer_view, export_layers and export_svg
+
+```json
+{"id":20,"op":"layer_view","path":"/absolute/path/to/ports.lyp"}
+{"id":21,"op":"export_layers","path":"/absolute/path/to/subset.lyp","layers":[[1,0],[1,10]]}
+{"id":22,"op":"export_svg","path":"/absolute/path/to/review.svg","cell":"TOP","window":[-20,-20,640,480],"layers":[[1,0],[1,10]],"labels":true,"transparent":false}
+```
+
+Omit `path` on `layer_view` to reset. Report the matched and unmatched numeric layer tags. A profile affects display and drawing only. Resend the actual visible layers explicitly on frame and export. The single-view XML profile is limited to 4 MiB. A new drawing contains one aligned group per requested layer, regardless of the screen scale. Read `paths`, `labels`, `hidden_labels`, `vertices` and `size_bytes` on success. Reject an empty window, unknown layers and incomplete coverage. The drawing budget is 100,000 objects, 500,000 vertices, 4,096 layers, 2 MiB of strings and one million visits. Native colors and names or the active profile apply.
+
+### markers
+
+```json
+{"id":23,"op":"markers","path":"/absolute/path/to/check.lyrdb","offset":0,"limit":128}
+```
+
+KLayout UTF-8 XML is limited to 8 MiB. Page over locatable items only, up to 512 at a time. Follow `next_offset` until null. Each location includes one-based `item`, `category`, `description`, `cell`, outward-rounded DBU `bounds` and padded `window`. Switch to that cell before fitting. Preserve the user's layer filter. Surface `unlocated`, `unsupported_values` and `unmatched_cells`. A matching top name cannot verify the file revision.
+
+### export_copy
+
+```json
+{"id":24,"op":"check","to":"gds","expand_repetitions":88}
+{"id":25,"op":"export_copy","path":"/absolute/path/to/result.gds.gz","expand_repetitions":88}
+```
+
+The encoder infers the format and optional gzip wrapper from the suffix. Apply matching options to `check` and `export_copy`. Strict mode is the default. For GDSII set `expand_repetitions` to a replacement budget of 1–100,000. For OASIS the explicit `oas_text_anchors: true` option removes local text appearance and reports `text_changes`. To rename a stored label in the copy only, pass `label_edit` with `cell`, `element`, `expected` and `text`. Every placement of that label changes. All hidden layers and cells are included.
+
+The worker stages a file beside the destination and reopens it. It compares DBU, cell names, record kinds by layer, label strings and anchors, and placement targets and origins. This basic check omits polygon XOR and full transform and property comparisons. Use an independent reader for release. A no-replace rename or a hard-link fallback publishes a new file. An existing destination stays intact. Saving without a label override marks the current polygon revision saved. Saving with an override preserves its prior modified status. Neither action switches the open input path.
 
 ### compare
 

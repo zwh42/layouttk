@@ -2,7 +2,10 @@
 
 import argparse
 import gzip
+import hashlib
+import json
 import shutil
+import subprocess
 import tarfile
 import tomllib
 from pathlib import Path
@@ -16,12 +19,57 @@ def normalized_member(member):
     return member
 
 
+def check_archive(path, target, version, binary, smoke):
+    """Read back what users download. Run the bundled examples on native builds."""
+    dirname = f"layouttk-{version}-{target}"
+    suffix = ".zip" if "-windows-" in target else ".tar.gz"
+    if path.name != dirname + suffix:
+        raise ValueError(f"Unexpected CLI archive name: {path.name}")
+    with TemporaryDirectory() as tmp:
+        # Only unpack the new archive produced by this invocation.
+        shutil.unpack_archive(path, tmp)
+        root = Path(tmp) / dirname
+        exe = root / binary.name
+        for name in ("LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt",
+                     "docs/en/command-line.md", "docs/zh-CN/command-line.md",
+                     "skills/layouttk/SKILL.md"):
+            if not (root / name).is_file():
+                raise ValueError(f"Missing CLI bundle file: {name}")
+        if exe.read_bytes() != binary.read_bytes():
+            raise ValueError("Packaged executable differs from the supplied build")
+        if not smoke:
+            return
+        result = subprocess.check_output([exe, "--version"], cwd=root, text=True)
+        if result.strip() != f"layouttk {version}":
+            raise ValueError(f"CLI reports a different version: {result}")
+        if not (root / "docs/en/layout-exchange.md").is_file():
+            return
+        samples = Path("docs/downloads")
+        inputs = Path("tests/fixtures/public_layouts")
+        mzi = inputs / "openebl-mzi.oas"
+        inv = inputs / "sky130-inv.gds"
+        report = json.loads((root / samples / "splitter/review.json").read_bytes())
+        window = ",".join(map(str, report["window"]))
+        subprocess.run([exe, "view", "svg", mzi, "test.svg", "--cell", report["cell"],
+                        f"--window={window}", "--lyp", samples / "splitter/ports.lyp"],
+                       cwd=root, check=True)
+        if (root / "test.svg").read_bytes() != (root / samples / "splitter/splitter.svg").read_bytes():
+            raise ValueError("Packaged CLI produced an unexpected SVG")
+        for example, src, out in (("vertex", inv, "test.gds"), ("instance", mzi, "test.oas")):
+            sample = samples / example
+            subprocess.run([exe, "edit", src, sample / "edit.json", out], cwd=root, check=True)
+            review = json.loads((root / sample / "review.json").read_bytes())
+            if hashlib.sha256((root / out).read_bytes()).hexdigest() != review["cli"]["sha256"]:
+                raise ValueError(f"Unexpected {example} edit from packaged CLI")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--target", required=True)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--smoke", action="store_true", help="Run the packaged binary on this host")
     args = parser.parse_args()
 
     manifest = tomllib.loads((args.source / "Cargo.toml").read_text())
@@ -44,14 +92,49 @@ def main():
                 "python-workflows.md", "polygon-drafts.md", "raster-images.md",
             ):
                 shutil.copy2(args.source / "docs" / lang / filename, docs / filename)
+            # The manual workflow can also package tags before desktop editing.
+            for filename in ("layout-exchange.md", "industry-workflows.md", "agents.md"):
+                guide = args.source / "docs" / lang / filename
+                if guide.is_file():
+                    shutil.copy2(guide, docs / filename)
         shutil.copy2(args.source / "docs/en/getting-started.md", bundle / "docs/en")
         quick_start = (args.source / "docs/quick-start.zh-CN.md").read_text(encoding="utf-8")
         (bundle / "docs/zh-CN/getting-started.md").write_text(
             quick_start.replace("](zh-CN/", "]("), encoding="utf-8", newline="\n",
         )
-        shutil.copytree(args.source / ".agents/skills/layouttk", bundle / "skills/layouttk")
+        skill_zip = args.source / "docs/downloads/layouttk-agent-examples.zip"
+        if skill_zip.is_file():
+            with ZipFile(skill_zip) as skill:
+                skill.extractall(bundle / "skills")
+        else:
+            shutil.copytree(args.source / ".agents/skills/layouttk", bundle / "skills/layouttk")
+        if (bundle / "docs/en/layout-exchange.md").is_file():
+            # Mirror the source-relative paths used by the walkthrough, so the
+            # commands also work on an offline host without a git checkout.
+            fixture = Path("tests/fixtures/public_layouts")
+            (bundle / fixture / "licenses").mkdir(parents=True)
+            for file in ("README.md", "sky130-inv.gds", "openebl-mzi.oas",
+                         "licenses/SKY130-Apache-2.0.txt", "licenses/SiEPIC-MIT.txt"):
+                shutil.copy2(args.source / fixture / file, bundle / fixture / file)
+            for example in ("splitter", "vertex", "instance"):
+                folder = Path("docs/downloads") / example
+                if (args.source / folder).is_dir():
+                    shutil.copytree(args.source / folder, bundle / folder)
+            (bundle / "START.md").write_text(
+                "# layouttk CLI\n\n"
+                "Run `./layouttk --version` here (PowerShell `.\\layouttk.exe --version`). "
+                "Use this binary for the CLI commands in docs/en/layout-exchange.md. "
+                "The two example layouts, layer profile, edit requests, reports and licenses are included. "
+                "The desktop application and Python package install separately. "
+                "Offline agent exercises are in skills/layouttk/references/workflows.en.md.\n\n"
+                "在解压目录中运行 `./layouttk --version`，PowerShell 使用 `.\\layouttk.exe --version`。"
+                "使用本目录的程序执行 docs/zh-CN/layout-exchange.md 中的 CLI 命令。"
+                "包内含两份版图、图层表、改点请求、核验报告和许可。桌面应用和 Python 包单独安装。"
+                "内网 Agent 练习见 skills/layouttk/references/workflows.zh-CN.md。\n",
+                encoding="utf-8", newline="\n",
+            )
 
-        if args.target.endswith("windows-msvc"):
+        if "-windows-" in args.target:
             archive_path = args.out / f"{name}.zip"
             with ZipFile(archive_path, "w") as archive:
                 for path in sorted(bundle.rglob("*")):
@@ -64,6 +147,7 @@ def main():
                 with gzip.GzipFile(fileobj=stream, filename="", mode="wb", mtime=0) as compressed:
                     with tarfile.open(fileobj=compressed, mode="w") as archive:
                         archive.add(bundle, arcname=name, filter=normalized_member)
+        check_archive(archive_path, args.target, version, args.binary, args.smoke)
         print(archive_path)
 
 

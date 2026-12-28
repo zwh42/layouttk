@@ -1,7 +1,7 @@
 # layouttk for Windows
 
 The Windows viewer uses WPF with the system Fluent theme and a local
-[layouttk-engine](../engine/) process. It opens GDSII and OASIS files read-only.
+[layouttk-engine](../engine/) process. It keeps GDSII and OASIS originals unchanged and writes new files.
 The viewer needs no Python installation, web server or network connection.
 
 ## Build and run
@@ -18,7 +18,26 @@ The script builds the Rust engine and publishes the self-contained app in
 with an optional layout path. The app looks for `layouttk-engine.exe` next to
 itself or in the source tree's release build. For development, set
 `LAYOUTTK_ENGINE` to a trusted absolute executable path to override this.
-The example is the [SiEPIC openEBL interferometer](../../tests/fixtures/public_layouts/README.md).
+The samples include a SKY130 inverter and the [SiEPIC openEBL interferometer](../../tests/fixtures/public_layouts/README.md).
+
+Press Ctrl+Shift+L for a stored layer count and read-only selection. Choose one or more numeric pairs before exporting a window with Ctrl+3 or Ctrl+J. A full open is required to edit or verify a file.
+
+## Install and edit with layouttk 0.10.0
+
+The per-user setup program installs the self-contained application under LocalAppData. Choose an empty directory, or extract the portable ZIP and run `Layouttk.exe`. The preview has no publisher signature. Remove the installer build using the Start menu or Windows Settings. The uninstaller deletes the packaged files. Save layouts in a separate folder. Use Python 3.11+ and NSIS 3 (with `makensis` on PATH) to package the output of the build above.
+
+```powershell
+python desktop/windows/package.py
+python desktop/check_volume.py target/windows/layouttk-engine.exe
+```
+
+* Choose **Examples → Edit inverter example** and press Q. The current selection is the 65/20 polygon. Enter local DBU coordinates or exact µm where available. Space cycles overlapping picks. Delete removes the selection. From a true top cell, **Only here** separates the chosen occurrence for Q and Delete. **All placements** affects every instance, including hidden ones.
+* Ctrl+N opens a new TOP at 1 nm/DBU. P draws corners on a layer pair. Hold Shift for horizontal or vertical edges. Return or double-click closes the polygon. Backspace steps back and Esc cancels. Ctrl+Z undoes and Ctrl+Shift+Z redoes.
+* Search for layers by number, pair or name. Type `1/0 1/10 1/99` and press Enter to show just those layers. Clearing the search keeps their visibility.
+* Ctrl+J opens Go to area. Enter the lower-left and upper-right in DBU or paste `--window=53000,121000,108000,151000` to zoom or export SVG precisely.
+* Ctrl+3 then drag exports the visible layers to one SVG. Use a numeric KLayout .lyp for colors, names and visibility. Load markers in the inspector to navigate a .lyrdb report. Ctrl+S saves a new layout copy with all cells and layers. Select a text anchor to rename its string in the copy.
+
+在 **Examples** 中选择反相器，按 Q 修改顶点。P 逐点绘制，空格轮换重叠对象，Delete 删除。Ctrl+3 框选可见图层导出 SVG，Ctrl+S 另存全版图副本。[中英文示例与核验](../../docs/zh-CN/layout-exchange.md) · [Walkthrough](../../docs/en/layout-exchange.md)
 
 ## Inspect a layout
 

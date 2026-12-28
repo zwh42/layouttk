@@ -1,40 +1,111 @@
-# Panning across 100 million placements
+# Window queries, SVG clips and polygon edits
 
-Run from the repository root with the current layouttk wheel installed in a
-Python 3.11+ environment.
+Install the current wheel in a Python 3.11+ environment, then run from the
+repository root. The programs emit one JSON record per case.
 
 ```sh
 cargo build --locked --release --manifest-path desktop/engine/Cargo.toml
 python desktop/bench.py
+python desktop/bench_edits.py
+python desktop/bench_layers.py --rows 4096 --runs 3
 ```
 
-[bench.py](bench.py) writes temporary GDSII and OASIS copies of the
-[nested array fixture](../tests/test_file_workflows.py). Each contains a
-10,000 × 10,000 macro array with four rectangles per macro. The script starts
-one release worker per format, sends one `open`, then removes the source before
-requesting any frames. Each worker must return a complete overview and 64
-overlapping 200 × 150 DBU windows without reopening the path. The JSON counts
-protocol requests. It does not trace system calls.
+[Raw results](benchmark-m4.json) from 2026-12-27 used an Apple M4, macOS
+26.7.3, Rust 1.100.1 and Python 3.11.15. Each entry below is the median of
+three runs of that statistic. Each case launches a new release worker.
+Timings include standard I/O and JSON processing. They exclude native
+drawing, the reference checks and fixture creation. Peak memory is the
+worker's maximum resident set size from `wait4` on macOS or Linux. Other
+platforms report `null`. A warm file cache and a cold process can coexist.
 
-For each window the script clips the returned outlines to the viewport and
-checks for an empty XOR against a flat `Layout.clip_file` reference. Every
-window covers five periods on both axes, so its filled area must also be
-8,000 DBU². Truncation, detail proxies and mismatches fail the run.
+## Selected layers in a 1 GiB flat file
 
-## Example measurements
+[Three runs](benchmark-layers-m4.jsonl) on the same M4 on 2026-12-28 used
+1,073,741,932 bytes of uncompressed GDSII. There are 16,777,216 distinct
+8 × 8 DBU rectangles. Exactly 16,384 belong to 67/0. Each fresh engine
+scans the file once and reads it again to keep 67/0. It returns a frame
+of 16 rectangles and exports the whole selected layer in a single SVG.
+The independent reader compares the SVG geometry to that source layer
+in KLayout. The XOR area was zero on all three runs.
 
-On 2026-12-12, macOS 26.7.3 on an Apple M4 with Rust 1.100.1 and Python
-3.11.15 returned the following results on a repeat run. Both formats passed
-all 64 windows.
+| Stage | Median |
+| --- | ---: |
+| Process launch and stored counts | 1.5367 s |
+| Read selected pair and index | 1.5434 s |
+| Detail frame over stdio | 0.126 ms |
+| Export 16,384 paths | 8.088 ms |
+| Peak worker RSS | 19.094 MiB |
 
-| Format | First overview (ms) | Detail median (ms) | Detail p95 (ms) | Worker peak RSS (MiB) |
+The highest RSS was 19.109 MiB. Selecting a denser layer, filtering a
+compressed file or reading over a network can change both time and memory.
+These results exclude GUI drawing and the memory used by the Python
+fixture generator and independent checker. They do not establish the
+cost of a full editable open or foundry-scale performance.
+
+## Panning across 100 million placements
+
+[bench.py](bench.py) uses the [nested array fixture](../tests/test_file_workflows.py).
+Each macro has four rectangles. One compact 10,000 × 10,000 array places
+that macro across the chip. The script deletes the source after `open`.
+The same worker must return an overview, 64 overlapping 200 × 150 DBU windows
+and 64 SVG files. The first overview includes process launch, decode and
+index construction. SVG timings include creating new files.
+
+| Format | First overview (ms) | Detail p50 / p95 (ms) | SVG p50 / p95 (ms) | Peak MiB |
 | --- | ---: | ---: | ---: | ---: |
-| GDSII | 2.386 | 0.266 | 0.494 | 2.609 |
-| OASIS | 2.333 | 0.266 | 0.494 | 2.656 |
+| GDSII | 5.155 | 0.353 / 0.802 | 0.295 / 0.717 | 3.656 |
+| OASIS | 6.588 | 0.367 / 0.863 | 0.272 / 0.694 | 3.781 |
 
-The overview includes process launch, decoding, indexing and the first
-overview reply. Startup varied considerably. The first GDSII overview on a
-preceding run after a build took 135.497 ms. GDSII always runs first. Both
-timings include pipe I/O and JSON processing and exclude reference generation,
-file removal and native drawing. Peak RSS comes from `wait4` on macOS and
-Linux and is reported as `null` elsewhere.
+Every window covers five periods on each axis. Its expected area is
+8,000 DBU². The script clips frame outlines, parses the SVG paths back
+into DBU and requires empty XORs against flat `Layout.clip_file` results.
+It also compares the SVG bytes with Python. A proxy or truncated detail
+frame fails the benchmark. Both formats passed all 64 windows in each run.
+This test measures the ability to skip distant repetitions. It says little
+about the cost of reading 100 million independent boundaries.
+
+## Editing one of 262,144 stored polygons
+
+[bench_edits.py](bench_edits.py) builds either one flat cell or a root referencing
+128 cells of 2,048 rectangles each. Nine times, move the third vertex of
+the first polygon by 4 DBU, then undo. Query the changed boundary in the
+root after each operation and compare geometry and storage with the original
+after the last undo. Peak memory includes that comparison. All runs passed.
+
+| Format | Cells | Rebuild edit p50 (ms) | Incremental edit p50 (ms) | Incremental undo p50 (ms) | Peak MiB, rebuild / incremental |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GDSII | 129 | 26.551 | 0.144 | 0.115 | 161.797 / 120.500 |
+| GDSII | 1 | 49.213 | 0.019 | 0.012 | 625.891 / 149.469 |
+| OASIS | 129 | 25.664 | 0.087 | 0.082 | 168.047 / 112.688 |
+| OASIS | 1 | 46.706 | 0.022 | 0.012 | 652.922 / 142.688 |
+
+`rebuild` is an earlier prototype from the same development session that
+rebuilt the scene index for every change. No released version is used as a
+baseline. The current `refit` implementation updates the affected branches
+and returns refreshed cell metadata. `--engine PATH` selects another binary.
+These are engine round trips. Allow extra time for an interactive redraw,
+large vertex lists, changed cell extents, adding or deleting records and
+writing an output file. Test representative designs and storage before
+choosing resource limits.
+
+## Isolating a single placement
+
+Run `python desktop/bench_edits.py
+python desktop/bench_layers.py --rows 4096 --runs 3 --isolate` to place the first of the
+128 cells twice, at Y = 0 and −2,000 DBU. The program picks the second
+occurrence, edits one vertex in a new copy of its 2,048-polygon cell,
+checks both placements and restores the original array. It repeats nine
+times per run. After undo, the document must match the original geometry
+and stored records. This measures **Only here**, including the cell copy
+and updated inventory. The drawing and final file encoding are separate.
+
+| Format | Edit p50, rescan / cached (ms) | Undo p50, rescan / cached (ms) | Peak MiB, rescan / cached |
+| --- | ---: | ---: | ---: |
+| GDSII | 4.237 / 0.440 | 2.038 / 0.143 | 121.453 / 121.438 |
+| OASIS | 4.740 / 0.368 | 2.181 / 0.146 | 113.625 / 113.438 |
+
+The rescan prototype walked every record to reconstruct the dependency
+graph on each edit. The current engine caches direct dependency counts
+and updates the changed parent and new definitions. A change to a large
+parent or a large shared suffix can still be expensive. A 16 MiB copy
+budget bounds the amount of data a single edit may duplicate.

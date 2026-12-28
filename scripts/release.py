@@ -34,6 +34,8 @@ def check_distributions(directory, cargo):
 
     expected_tags = [
         "manylinux_2_28_x86_64",
+        "manylinux_2_28_aarch64",
+        r"macosx_\d+_\d+_x86_64",
         r"macosx_\d+_\d+_arm64",
         "win_amd64",
     ]
@@ -72,7 +74,7 @@ def check_distributions(directory, cargo):
         if description.replace("\r\n", "\n").strip() != readme:
             sys.exit(f"Packaged description differs from the public README: {path.name}")
     if sdists != 1 or sorted(platforms) != sorted(expected_tags):
-        sys.exit(f"Expected one sdist and three distinct platform wheels; found {sorted(directory.iterdir())}")
+        sys.exit(f"Expected one sdist and five distinct platform wheels; found {sorted(directory.iterdir())}")
 
 
 def registry_json(url):

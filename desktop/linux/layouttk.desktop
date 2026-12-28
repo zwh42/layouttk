@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=layouttk
+GenericName=GDSII and OASIS layout editor
+GenericName[zh_CN]=GDSII 与 OASIS 版图编辑器
+Comment=Inspect layouts, edit polygon vertices, export SVG clips and check conversions
+Comment[zh_CN]=审阅版图、修改多边形顶点、框选导出 SVG 并预检格式转换
+Exec=layouttk-viewer %f
+Icon=layouttk
+Terminal=false
+Categories=Engineering;Science;Graphics;
+Keywords=GDS;GDSII;OASIS;EDA;mask;photonics;

@@ -1,0 +1,33 @@
+{
+  "manifest_version": "0.4",
+  "name": "layouttk",
+  "display_name": "layouttk · GDSII and OASIS",
+  "description": "Inspect local GDSII and OASIS files, review polygon vertices and preview multilayer SVG clips.",
+  "long_description": "Choose a dedicated folder containing files approved for review. The local stdio server reads only within this folder. It can return layout names, labels, coordinates and other data to the host. No export tools are enabled. A host supporting MCPB 0.4 and uv installs the version-matched Python package and dependencies on first use.",
+  "author": {"name": "layouttk contributors", "url": "https://github.com/zwh42/layouttk"},
+  "repository": {"type": "git", "url": "https://github.com/zwh42/layouttk"},
+  "homepage": "https://zwh42.github.io/layouttk/",
+  "documentation": "https://layouttk.readthedocs.io/en/latest/agents.html",
+  "support": "https://github.com/zwh42/layouttk/issues",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": ["layout", "GDSII", "OASIS", "EDA", "photonics", "SVG"],
+  "compatibility": {"platforms": ["darwin", "linux", "win32"]},
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--project", "${__dirname}", "--no-dev", "python", "-I", "${__dirname}/server.py"],
+      "env": {"LAYOUTTK_REVIEW_ROOT": "${user_config.root}"}
+    }
+  },
+  "user_config": {
+    "root": {
+      "type": "directory",
+      "title": "Layout review folder",
+      "description": "Only files in this folder and its subdirectories may be read. Choose a dedicated directory.",
+      "required": true
+    }
+  }
+}

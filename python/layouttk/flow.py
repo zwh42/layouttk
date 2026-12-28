@@ -5,20 +5,26 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import drc, hierarchy, spatial
-from ._native import ClipIndex, Layout, _inventory_summary_json
+from ._native import ClipIndex, Layout, SvgClipIndex, __version__, _inventory_summary_json, _publish_new
 from .analysis import _box
 from .curves import CurveMask
 from .design import manhattan
+from .viewer import review_markers, scan_layers, write_layer_view, write_svg_clip
 from .tiles import fingerprint, _stamp
 
 # Required and optional keys per operation. Do not evaluate user expressions.
 _FIELDS = {
+    "scan": ("", "budget_bytes"),
+    "markers": ("lyrdb", "offset limit lyrdb_sha256"),
+    "polygon": ("element", ""),
+    "svg": ("window", "layers labels transparent tolerance_dbu lyp lyp_sha256 read_layers budget_bytes"),
+    "layers": ("", "layers lyp lyp_sha256"),
+    "convert": ("to", "expand_repetitions regrid_factor label_edit polygon_edit occurrence oas_text_anchors"),
     "clip": (
         "windows",
         "layers keep_hierarchy index output_vertex_limit tolerance_dbu oas_budget_bytes",
@@ -35,7 +41,7 @@ _FIELDS = {
     "route": ("start end width layer", "obstacles clearance bend_cost"),
     "curve": ("control layer", "tolerance max_segment"),
 }
-_WRITES = {"clip", "snap", "repair", "optimize", "route", "curve"}
+_WRITES = {"layers", "svg", "convert", "clip", "snap", "repair", "optimize", "route", "curve"}
 
 
 def maintain(
@@ -47,6 +53,127 @@ def maintain(
     layout, aliases = layout._fold_cells() if fold_cells else (layout, {})
     copy, data = layout._maintenance(deduplicate, simplify, optimize)
     return copy, json.loads(data) | {"cell_aliases": aliases}
+
+
+def _extension(path):
+    path = Path(path)
+    if path.suffix.lower() == ".gz":
+        path = path.with_suffix("")
+    return path.suffix.lower()
+
+
+def target_format(path):
+    ext = _extension(path)
+    if ext in (".oas", ".oasis"):
+        return "oas"
+    if ext in (".gds", ".gds2", ".gdsii"):
+        return "gds"
+    raise ValueError("invalid output format for job")
+
+
+def _validate_label_edit(edit):
+    if (
+        not isinstance(edit, dict)
+        or set(edit) != {"cell", "element", "expected", "text"}
+        or any(not isinstance(edit[k], str) for k in ("cell", "expected", "text"))
+        or not edit["cell"]
+        or not edit["text"]
+        or "\0" in edit["text"]
+        or type(edit["element"]) is not int
+        or not 0 <= edit["element"] < 2**63
+    ):
+        raise ValueError("label_edit requires cell, zero-based element, expected and nonempty text")
+
+
+def _validate_polygon_edit(edit):
+    if not isinstance(edit, dict) or edit.get("action") not in ("add", "replace", "delete"):
+        raise ValueError("polygon_edit action must be add, replace or delete")
+    fields = {"cell", "layer", "action"}
+    if edit["action"] != "delete":
+        fields.add("points")
+    if edit["action"] != "add":
+        fields.update(("element", "expected"))
+        if type(edit.get("element")) is not int or not 0 <= edit["element"] < 2**63:
+            raise ValueError("polygon_edit requires a zero-based stored element")
+    if set(edit) != fields or not isinstance(edit["cell"], str) or not edit["cell"]:
+        raise ValueError("invalid polygon_edit fields or cell")
+    layer = edit["layer"]
+    if (not isinstance(layer, (list, tuple)) or len(layer) != 2
+            or any(type(v) is not int or not 0 <= v < 2**32 for v in layer)):
+        raise ValueError("polygon_edit requires an unsigned layer pair")
+    for field in fields & {"points", "expected"}:
+        ring = edit[field]
+        if not isinstance(ring, (list, tuple)) or not 3 <= len(ring) <= 8190 or any(
+            not isinstance(p, (list, tuple)) or len(p) != 2
+            or any(type(v) is not int or not -(2**63) <= v < 2**63 for v in p) for p in ring
+        ):
+            raise ValueError("polygon_edit requires 3..8190 integer DBU coordinate pairs")
+
+
+def _validate_occurrence(path, edit):
+    if not edit or edit.get("action") not in ("replace", "delete"):
+        raise ValueError("occurrence requires a replace or delete polygon_edit")
+    if (not isinstance(path, (list, tuple)) or not 1 <= len(path) <= 64
+            or any(not isinstance(step, (list, tuple)) or len(step) != 3
+                   or not isinstance(step[0], str) or not step[0]
+                   or type(step[1]) is not int or not 0 <= step[1] < 2**63
+                   or type(step[2]) is not int or not 0 <= step[2] < 2**64 for step in path)):
+        raise ValueError("occurrence requires 1..64 [cell, record, repetition ordinal] triples")
+    if tuple(path[-1][:2]) != (edit["cell"], edit["element"]):
+        raise ValueError("occurrence must end at the edited polygon")
+
+
+def prepare_conversion(layout, to, *, regrid_factor=1, expand_repetitions=None, label_edit=None,
+                       polygon_edit=None, occurrence=None, oas_text_anchors=False):
+    """Prepare every definition, leaving strict format checks to the codec."""
+    if label_edit is not None:
+        _validate_label_edit(label_edit)
+    if occurrence is not None and polygon_edit is None:
+        raise ValueError("occurrence requires polygon_edit")
+    report = dict(target_format=to, regrid_factor=regrid_factor)
+    if type(oas_text_anchors) is not bool:
+        raise ValueError("oas_text_anchors must be boolean")
+    if oas_text_anchors:
+        if to != "oas":
+            raise ValueError("oas_text_anchors requires OASIS output")
+        layout, report["text_changes"] = layout.oas_text_anchors()
+    if polygon_edit is not None:
+        if label_edit is not None:
+            raise ValueError("use one definition edit per conversion")
+        _validate_polygon_edit(polygon_edit)
+        # A guard always refers to the source DBU and record order.
+        if not oas_text_anchors:
+            layout = layout.regrid(1)
+        cell = polygon_edit["cell"]
+        if occurrence is not None:
+            _validate_occurrence(occurrence, polygon_edit)
+            instance = layout.edit_polygon_at(polygon_edit, occurrence)
+            report.update(instance=instance, occurrence=occurrence, shared_polygon=False,
+                          polygon_element=instance["element"])
+        else:
+            repeated = (polygon_edit["action"] != "add"
+                        and layout.polygon_info(cell, polygon_edit["element"])["repeated"])
+            report["shared_polygon"] = repeated or layout.cell_is_referenced(cell)
+            report["polygon_element"] = layout.edit_polygon(polygon_edit)
+        report["polygon_edit"] = dict(polygon_edit)
+    if regrid_factor != 1 or (label_edit is not None and not oas_text_anchors):
+        layout = layout.regrid(regrid_factor)
+    if label_edit is not None:
+        layout.replace_label(**label_edit)
+        report["label_edit"] = dict(label_edit)
+    if expand_repetitions is not None:
+        if to != "gds":
+            raise ValueError("expand_repetitions requires GDSII output")
+        layout, report["expansion"] = layout.expand_for_gds(limit=expand_repetitions)
+    rows = layout.diagnostics(to)
+    for row in rows:
+        if row["layer"] is not None:
+            number, datatype = row["layer"]
+            row["layer"] = {"number": number, "datatype": datatype}
+    report.update(
+        diagnostics=rows, can_write=all(row["severity"] != "error" for row in rows)
+    )
+    return layout, report
 
 
 def validate(job):
@@ -67,6 +194,8 @@ def validate(job):
     }:
         raise ValueError("unknown job field")
     for key in ("input", "cell"):
+        if key == "cell" and key not in job:
+            continue
         if not isinstance(job.get(key), str) or not job[key]:
             raise ValueError(f"missing {key}")
     if "sha256" in job and not isinstance(job["sha256"], str):
@@ -86,6 +215,74 @@ def validate(job):
         keys = set(step) - {"op"}
         if keys - set(required + optional) or not set(required) <= keys:
             raise ValueError(f"unexpected or missing fields for {op} at index {i}")
+        if op == "scan":
+            if len(steps) != 1 or "cell" in job:
+                raise ValueError("scan covers the entire input and takes no cell or other steps")
+        elif "cell" not in job:
+            raise ValueError("missing cell")
+        if "budget_bytes" in step:
+            if type(step["budget_bytes"]) is not int or not 0 < step["budget_bytes"] < 2**63:
+                raise ValueError("budget_bytes must be a positive integer")
+            if op == "svg" and not step.get("read_layers"):
+                raise ValueError("SVG budget_bytes requires read_layers")
+        if op == "markers":
+            if len(steps) != 1 or "output" in job:
+                raise ValueError("markers must be the only operation, without output")
+            if not isinstance(step["lyrdb"], str) or not step["lyrdb"]:
+                raise ValueError("expected a marker file path")
+            if "lyrdb_sha256" in step and not isinstance(step["lyrdb_sha256"], str):
+                raise ValueError("expected a marker file SHA-256")
+            if type(step.get("offset", 0)) is not int or not 0 <= step.get("offset", 0) < 2**63:
+                raise ValueError("invalid marker offset")
+            if type(step.get("limit", 128)) is not int or not 1 <= step.get("limit", 128) <= 512:
+                raise ValueError("marker limit must be 1..512")
+        if op == "polygon":
+            if len(steps) != 1 or type(step["element"]) is not int or not 0 <= step["element"] < 2**63:
+                raise ValueError("polygon requires a single step with a zero-based stored element")
+        if op in ("layers", "svg"):
+            if len(steps) != 1:
+                raise ValueError("SVG or layer view must be the only operation")
+            if "lyp" in step and (not isinstance(step["lyp"], str) or not step["lyp"]):
+                raise ValueError("expected the path to a layer view")
+            if "lyp_sha256" in step and ("lyp" not in step or not isinstance(step["lyp_sha256"], str)):
+                raise ValueError("expected a layer view and its SHA-256")
+        if op == "svg":
+            if step.get("read_layers") and not step.get("layers"):
+                raise ValueError("read_layers requires explicit numeric layers")
+            if "layers" in step and not step["layers"]:
+                raise ValueError("select at least one layer")
+            _box(step["window"])
+            if any(type(v) is not int for corner in step["window"] for v in corner):
+                raise ValueError("SVG requires integer coordinates")
+            tolerance = step.get("tolerance_dbu", 0.25)
+            if type(tolerance) not in (int, float) or not math.isfinite(tolerance) or tolerance <= 0:
+                raise ValueError("expected a positive SVG tolerance")
+        if op == "convert":
+            if len(steps) != 1 or step["to"] not in ("gds", "oas"):
+                raise ValueError("convert requires a single step targeting gds or oas")
+            if type(step.get("oas_text_anchors", False)) is not bool:
+                raise ValueError("oas_text_anchors must be boolean")
+            if step.get("oas_text_anchors") and step["to"] != "oas":
+                raise ValueError("oas_text_anchors requires OASIS output")
+            if "label_edit" in step:
+                _validate_label_edit(step["label_edit"])
+            if "polygon_edit" in step:
+                if "label_edit" in step:
+                    raise ValueError("use one definition edit per conversion")
+                _validate_polygon_edit(step["polygon_edit"])
+            if "occurrence" in step:
+                _validate_occurrence(step["occurrence"], step.get("polygon_edit"))
+                if step["occurrence"][0][0] != job["cell"]:
+                    raise ValueError("occurrence must start at the job cell")
+            factor = step.get("regrid_factor", 1)
+            if type(factor) is not int or not 1 <= factor < 2**32:
+                raise ValueError("regrid_factor must be a positive 32-bit integer")
+            if "expand_repetitions" in step:
+                n = step["expand_repetitions"]
+                if step["to"] != "gds" or type(n) is not int or not 0 < n <= limit:
+                    raise ValueError("expand_repetitions requires GDSII and a positive count within the job limit")
+            if "output" in job and target_format(job["output"]) != step["to"]:
+                raise ValueError("convert target does not match output extension")
         if op == "clip":
             if len(steps) != 1:
                 raise ValueError("file clip must be the only operation")
@@ -125,7 +322,7 @@ def validate(job):
             type(step["grid_dbu"]) is not int or not 1 <= step["grid_dbu"] < 2**32
         ):
             raise ValueError("snap requires a positive 32-bit integer pitch")
-        for flag in ("fold_cells", "simplify", "deduplicate", "keep_hierarchy"):
+        for flag in ("fold_cells", "simplify", "deduplicate", "keep_hierarchy", "labels", "transparent", "read_layers"):
             if flag in step and type(step[flag]) is not bool:
                 raise ValueError(f"{flag} must be boolean")
         if op == "drc":
@@ -145,19 +342,20 @@ def validate(job):
     if "output" in job and not (_WRITES.intersection(names) or names == ["diff"]):
         raise ValueError("read-only job has no layout output")
     if "output" in job:
-        suffix = Path(job["output"]).suffix.lower()
-        if suffix not in (".oas", ".oasis", ".gds", ".gdsii", ".gds2") or (
-            "optimize" in names and suffix not in (".oas", ".oasis")
-        ):
+        if names in (["svg"], ["layers"]):
+            suffix = ".svg" if names == ["svg"] else ".lyp"
+            if Path(job["output"]).suffix.lower() != suffix:
+                raise ValueError(f"expected a new {suffix} filename")
+        elif target_format(job["output"]) != "oas" and "optimize" in names:
             raise ValueError("invalid output format for job")
     return {"operations": names, "limit": limit, "output": job.get("output")}
 
 
-def snapshot(path, **options):
+def snapshot(path, *, reader=Layout.read, **options):
     path = Path(path)
     before = _stamp(path)
     digest = fingerprint(path)
-    layout = Layout.read(path, **options)
+    layout = reader(path, **options)
     if before != _stamp(path):
         raise ValueError("input changed during inspection")
     return digest, layout
@@ -167,7 +365,8 @@ def publish(layout, target, *, compressed=False, replace=False):
     """Encode and reopen in the destination directory before publishing."""
     target = Path(target)
     with TemporaryDirectory(dir=target.parent) as directory:
-        tmp = Path(directory) / ("result" + target.suffix)
+        suffix = _extension(target) + (".gz" if target.suffix.lower() == ".gz" else "")
+        tmp = Path(directory) / ("result" + suffix)
         if compressed:
             layout.write_compressed_oasis(tmp)
         else:
@@ -183,7 +382,7 @@ def publish(layout, target, *, compressed=False, replace=False):
         if replace:
             tmp.replace(target)
         else:
-            os.link(tmp, target)
+            _publish_new(tmp, target)
         return result
 
 
@@ -256,10 +455,22 @@ def clip_snapshot(
 def execute(job, *, plan=False, replace=False):
     info = validate(job)
     path = Path(job["input"])
+    first = job["operations"][0]
+    if info["operations"] == ["scan"]:
+        digest, counts = snapshot(path, reader=scan_layers, budget_bytes=first.get("budget_bytes", 512 * 1024**2))
+        if "sha256" in job and job["sha256"] != digest:
+            raise ValueError("input fingerprint mismatch")
+        info.update(input_sha256=digest, dbu_nm=counts["dbu_nm"], input_bytes=path.stat().st_size,
+                    results=[counts], passes=True)
+        return info
     cell = job["cell"]
     clipping = info["operations"] == ["clip"]
     if not clipping:
-        digest, layout = snapshot(path)
+        if first.get("read_layers"):
+            digest, layout = snapshot(path, reader=SvgClipIndex.from_file, layers=first["layers"],
+                                      budget_bytes=first.get("budget_bytes", 512 * 1024**2))
+        else:
+            digest, layout = snapshot(path)
         if "sha256" in job and job["sha256"] != digest:
             raise ValueError("input fingerprint mismatch")
         if cell not in layout.cell_names:
@@ -272,7 +483,7 @@ def execute(job, *, plan=False, replace=False):
         ]
         if target.exists() and any(target.samefile(p) for p in inputs):
             raise ValueError("output must differ from all inputs")
-        if target.exists() and not replace:
+        if target.exists() and (not replace or info["operations"] in (["svg"], ["layers"])):
             raise FileExistsError(output)
     if clipping:
         params = dict(job["operations"][0])
@@ -296,6 +507,42 @@ def execute(job, *, plan=False, replace=False):
             info["passes"] = True
             if output:
                 info["artifact"] = publish(layout, output, replace=replace)
+        return info
+    if info["operations"] in (["polygon"], ["markers"]):
+        params = dict(job["operations"][0])
+        if params.pop("op") == "markers":
+            report = review_markers(layout, **params)
+            if report["top_cell"] and report["top_cell"] != cell:
+                raise ValueError("job cell differs from .lyrdb top cell")
+        else:
+            report = layout.polygon_info(cell, params["element"])
+        info.update(input_sha256=digest, cell=cell, dbu_nm=layout.dbu_nm,
+                    input_bytes=path.stat().st_size, results=[report], passes=True)
+        return info
+    if info["operations"] in (["svg"], ["layers"]):
+        params = dict(job["operations"][0])
+        destination = None if plan else output
+        if params.pop("op") == "svg":
+            params.pop("read_layers", None)
+            params.pop("budget_bytes", None)
+            report = write_svg_clip(layout, destination, cell=cell, limit=info["limit"], **params)
+        else:
+            report = write_layer_view(layout, destination, **params)
+        info.update(input_sha256=digest, cell=cell, dbu_nm=layout.dbu_nm,
+                    input_bytes=path.stat().st_size, results=[report], passes=True)
+        if output and not plan:
+            info["artifact"] = dict(file=output, sha256=fingerprint(output),
+                                    size_bytes=Path(output).stat().st_size)
+        return info
+    if info["operations"] == ["convert"]:
+        params = dict(job["operations"][0])
+        params.pop("op")
+        layout, report = prepare_conversion(layout, **params)
+        info.update(input_sha256=digest, cell=cell, dbu_nm=layout.dbu_nm,
+                    input_bytes=path.stat().st_size, results=[report],
+                    passes=report["can_write"])
+        if output and not plan and info["passes"]:
+            info["artifact"] = publish(layout, output, replace=replace)
         return info
     audit = hierarchy.audit(layout, cell)
     info.update(
@@ -375,6 +622,7 @@ def execute(job, *, plan=False, replace=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"layouttk-flow {__version__}")
     parser.add_argument("action", choices=("validate", "plan", "run", "describe"))
     parser.add_argument("job", nargs="?", default="-", help="JSON path or - for stdin")
     parser.add_argument(

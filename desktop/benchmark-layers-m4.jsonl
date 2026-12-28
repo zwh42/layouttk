@@ -1,0 +1,3 @@
+{"run": 1, "file_bytes": 1073741932, "stored_shapes": 16777216, "selected": 16384, "peak_mib": 19.109, "scan_s": 1.5558, "read_s": 1.5224, "detail_ms": 0.763, "export_ms": 7.693, "klayout_xor_dbu2": 0}
+{"run": 2, "file_bytes": 1073741932, "stored_shapes": 16777216, "selected": 16384, "peak_mib": 19.094, "scan_s": 1.507, "read_s": 1.5434, "detail_ms": 0.126, "export_ms": 8.088, "klayout_xor_dbu2": 0}
+{"run": 3, "file_bytes": 1073741932, "stored_shapes": 16777216, "selected": 16384, "peak_mib": 19.094, "scan_s": 1.5367, "read_s": 1.6292, "detail_ms": 0.111, "export_ms": 8.098, "klayout_xor_dbu2": 0}

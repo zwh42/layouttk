@@ -1,25 +1,39 @@
 #!/usr/bin/env bash
-# Build a relocatable GTK application for the running Linux architecture.
+# Build a relocatable GTK application. Use --musl-x64 for the static x86-64 worker.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-[[ "$(uname -s)" == Linux ]] || { echo 'Build the GTK bundle on Linux.' >&2; exit 1; }
-
-cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
-name="layouttk-desktop-linux-$(uname -m)"
+if [[ "${1:-}" == "--musl-x64" || "${1:-}" == "--musl-arm64" ]]; then
+    arch=x86_64
+    machine=x86-64
+    if [[ "$1" == --musl-arm64 ]]; then arch=aarch64; machine='ARM aarch64|aarch64'; fi
+    target="$arch-unknown-linux-musl"
+    cargo build --release --locked --manifest-path desktop/engine/Cargo.toml --target "$target"
+    binary="${CARGO_TARGET_DIR:-desktop/engine/target}/$target/release/layouttk-engine"
+    file "$binary" | grep -E "ELF 64-bit.*($machine).*(statically linked|static-pie linked)"
+    name="layouttk-desktop-linux-$arch"
+else
+    [[ "$(uname -s)" == Linux ]] || { echo 'Build on Linux or use --musl-x64.' >&2; exit 1; }
+    cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
+    binary="${CARGO_TARGET_DIR:-desktop/engine/target}/release/layouttk-engine"
+    name="layouttk-desktop-linux-$(uname -m)"
+fi
 out="$PWD/target/desktop"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/stage.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/$name"
 mkdir -p "$app/examples/licenses"
-install -m 755 "${CARGO_TARGET_DIR:-desktop/engine/target}/release/layouttk-engine" \
+install -m 755 "$binary" \
   desktop/linux/layouttk-viewer "$app/"
-cp desktop/linux/{canvas,drawing,engine,smoke,viewer}.py desktop/linux/layouttk.png "$app/"
+cp desktop/linux/{canvas,delivery,drawing,engine,polygons,smoke,smoke_delivery,viewer}.py desktop/linux/layouttk.png "$app/"
 cp LICENSE NOTICE THIRD-PARTY-LICENSES.txt "$app/"
 cp -R licenses "$app/"
 cp desktop/engine/README.md "$app/ENGINE.md"
 cp tests/fixtures/public_layouts/{openebl-mzi.oas,sky130-inv.gds,README.md} "$app/examples/"
 cp tests/fixtures/public_layouts/licenses/{SiEPIC-MIT,SKY130-Apache-2.0}.txt "$app/examples/licenses/"
+cp docs/downloads/vertex/{change.lyrdb,CHANGES.txt} docs/downloads/splitter/ports.lyp "$app/examples/"
+cp docs/en/layout-exchange.md "$app/layout-exchange.en.md"
+cp docs/zh-CN/layout-exchange.md "$app/layout-exchange.zh-CN.md"
 cat > "$app/README.md" <<'GUIDE'
 # layouttk for Linux
 
@@ -32,11 +46,17 @@ sudo apt-get install python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0
 ./layouttk-viewer examples/openebl-mzi.oas
 ```
 
+For editing, choose **Edit Inverter**, then press Q. P draws a polygon. Space cycles overlaps. Delete removes the selection. Ctrl+Z undoes. Ctrl+S opens Save layout copy. From a top cell, choose Only here to preserve other instances. All placements edits the shared definition. [Local guide](layout-exchange.en.md)
+
+选 **Edit Inverter** 后按 Q 即可改点。P 逐点绘制，空格轮换重叠对象，Delete 删除。Ctrl+Z 撤销，Ctrl+S 另存。从顶层选中多边形后可选 Only here 只改一处，All placements 则修改全部实例。[中文操作与核验](layout-exchange.zh-CN.md)
+
+Use Ctrl+J to enter exact DBU bounds. Use Ctrl+3 to draw a box and save the visible layers to a new SVG. The menu includes KLayout layer views (.lyp) and Save layout copy (Ctrl+Shift+E). A copy includes hidden layers. Select a text anchor before saving to edit that label across its instances.
+
 请保留解压目录的完整结构。在 Ubuntu 24.04 上进入此目录，执行上面的命令安装系统依赖并打开硅光示例。
-使用 Ctrl+O 打开其他文件，Ctrl+0 显示整个单元，Ctrl+M 切换标尺，Ctrl+Shift+O 比较版图。
+使用 Ctrl+O 打开其他文件，Ctrl+0 显示整个单元，Ctrl+M 切换标尺，Ctrl+Shift+O 比较版图。按 Ctrl+3 拖框导出可见层 SVG。按 Ctrl+J 输入精确 DBU 边界，可定位或导出。菜单可读写 KLayout 图层配置 (.lyp)。Ctrl+Shift+E 保存含隐藏层的全版图副本，事先选中文字锚点还可在副本中修改所有实例的该条文字。
 
 [English guide](https://layouttk.readthedocs.io/en/latest/desktop.html) · [中文手册](https://layouttk.readthedocs.io/en/latest/zh-CN/desktop.html) · [Engine limits](ENGINE.md#resource-bounds) · [Sample licenses](examples/README.md)
 GUIDE
-tar -C "$stage" -czf "$stage/$name.tar.gz" "$name"
+COPYFILE_DISABLE=1 tar -C "$stage" -czf "$stage/$name.tar.gz" "$name"
 mv "$stage/$name.tar.gz" "$out/"
 echo "$out/$name.tar.gz"

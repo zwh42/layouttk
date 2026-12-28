@@ -17,11 +17,49 @@ pub(crate) const MAX_STRING: usize = 1024 * 1024;
 pub(crate) const MAX_POINTS: usize = 4 * 1024 * 1024;
 const ORIGIN: crate::Point = crate::Point { x: 0, y: 0 };
 
+// OASIS stores DBU per micrometre, GDS and Layout store metres per DBU.
+// Dividing the rounded binary value 1e-6 twice can turn 1000 into
+// 1000.0000000000001, which changes the grid in independent readers.
+// Use a whole-picometre grid only if its encoding matches the input exactly.
+fn metres_per_dbu(unit: f64) -> f64 {
+    let pm = (1_000_000.0 / unit).round() as u32;
+    if pm != 0 && unit == 1_000_000.0 / f64::from(pm) {
+        f64::from(pm) / 1e12
+    } else {
+        1e-6 / unit
+    }
+}
+
+pub(crate) fn dbu_per_micron(metres: f64) -> f64 {
+    let pm = (metres * 1e12).round() as u32;
+    if pm != 0 && metres == f64::from(pm) / 1e12 {
+        1_000_000.0 / f64::from(pm)
+    } else {
+        1e-6 / metres
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Element, Error, Interval, Layer, PathEnds, Point, PropertyValue, Repetition};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn exact_picometre_grids_round_trip_without_snapping_nearby_values() {
+        for pm in [1, 125, 300, 500, 1000, 2000, 5000, 1_000_000, u32::MAX] {
+            let metres = f64::from(pm) / 1e12;
+            let unit = 1_000_000.0 / f64::from(pm);
+            assert_eq!(metres_per_dbu(unit), metres);
+            assert_eq!(dbu_per_micron(metres), unit);
+            for other in [unit.next_down(), unit.next_up()] {
+                assert_eq!(metres_per_dbu(other), 1e-6 / other);
+            }
+            for other in [metres.next_down(), metres.next_up()] {
+                assert_eq!(dbu_per_micron(other), 1e-6 / other);
+            }
+        }
+    }
 
     // Independently assembled non-strict stream, table offsets stored in START.
     fn fixture(records: &[u8], signature: u8) -> Vec<u8> {

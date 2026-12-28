@@ -4,9 +4,28 @@ import Foundation
 @main
 struct Smoke {
     static func main() async throws {
+        let sample = [53000, 121000, 108000, 151000]
+        for raw in ["--window=53000,121000,108000,151000", "53000 121000 108000 151000",
+                    "53000， 121000，108000，151000"] {
+            precondition(Viewport.parseArea(raw) == sample)
+        }
+        precondition(Viewport.parseArea("-9223372036854775808,-2,9223372036854775807,+3") == [Int.min, -2, Int.max, 3])
+        for bad in ["0,0,0,1", "1 2 3", "1.5,1,3,4", "1,,2,3,4", "0 1 2 9223372036854775808"] {
+            precondition(Viewport.parseArea(bad) == nil)
+        }
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-        let app = root.appendingPathComponent("target/desktop/layouttk.app/Contents")
+        let bundle = ProcessInfo.processInfo.environment["LAYOUTTK_TEST_APP"] ?? "target/desktop/layouttk.app"
+        let app = URL(fileURLWithPath: bundle, relativeTo: root).appendingPathComponent("Contents")
         let engine = try Engine(binary: app.appendingPathComponent("Helpers/layouttk-engine"))
+        let rows = [Layer(number: 1, datatype: 0, name: "Core"),
+                    Layer(number: 1, datatype: 10, name: "Port"),
+                    Layer(number: 10, datatype: 0, name: "Core pad")]
+        precondition(Layer.search("1", in: rows) == Array(rows.prefix(2)))
+        precondition(Layer.search("1/0， 1/10 1/0", in: rows) == Array(rows.prefix(2)))
+        precondition(Layer.search("1/0 10/0", in: rows) == [rows[0], rows[2]])
+        precondition(Layer.search("CORE", in: rows) == [rows[0], rows[2]])
+        precondition(Layer.search("12/0", in: rows).isEmpty)
+        precondition(Layer.search("  ", in: rows) == rows)
         var design = Design()
         design.layers += [[7, 2], [8, 0]]
         let boxShape = DesignShape(layer: [1, 0], points: [[1000, 500], [0, 0]])
@@ -44,6 +63,7 @@ struct Smoke {
         try JSONEncoder().encode(design).write(to: project, options: .atomic)
         let hierarchy = try Design(data: Data(contentsOf: project))
         precondition(hierarchy == design && hierarchy.placed(hierarchy.shapes[0])[0].bounds == [-1500, 200, -500, 700])
+        try await checkProjectClips(hierarchy, helpers: app.appendingPathComponent("Helpers"), scratch: scratch)
         for ext in ["oas", "gds"] {
             let url = scratch.appendingPathComponent("hierarchy." + ext)
             try hierarchy.export(to: url, binary: writer)
@@ -94,12 +114,55 @@ struct Smoke {
         precondition(frame.items.allSatisfy { $0.layer == [1, 0] && !$0.points.isEmpty })
         let pins = try await engine.frame(cell: top, window: view.window, layers: [[1, 10]], scale: view.dbuPerPoint)
         precondition(pins.items.contains { $0.text == "opt1" })
+        let profile = scratch.appendingPathComponent(UUID().uuidString + ".lyp")
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let visible = [[1, 0], [1, 10]]
+        let snapshot = try await engine.exportLayers(to: profile, layers: visible)
+        precondition(snapshot.layers.filter { $0.visible == true }.map(\.id) == visible)
+        let loaded = try await engine.layerView(profile)
+        precondition(loaded.matched == info.layers.count && loaded.unused == 0)
+        precondition(loaded.layers.first?.color == "#55D9F6")
+        let reset = try await engine.layerView(nil)
+        precondition(reset.layers.allSatisfy { $0.visible == true })
+        let clip = scratch.appendingPathComponent(UUID().uuidString + ".svg")
+        defer { try? FileManager.default.removeItem(at: clip) }
+        let export = try await engine.exportSVG(to: clip, cell: top, window: box,
+                                                layers: [[1, 0], [1, 10]], labels: true, transparent: true)
+        let raw = try Data(contentsOf: clip)
+        let drawing = String(decoding: raw, as: UTF8.self)
+        precondition(export.window == box && export.sizeBytes == raw.count)
+        precondition(export.layers == [[1, 0], [1, 10]] && export.labels > 0 && export.paths > 0)
+        precondition(drawing.contains(">opt1</text>") && !drawing.contains("layer-998-0"))
+        precondition(!drawing.contains("id=\"background\""))
+        do {
+            _ = try await engine.exportSVG(to: clip, cell: top, window: box,
+                                           layers: [[1, 0]], labels: false, transparent: false)
+            fatalError("Overwrote an existing SVG")
+        } catch is EngineError { }
+        let after = try Data(contentsOf: clip)
+        precondition(raw == after)
         for op in ["doctor", "repair", "optimize"] {
             let preview = try await engine.maintenance(op)
             precondition(preview.recordsBefore > 0 && preview.recordsAfter <= preview.recordsBefore)
         }
         let check = try await engine.check("gds")
         precondition(!check.canWrite && check.diagnostics.count == 29)
+        let options = CopyOptions(expand: true)
+        let expanded = try await engine.check("gds", options: options)
+        precondition(expanded.canWrite && expanded.expansion?.emittedRecords == 88)
+        let copy = scratch.appendingPathComponent(UUID().uuidString + ".gds.gz")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        let delivery = try await engine.exportCopy(to: copy, options: options)
+        precondition(delivery.expansion?.emittedRecords == 88)
+        let verified = try await engine.compare(copy, cell: top)
+        precondition(verified.geometryEqual && !verified.storedEqual)
+        let pin = pins.items.first { $0.text == "opt1" }!
+        let edit = CopyOptions(edit: .init(cell: pin.cell, element: pin.element, expected: "opt1", text: "OUTPUT"))
+        let editedFile = scratch.appendingPathComponent(UUID().uuidString + ".oas")
+        defer { try? FileManager.default.removeItem(at: editedFile) }
+        _ = try await engine.exportCopy(to: editedFile, options: edit)
+        let changed = try await engine.compare(editedFile, cell: top)
+        precondition(changed.geometryEqual && changed.cellDifferences.contains { $0.texts })
         let cursor = CGPoint(x: 258, y: 226)
         let target = view.world(cursor)
         view.zoom(by: 4, at: cursor)
@@ -110,16 +173,79 @@ struct Smoke {
         view.fit([large, -large, large + 100, -large + 70])
         let nearby = [large + 1, -large + 13]
         precondition(view.world(view.screen(nearby)) == nearby)
+        let fineView = Viewport(anchor: [large, -large], dbuPerPoint: 0.125, size: CGSize(width: 800, height: 600))
+        let a = CGPoint(x: 391, y: 283), b = CGPoint(x: 417, y: 309)
+        precondition(fineView.clipWindow(from: a, to: b) == [large - 2, -large - 3, large + 3, -large + 2])
+        precondition(fineView.clipWindow(from: b, to: a) == fineView.clipWindow(from: a, to: b))
+        precondition(fineView.clipWindow(from: .zero, to: CGPoint(x: 2, y: 40)) == nil)
+        precondition(fineView.clipWindow(from: CGPoint(x: -10, y: 0), to: b)?.first == large - 50)
         precondition(Measurement(start: [10_000, 20_000], end: [12_350, 20_000]).length == 2350)
         let gds = root.appendingPathComponent("tests/fixtures/public_layouts/sky130-inv.gds")
         let sky = try await engine.open(gds)
         precondition(sky.topCells == ["sky130_fd_sc_hd__inv_1"])
+        let marker = root.appendingPathComponent("docs/downloads/vertex/change.lyrdb")
+        let review = try await engine.markers(marker)
+        precondition(review.located == 1 && review.unlocated == 0 && review.nextOffset == nil)
+        precondition(review.locations.first?.cell == sky.topCells[0])
+        precondition(review.locations.first?.bounds == [1010, 1485, 1020, 2485])
+        let strict = try await engine.check("oas")
+        precondition(!strict.canWrite && strict.diagnostics.contains { $0.severity == "error" })
+        let anchors = CopyOptions(anchors: true)
+        let projected = try await engine.check("oas", options: anchors)
+        precondition(projected.canWrite && projected.textChanges?.changedLabels == 8)
+        let anchorFile = scratch.appendingPathComponent(UUID().uuidString + ".oas")
+        defer { try? FileManager.default.removeItem(at: anchorFile) }
+        _ = try await engine.exportCopy(to: anchorFile, options: anchors)
+        let anchorDiff = try await engine.compare(anchorFile, cell: sky.topCells[0])
+        precondition(anchorDiff.geometryEqual && !anchorDiff.storedEqual)
         do {
             _ = try await engine.open(root.appendingPathComponent("Cargo.toml"))
             fatalError("Malformed file unexpectedly accepted")
         } catch is EngineError { }
         let same = try await engine.compare(gds, cell: sky.topCells[0])
         precondition(same.geometryEqual && same.storedEqual)
-        print("macOS smoke passed: bundled worker, OASIS, GDSII, visibility, camera, ruler, preflight and comparison.")
+        print("macOS smoke passed: editor, OASIS, GDSII, layers, SVG clip, camera, ruler, preflight and comparison.")
+    }
+
+    static func checkProjectClips(_ source: Design, helpers: URL, scratch: URL) async throws {
+        let view = Viewport(dbuPerPoint: 2.5, size: .init(width: 240, height: 180))
+        let box = CGRect(x: 50.25, y: 5.25, width: 150.5, height: 61.75)
+        let flipped = CGRect(x: box.maxX, y: box.maxY, width: -box.width, height: -box.height)
+        precondition(view.designClipWindow(box) == [-175, 57, 202, 212])
+        precondition(view.designClipWindow(flipped) == view.designClipWindow(box))
+        // Round-off at the exact 57 and 202 DBU edges must not enlarge a clip.
+        let edges = CGRect(x: 50.2, y: 5.4, width: 150.6, height: 61.8)
+        precondition(view.designClipWindow(edges) == [-175, 57, 202, 212])
+        let wider = CGRect(x: 50.2, y: 5.4, width: 150.6000001, height: 61.8000001)
+        precondition(view.designClipWindow(wider) == [-175, 56, 203, 212])
+        precondition(view.designClipWindow(CGRect(x: 10, y: 30, width: 2, height: 55)) == nil)
+        var project = source
+        project.layers = [[8, 0], [12, 0], [7, 2], [1, 0]]
+        let layers = project.clipLayers(in: nil, hidden: [[7, 2]])
+        precondition(layers == [[8, 0], [1, 0]])
+        precondition(project.clipLayers(in: "PAD", hidden: []) == [[1, 0]])
+        let clip = scratch.appendingPathComponent(UUID().uuidString + ".svg")
+        defer { try? FileManager.default.removeItem(at: clip) }
+        let result = try await project.exportSVG(to: clip, child: nil, layers: layers,
+            window: [-1400, -400, 2500, 3300], labels: true, transparent: true, helpers: helpers)
+        precondition(result.paths == 2 && result.labels == 1 && Set(result.layers) == Set(layers))
+        let xml = try String(contentsOf: clip, encoding: .utf8)
+        precondition(xml.contains("#59E2AC") && xml.contains("#55D9F6") && !xml.contains("background"))
+        precondition(!xml.contains("layer-7-2") && !xml.contains("layer-12-0"))
+        do {
+            _ = try await project.exportSVG(to: clip, child: "PAD", layers: [[1, 0]],
+                window: [120, 15, 650, 325], labels: false, transparent: false, helpers: helpers)
+            fatalError("Replaced an existing project clip")
+        } catch {
+            let after = try String(contentsOf: clip, encoding: .utf8)
+            precondition(after == xml)
+        }
+        try FileManager.default.removeItem(at: clip)
+        let local = try await project.exportSVG(to: clip, child: "PAD", layers: [[1, 0]],
+            window: [120, 15, 650, 325], labels: false, transparent: false, helpers: helpers)
+        precondition(local.paths == 1 && local.labels == 0 && local.window == [120, 15, 650, 325])
+        let childSVG = try String(contentsOf: clip, encoding: .utf8)
+        precondition(childSVG.contains("viewBox=\"0 0 530 310\"") && childSVG.contains("<title>PAD</title>"))
+        print("Verified project SVG in both drag directions, placed and local coordinates, palette and hidden layers")
     }
 }

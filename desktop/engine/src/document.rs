@@ -1,12 +1,12 @@
 //! Adapt the shared file and hierarchy operations to the desktop wire format.
 
 use crate::{Failure, Result};
-use layouttk::conversion::{Diagnostic, Severity};
 use layouttk::file_workflows::{Verification, VerificationOptions, verify_layouts};
 use layouttk::hierarchy::scene::SceneIndex;
-use layouttk::{Cell, Element, Format, Interval, Layer, Layout, Point, ReadOptions};
+use layouttk::layer_view::LayerEntry;
+use layouttk::{Cell, Element, Layer, Layout, Point, ReadOptions};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
@@ -19,7 +19,7 @@ const COMPARE: VerificationOptions = VerificationOptions {
 };
 const LOCATION_LIMIT: usize = 128;
 
-pub fn read_layout(path: &Path) -> Result<Layout> {
+fn regular_file(path: &Path) -> Result<File> {
     if !path.is_absolute() {
         return Err(Failure::new("invalid_request", "Expected an absolute path"));
     }
@@ -27,11 +27,15 @@ pub fn read_layout(path: &Path) -> Result<Layout> {
     if !fs::metadata(path)?.is_file() {
         return Err(Failure::new("not_file", "Expected a regular layout file"));
     }
-    let file = File::open(path)?;
+    Ok(File::open(path)?)
+}
+
+pub fn read_layout(path: &Path) -> Result<Layout> {
+    let file = regular_file(path)?;
     if file.metadata()?.len() > FILE_LIMIT {
         return Err(Failure::new(
             "file_limit",
-            "File exceeds desktop limit of 512 MiB. Extract selected layers or clip a window with layouttk first.",
+            "File exceeds the 512 MiB full-document limit. Use Open Selected Layers for read-only review.",
         ));
     }
     let layout = ReadOptions::default().read_from(file.take(FILE_LIMIT))?;
@@ -47,12 +51,80 @@ pub fn read_layout(path: &Path) -> Result<Layout> {
     Ok(layout)
 }
 
+// The scan and open are separate reads. Detect routine changes between or
+// during the reads. This token is not a content digest or delivery evidence.
+fn stamp(metadata: &fs::Metadata) -> Result<String> {
+    Ok(format!("{}:{:?}", metadata.len(), metadata.modified()?))
+}
+
+fn with_review<T>(
+    path: &Path,
+    expected: Option<&str>,
+    run: impl FnOnce(std::io::Take<&File>) -> Result<T>,
+) -> Result<(T, String)> {
+    let file = regular_file(path)?;
+    let meta = file.metadata()?;
+    let initial = stamp(&meta)?;
+    let stale = || Failure::new("stale_scan", "The layout changed. Scan the layers again.");
+    if expected.is_some_and(|s| s != initial) {
+        return Err(stale());
+    }
+    let result = run((&file).take(meta.len()))?;
+    if stamp(&file.metadata()?)? != initial || stamp(&fs::metadata(path)?)? != initial {
+        return Err(stale());
+    }
+    Ok((result, initial))
+}
+
+#[derive(Serialize)]
+pub struct ScanReport {
+    #[serde(flatten)]
+    scan: layouttk::layer_scan::LayerScan,
+    stamp: String,
+}
+
+pub fn scan_layers(path: &Path) -> Result<ScanReport> {
+    let (scan, stamp) = with_review(path, None, |file| {
+        Ok(layouttk::layer_scan::LayerScan::read_from(
+            file,
+            layouttk::DEFAULT_OAS_BUDGET,
+        )?)
+    })?;
+    Ok(ScanReport { scan, stamp })
+}
+
+pub fn open_layers(path: &Path, layers: Vec<[u32; 2]>, stamp: &str) -> Result<SceneIndex> {
+    if !(1..=4096).contains(&layers.len()) {
+        return Err(Failure::new(
+            "invalid_request",
+            "Select 1..4096 layer pairs",
+        ));
+    }
+    let tags = layers
+        .into_iter()
+        .map(|[number, datatype]| Layer { number, datatype })
+        .collect();
+    let (scene, _) = with_review(path, Some(stamp), |file| {
+        Ok(SceneIndex::read_layers(
+            file,
+            &tags,
+            layouttk::DEFAULT_OAS_BUDGET,
+        )?)
+    })?;
+    Ok(scene)
+}
+
 #[derive(Serialize)]
 pub struct OpenReport<'a> {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    read_only: bool,
     dbu_nm: f64,
+    // Enable exact decimal micrometre editing only when the stored grid
+    // round-trips through a whole number of picometres.
+    dbu_pm: Option<u32>,
     top_cells: Vec<String>,
     cells: Vec<CellInfo<'a>>,
-    layers: Vec<LayerInfo<'a>>,
+    layers: &'a [LayerEntry],
 }
 
 #[derive(Serialize)]
@@ -62,49 +134,21 @@ struct CellInfo<'a> {
     dependencies: BTreeSet<&'a str>,
 }
 
-#[derive(Serialize)]
-struct LayerInfo<'a> {
-    #[serde(flatten)]
-    layer: Layer,
-    name: Option<&'a str>,
-}
-
-fn contains(range: Interval, number: u32) -> bool {
-    match range {
-        Interval::All => true,
-        Interval::Exactly(v) => number == v,
-        Interval::AtMost(v) => number <= v,
-        Interval::AtLeast(v) => number >= v,
-        Interval::Range(start, end) => (start..=end).contains(&number),
-    }
-}
-
-fn base(record: &Element) -> &Element {
+pub fn base(record: &Element) -> &Element {
     match record.unadorned() {
         Element::Repeated { element, .. } => element.unadorned(),
         other => other,
     }
 }
 
-pub fn open_report(index: &SceneIndex) -> Result<OpenReport<'_>> {
+pub fn open_report<'a>(index: &'a SceneIndex, layers: &'a [LayerEntry]) -> Result<OpenReport<'a>> {
     let layout = index.layout();
     let mut cells = Vec::with_capacity(layout.cells.len());
-    let mut layers = BTreeMap::<Layer, (bool, bool)>::new();
     let mut roots: BTreeSet<_> = layout.cells.iter().map(|c| c.name.as_str()).collect();
     for cell in &layout.cells {
-        let mut dependencies = BTreeSet::new();
-        for record in &cell.elements {
-            if let Element::Reference { cell: target, .. } = record.unadorned() {
-                dependencies.insert(target.as_str());
-                roots.remove(target.as_str());
-            } else if let Some(layer) = record.layer() {
-                let (shapes, texts) = layers.entry(layer).or_default();
-                if matches!(base(record), Element::Text { .. }) {
-                    *texts = true;
-                } else {
-                    *shapes = true;
-                }
-            }
+        let dependencies = index.dependencies(&cell.name)?.collect();
+        if index.cell_is_referenced(&cell.name) {
+            roots.remove(cell.name.as_str());
         }
         cells.push(CellInfo {
             name: &cell.name,
@@ -112,47 +156,13 @@ pub fn open_report(index: &SceneIndex) -> Result<OpenReport<'_>> {
             dependencies,
         });
     }
-    let layers = layers
-        .into_iter()
-        .map(|(layer, (shapes, texts))| {
-            let name = layout
-                .layer_names
-                .iter()
-                .find(|rule| {
-                    ((rule.text && texts) || (!rule.text && shapes))
-                        && contains(rule.layers, layer.number)
-                        && contains(rule.datatypes, layer.datatype)
-                })
-                .map(|rule| rule.name.as_str());
-            LayerInfo { layer, name }
-        })
-        .collect();
     Ok(OpenReport {
+        read_only: index.layer_scan().is_some(),
         dbu_nm: layout.dbu_meters * 1e9,
+        dbu_pm: layout.dbu_picometres(),
         top_cells: roots.into_iter().map(str::to_owned).collect(),
         cells,
         layers,
-    })
-}
-
-#[derive(Serialize)]
-pub struct Preflight {
-    can_write: bool,
-    diagnostics: Vec<Diagnostic>,
-}
-
-pub fn preflight(layout: &Layout, to: &str) -> Result<Preflight> {
-    let format = match to {
-        "gds" => Format::Gdsii,
-        "oas" => Format::Oasis,
-        _ => return Err(Failure::new("invalid_request", "Expected gds or oas")),
-    };
-    let diagnostics = layout.conversion_diagnostics(format);
-    Ok(Preflight {
-        can_write: diagnostics
-            .iter()
-            .all(|row| row.severity != Severity::Error),
-        diagnostics,
     })
 }
 

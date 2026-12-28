@@ -3,6 +3,8 @@
 :relative-docs: zh-CN/
 ```
 
+用 0.10.0 [编辑顶点和框选多层 SVG](layout-exchange.md)，或按[接入指南](agents.md)配置 MCP 和 Skill。
+
 交互审图时，单独下载 macOS、Windows 或 Linux 版[桌面查看器](desktop.rst)。直接打开 GDSII 或 OASIS 文件，选择单元和图层后量测。CLI 和 Python 库可独立运行。
 
 NumPy、PyTorch 和 PNG 输出是可选依赖，分别通过 `layouttk[numpy]`、`layouttk[torch]` 和 `layouttk[image]` 安装。

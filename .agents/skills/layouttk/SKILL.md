@@ -1,6 +1,6 @@
 ---
 name: layouttk
-description: Process GDSII and OASIS locally with layouttk. Use for reading DBU, top cells, layer pairs and names, extracting layers, clipping windows, verifying deliveries, running JSONL batches, or exchanging Python geometry and masks.
+description: Process GDSII and OASIS locally with layouttk. Use for reading DBU, top cells, layer pairs and names, extracting layers, clipping multilayer SVGs, reviewing KLayout .lyp and .lyrdb files, editing polygon vertices, converting compressed files, verifying deliveries, running JSONL batches, or exchanging Python geometry and masks.
 ---
 
 # layouttk
@@ -9,6 +9,18 @@ description: Process GDSII and OASIS locally with layouttk. Use for reading DBU,
 2. Start with `layouttk inventory INPUT --summary --format json` for metadata with layouttk 0.5.1 or later. If the MCP tool `layout_metadata` is available, call it with `{"path":"INPUT"}` and read its `structuredContent`. Both expose the fields below. Use full `inventory` when you need cell dependencies or repetition counts. Resolve the intended cell before acting if several roots are possible. Express windows in the selected cell's integer DBU.
 3. Use `extract` to retain hierarchy, `clip` to write flat window geometry (or `clip --keep-hierarchy` to preserve interior subcells and compact reference arrays), and `check --json` to preflight a format conversion. Write to the requested output path and preserve the input. Use `geometry --help`, `edit --help`, or `raster --help` for specialized tasks.
 4. Read the output back. Confirm the requested file, cells and layers with `inventory`. Use `query bounds` or `query area` where placement matters. For `verify`, read JSON status and both `geometry_equal` and `stored_equal`. Report `different` as a measured difference and `error` as an incomplete comparison.
+
+## Review clips, KLayout markers and polygon edits
+
+Use layouttk 0.10.0 or later for these operations. Check `layouttk --version`, `layouttk-flow --version` or the MCP `layouttk://session` resource. Run `layouttk describe --json view svg` and look for `window`, or inspect the server's tool schemas. Keep all operations local to the approved layout directory. Never upload production data or expose unrequested labels.
+
+- For large files run `layouttk view scan chip.oas --format json` or `layout_scan`. Counts are per stored record before expansion. Pass explicit pairs and `--read-layers` with `view svg --window`, or `read_layers=true` with `layout_svg`. Keep the fingerprint fixed. A selected-layer desktop review (Ctrl/⌘+Shift+L) cannot identify original element indices or verify a complete file.
+- A picture uses `layouttk view svg chip.oas port.svg --cell TOP --window=190,90,350,150 --layer 67/20 --layer 67/21 --format json`. Read `report.svg` and check the window, layer pairs, counts and hidden labels. Omit strings with `--no-labels`. Use `clip` when the recipient needs a layout. See [the offline exercise](references/workflows.en.md) or [中文示例](references/workflows.zh-CN.md).
+- Use `layouttk view layers` for a KLayout .lyp. Explicit layers override profile visibility. For .lyrdb, run `layouttk query markers chip.oas --lyrdb edge.lyrdb`. Use each location's own `cell` and padded `window`. Report unlocated items. Never infer clearance from a partial result.
+- For a repeatable desktop handoff give the source digest, cell, layer pairs and `--window=x0,y0,x1,y1` in DBU. Cmd/Ctrl+J accepts that token or the SVG `data-window-dbu` value. The viewer can zoom to it or export the same rectangle.
+- Use `layouttk query polygon chip.oas --cell WG --element 0`. Start with `report.result.points` in local DBU. The stored element index starts at zero. For replace or delete pass that layer and exact ordered points as `expected`. For one placement, take the full path from `query select`, check each zero-based [cell, record, repetition ordinal] step and pass it as `occurrence` to `edit_polygon_at`. For all placements, verify this scope before using `edit_polygon`. Write to a new path, then query again and compare. Never edit a display proxy.
+- For Flow use `scan` without a cell, or `svg`, `layers`, `polygon`, `markers` or `convert` as a single operation. MCP previews are `layout_scan`, `layout_svg`, `layout_layers`, `layout_polygon`, `layout_markers` and `layout_check`. Convert a marker window to two corners for `svg_window`. Repeat the preview options on `layout_export` with `input_sha256`, `lyp_sha256` if used and a new filename. For one placement reuse the `layout_query` path in `occurrence`, in both check and export, and inspect `instance`. Require explicit all-placement scope before `confirm_shared=true`. Never combine the two. See [automation checks](references/automation.md).
+- Check conversion diagnostics first. Only expand repetitions within an agreed budget. Only strip local text styles when the recipient accepts anchor-only text. Compare placed geometry and storage independently.
 
 ## File metadata
 

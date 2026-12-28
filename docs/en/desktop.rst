@@ -1,38 +1,180 @@
-Native desktop inspection
-=========================
+Native desktop review and polygon editing
+=========================================
 
-The viewer opens GDSII and OASIS files for measurement, instance
-tracing and comparison. It runs locally without a browser, server or MCP.
-The Python package and CLI still work without a display.
+Open GDSII or OASIS locally, including ``.gds.gz`` and ``.oas.gz``.
+The native app includes its own engine. Python, CLI and MCP also run
+without a display.
 
-.. image:: ../images/desktop-macos.png
-   :alt: Instance path and bounds of a selected SiEPIC interferometer waveguide
+For desktop editing and SVG export use the matching 0.10.0 application
+and engine. See :doc:`agents` for headless review.
+
+Open selected layers on a smaller machine
+-----------------------------------------
+
+Press **Cmd+Shift+L** on Mac or **Ctrl+Shift+L** on Windows or Linux
+and select a file. For files over 512 MiB the regular open command
+also starts a layer scan. The table counts stored shapes and labels.
+An array counts once. Enter ``1/0 1/10 1/99``, choose **Select Matches**
+and check the selected rows. Open 1 to 4096 pairs read-only.
+
+The second pass keeps references and selected records. Colors and
+placement coordinates stay aligned with the full layout. You can zoom,
+measure, follow report markers, use a layer profile and export a window
+as SVG. Open the complete file for source element numbers, editing,
+verification or layout delivery. A size or modification-time change
+requires a new scan. Use an unchanged local copy throughout.
+
+The retained-data budget is 512 MiB. Buffers and indexes need more
+memory. A gzip stream must also fit the 512 MiB decompressed limit.
+For the 1 GiB test and its limitations see the
+`benchmark <https://github.com/zwh42/layouttk/blob/v0.10.0/desktop/benchmark.md>`_.
+
+Export all visible layers in one rectangle
+-------------------------------------------
+
+Open the photonics example. Enter ``1/0 1/10 1/99`` in the layer search
+and press Return or click **Only**. You can also load
+:download:`ports.lyp <../downloads/splitter/ports.lyp>`.
+Search for ``1`` to find every datatype on layer 1, or use part of
+a layer name. Separate alternatives with spaces or commas. Typing filters
+the list. **Hide** switches off matches. Clearing the search keeps
+visibility unchanged. Check the visible layers before exporting, since
+some of the terms may have no matches.
+
+Zoom into the splitter and choose **SVG Clip** (Cmd+3 or Ctrl+3).
+Drag from either corner. Check the dimensions and release to select
+a new file. Esc cancels. Layers stay aligned and can be toggled
+independently in a layer-aware SVG editor.
+
+.. image:: ../images/svg-clip-desktop.png
+   :alt: A 55 by 30 micrometre box across three visible layers of a SiEPIC splitter
    :width: 100%
 
-Download the 0.9.0 preview
+**Use the exact same rectangle again.** Cmd+J or Ctrl+J opens **Go to area or export SVG**.
+The dialog starts with your last box in the current cell, or the visible area.
+Enter ``53000,121000,108000,151000`` in the splitter example. These are the
+lower-left and upper-right corners in integer DBU. You can paste an entire
+``--window=…`` token or the space-separated value from SVG ``data-window-dbu``.
+Choose **Zoom to area** to see the surroundings or **Export SVG** to use the
+exact rectangle. Match the original file, cell, layers, labels and background.
+
+:download:`SVG drawing <../downloads/splitter/splitter.svg>` ·
+:download:`Expected report <../downloads/splitter/review.json>` ·
+:download:`SiEPIC license <../downloads/splitter/SiEPIC-MIT.txt>`
+
+Turn labels off to exclude strings. Overlapping labels can remain in a
+hidden group when text is enabled. Review sensitive names before sharing.
+Use the transparent background for slides. A dense export can fail.
+Shrink the box or show fewer layers. For exact DBU bounds and a script,
+see :doc:`layout-exchange`.
+
+Select a polygon and press Q
+-----------------------------
+
+Choose **Edit Inverter Example** on macOS, **Examples** on Windows or
+the inverter sample on Linux. This selects polygon 13 on layer 65/20.
+In another file click the polygon with the inspection tool. Space cycles
+through overlaps. Zoom in past array boxes.
+
+.. image:: ../images/polygon-selected.png
+   :alt: White handles mark the selected active polygon among overlapping SKY130 layers
+   :width: 100%
+
+Press **Q** or use **Edit vertices**. Click numbered point 3, change
+X from 1010 to 1020 DBU and apply. Add or remove points with the row
+controls. The table uses coordinates local to the owning cell.
+Where supported, switch to µm for exact decimal entry. Off-grid input
+needs correction. For a shared polygon, choose the scope as shown below.
+
+.. image:: ../images/polygon-editor.png
+   :alt: Vertex 3 on 65/20 highlighted at its new coordinates of 1020, 2485 DBU
+   :width: 90%
+
+* Press **P**, enter a layer/datatype pair and click successive corners.
+  Hold Shift for horizontal or vertical edges. Backspace removes the last
+  point. Click the first point, double-click or press Enter to close. Esc cancels.
+* **Delete** removes the selection and its properties. Cmd/Ctrl+Z undoes.
+  Cmd/Ctrl+Shift+Z redoes. Cmd/Ctrl+S saves a **new layout copy**.
+  Select a label before saving to change its string in the exported file.
+  A copy includes all cells and layers, including hidden layers.
+* On Windows and Linux, Ctrl+N starts a blank TOP cell at 1 nm/DBU.
+  On macOS, Cmd+N creates an editable design project with separate save
+  and export actions, described below.
+
+Change just one of two splitters
+----------------------------------
+
+#. Open the SiEPIC interferometer at the top cell. Type ``68/0`` in the layer
+   search field and press Enter. Zoom to the rectangle centered at
+   (87.4, 132) µm, click it and press **Q**.
+#. Check that the dialog shows ``ebeam_y_1550``, record 5. Leave **Only Here**
+   selected. Change Y for point 3 from 3500 to 3600 DBU. The table shows
+   local coordinates. The canvas shows the placed polygon.
+#. Apply. This splitter now uses ``ebeam_y_1550_U1``. The other still uses
+   the original cell. Undo restores the array. Redo and save a new OASIS
+   file. Delete also lets you remove just one placed polygon.
+
+.. image:: ../images/instance-editor.png
+   :alt: Only Here selected with the third Y coordinate set to 3600 DBU
+   :width: 90%
+
+**All Placements** changes the shared definition, including hidden and
+off-screen instances. If only the global confirmation is available, cancel
+and pick the actual contour from a true top cell. New polygons always
+belong to the active definition. Isolation may change cell names, record
+indices and hierarchy. Review dependent scripts and markers before delivery.
+
+:download:`Request <../downloads/instance/edit.json>` ·
+:download:`Edited window <../downloads/instance/placement.svg>` ·
+:download:`Readback <../downloads/instance/review.json>` ·
+:download:`License <../downloads/instance/SiEPIC-MIT.txt>`
+
+Check the result in KLayout
 ---------------------------
 
-The viewer ships separately from the Python package and CLI. Choose a
-desktop archive from the `GitHub release <https://github.com/zwh42/layouttk/releases/tag/v0.9.0>`_,
-check its digest against ``SHA256SUMS`` and extract it. Keep the viewer and
-its private ``layouttk-engine`` together.
+Choose **Load Markers** in the macOS options menu, Windows inspector
+or Linux actions (Markers on EL8). Open the difference report below.
+A red outline marks its extent in the owning cell. Check layer visibility,
+revision and grid before drawing a clip. Unlocated entries have a separate count.
 
-* `macOS arm64 ZIP <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-macos-arm64.zip>`_.
-  Open ``layouttk.app`` on Apple Silicon with macOS 15 or later.
-  The preview is ad hoc signed and has no Apple notarization.
-* `Windows x64 ZIP <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-windows-x64.zip>`_.
-  Run ``Layouttk.exe`` from the extracted directory. The unsigned package
-  includes the .NET runtime.
-* `Linux x86_64 tar.gz <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-x86_64.tar.gz>`_.
-  Install the GTK dependencies below, then run ``./layouttk-viewer`` in the
-  extracted directory. This archive includes a compiled engine.
+.. image:: ../images/marker-review.png
+   :alt: KLayout difference located in the inverter cell with bounds in red
+   :width: 100%
+
+:download:`Before <../downloads/vertex/before.svg>` ·
+:download:`After <../downloads/vertex/after.svg>` ·
+:download:`KLayout report <../downloads/vertex/change.lyrdb>` ·
+:download:`Verification <../downloads/vertex/review.json>` ·
+:download:`Modification note <../downloads/vertex/CHANGES.txt>` ·
+:download:`SKY130 license <../downloads/vertex/SKY130-Apache-2.0.txt>`
+
+The example changes a public standard cell for review. Keep the result
+separate from your PDK or fabrication library.
+
+Install layouttk 0.10.0
+-------------------------
+
+Download the package for your platform. Compare its SHA-256 with the
+release manifest. Installers have no publisher signature or Apple
+notarization. Keep the app and its engine together.
+
+* **macOS 15+ · Apple silicon / Intel** · `DMG <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-macos-universal.dmg>`_ · `PKG <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-macos-universal.pkg>`_ · `ZIP <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop-macos-universal.zip>`_
+* **Windows x64** · `Installer <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-windows-x64-setup.exe>`_ · `Portable ZIP <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop-windows-x64.zip>`_
+* **Ubuntu 24.04 · GTK 4** · `DEB x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop_0.10.0-1_amd64.deb>`_ · `DEB ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop_0.10.0-1_arm64.deb>`_ · `tar.gz x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop-linux-x86_64.tar.gz>`_ · `tar.gz ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop-linux-aarch64.tar.gz>`_
+* **Enterprise Linux 8 · GTK 3** · `RPM x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop-0.10.0-1.el8.x86_64.rpm>`_ · `tar.gz EL8 <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
+* `Offline kit <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-offline.zip>`_ · `SHA256SUMS <https://github.com/zwh42/layouttk/releases/download/v0.10.0/SHA256SUMS>`_
+
+On macOS drag the app from the DMG into Applications or use the PKG.
+Windows setup installs for the current user. The ZIP includes the .NET
+runtime. Start ``Layouttk.exe`` after extraction. On Linux use
+``sudo apt install ./FILE.deb`` or ``sudo dnf install ./FILE.rpm`` with
+the actual package name. Launch ``layouttk-viewer``. To run from a
+tar archive, install the GTK dependencies listed below first.
 
 Build from source and use the viewer
 ------------------------------------
 
-For a local build, unpack the
-`0.9.0 source tree <https://github.com/zwh42/layouttk/archive/refs/tags/v0.9.0.tar.gz>`_
-and run the commands for your platform from its root with Rust 1.95 or later.
+Use the current source tree. Run your platform's commands from the repository root with Rust 1.95 or later.
 If you downloaded a desktop archive, skip compilation.
 
 **macOS 15 or later** uses Swift 6, SwiftUI, AppKit and Core Graphics.
@@ -43,11 +185,12 @@ an ad hoc signed app for the host architecture.
 
    bash desktop/macos/build.sh
    bash desktop/macos/test.sh
+   bash desktop/macos/test-canvas.sh
    open target/desktop/layouttk.app
 
 **Start a layout on macOS**
 
-Use the macOS archive above or build from the 0.9.0 source tree.
+In the new design window, use these project editing commands.
 
 #. Choose New Layout or press Command+N. Enter a top cell, DBU in nm and initial layers, for example TOP, 0.5 and ``1/0 7/2``. Coordinates and dimensions must be multiples of this unit. Snapping can be changed separately. Older projects use 1 nm per DBU.
 #. Press B and drag or click opposite corners. Hold Shift for a square. Enter the lower left, width and height in nm to place or adjust a precise box. Press P to add polygon vertices and click the first vertex or press Return to finish.
@@ -73,6 +216,12 @@ Command+1 selects the inspection tool. Option+Command+I toggles the inspector.
 Press Command+2, then drag or pick two points to measure. Hold Shift to constrain
 the axis. With canvas focus use arrows to pan and Return to pick the center.
 Escape clears the selection. Shift+Command+D compares a second file.
+
+In a ``.ltkdesign`` window, finish the current shape, set visibility,
+then choose **Export & Tools** or press Cmd+3 to drag. Cmd+J accepts
+exact DBU bounds. The vector clip uses the current cell, child placements
+and project colors. A private temporary OASIS snapshot is removed after
+the export attempt. Saving GDSII or OASIS includes hidden layers too.
 
 **Windows x64** uses WPF and Fluent controls. Install the .NET 10 SDK,
 Rust with the MSVC toolchain and Visual Studio C++ build tools. In PowerShell
@@ -150,16 +299,16 @@ and 1,000,000 estimated contour vertices per side. Exceeding a comparison
 limit returns an error. Reduce large inputs with ``clip`` or ``extract``
 in the :doc:`command-line` guide.
 
-Enterprise Linux 8 preview
+Enterprise Linux 8
 --------------------------------------
 
-Version 0.7.0 adds a separate `EL8 x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.9.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
+Version 0.7.0 adds a separate `EL8 x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
 archive. It bundles a static musl engine. Install the distribution's GTK 3
-bindings with ``sudo dnf install python3 python3-gobject python3-cairo gtk3``.
+bindings with ``sudo dnf install python3 python3-gobject python3-cairo gtk3 librsvg2``.
 Extract the whole directory and launch ``./layouttk-viewer examples/sky130-inv.gds``.
 The compact shell supports cell and layer selection, pan, zoom, fit, preflight
-and comparison reports. Picking, the ruler and interactive difference navigation
-require the modern client. The shell uses system Python 3.6 on EL8. The library
+and comparison reports. The current GTK 3 preview also supports picking, Q edits, marker navigation
+and SVG clips. Use GTK 4 for the ruler and interactive comparison bookmarks. The shell uses system Python 3.6 on EL8. The library
 still requires 3.11+. See the
 `build instructions <https://github.com/zwh42/layouttk/blob/main/desktop/linux/README.md>`_.
 

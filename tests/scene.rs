@@ -354,3 +354,401 @@ fn candidate_budget_counts_raw_vertices_before_grid_collapse() {
     assert!((1..=200).contains(&frame.items.len()));
     assert!(frame.items.iter().all(|item| item.points.len() <= 22));
 }
+
+#[test]
+fn svg_uses_exact_array_members_even_when_the_view_has_only_proxies() {
+    use layouttk::{file_workflows::Window, hierarchy::scene::SvgOptions};
+    let mut layout = chip();
+    let array = Array {
+        columns: 10_000,
+        rows: 10_000,
+        column_step: point(20, 0),
+        row_step: point(0, 20),
+    };
+    layout
+        .add_element(
+            "TOP",
+            reference("DEVICE", point(0, 0), 0., Some(Repetition::Regular(array))),
+        )
+        .unwrap();
+    let index = SceneIndex::new(layout).unwrap();
+    let scene = index.render("TOP", [1, 1, 43, 28], None, 50., 100).unwrap();
+    assert!(scene.items.iter().any(|item| item.kind == "proxy"));
+    let window = Window::new(point(1, 1), point(43, 28)).unwrap();
+    let svg = index
+        .svg_clip("TOP", window, SvgOptions::default())
+        .unwrap();
+    assert_eq!(svg.report.paths, 6);
+    assert_eq!(svg.report.vertices, 24);
+    let xml = std::str::from_utf8(svg.as_bytes()).unwrap();
+    assert!(xml.contains("viewBox=\"0 0 42 27\""));
+    assert!(!xml.contains("proxy"));
+    assert!(
+        index
+            .svg_clip(
+                "TOP",
+                window,
+                SvgOptions {
+                    limit: 5,
+                    ..Default::default()
+                }
+            )
+            .is_err()
+    );
+    let empty = BTreeSet::new();
+    assert!(
+        index
+            .svg_clip(
+                "TOP",
+                window,
+                SvgOptions {
+                    layers: Some(&empty),
+                    ..Default::default()
+                }
+            )
+            .is_err()
+    );
+    let blank = Window::new(point(11, 11), point(19, 19)).unwrap();
+    assert!(index.svg_clip("TOP", blank, SvgOptions::default()).is_err());
+}
+
+#[test]
+fn svg_preserves_local_precision_and_escapes_display_text() {
+    use layouttk::{file_workflows::Window, hierarchy::scene::SvgOptions};
+    let mut layout = chip();
+    let base = 1_i64 << 60;
+    layout
+        .add_element("TOP", reference("DEVICE", point(base, -base), 0., None))
+        .unwrap();
+    layout
+        .add_element(
+            "TOP",
+            Element::Text {
+                layer: PIN,
+                origin: point(base + 7, -base + 4),
+                text: "<script>&".into(),
+                style: None,
+                text_reference: None,
+            },
+        )
+        .unwrap();
+    let index = SceneIndex::new(layout).unwrap();
+    let window = Window::new(point(base, -base), point(base + 20, -base + 30)).unwrap();
+    let svg = index
+        .svg_clip(
+            "TOP",
+            window,
+            SvgOptions {
+                transparent: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let xml = std::str::from_utf8(svg.as_bytes()).unwrap();
+    assert!(xml.contains("x=\"7\" y=\"26\""));
+    assert!(!xml.contains("<script>") && xml.contains("&lt;script&gt;&amp;"));
+    assert!(!xml.contains("background"));
+    let svg = index
+        .svg_clip(
+            "TOP",
+            window,
+            SvgOptions {
+                labels: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(svg.report.labels, 0);
+    assert!(
+        std::str::from_utf8(svg.as_bytes())
+            .unwrap()
+            .contains("M0,30L10,30L10,22L0,22Z")
+    );
+}
+/// Re-opened and incrementally updated views must agree even when their
+/// spatial trees split at different coordinates.
+fn matches_rebuild(scene: &SceneIndex) {
+    use layouttk::{file_workflows::Window, hierarchy::scene::SvgOptions};
+    let rebuilt = SceneIndex::new(scene.layout().clone()).unwrap();
+    let window = Window::new(point(-4000, -4000), point(4000, 4000)).unwrap();
+    for cell in &scene.layout().cells {
+        assert_eq!(
+            scene.bounds(&cell.name).unwrap(),
+            rebuilt.bounds(&cell.name).unwrap()
+        );
+        assert_eq!(
+            scene.cell_is_referenced(&cell.name),
+            scene.layout().cell_is_referenced(&cell.name)
+        );
+        for area in [
+            [-4000, -4000, 4000, 4000],
+            [0, 0, 200, 20],
+            [-110, 10, 0, 300],
+        ] {
+            let shapes = |index: &SceneIndex| {
+                let frame = index.render(&cell.name, area, None, 0.1, 10000).unwrap();
+                assert!(!frame.truncated);
+                let mut items = frame
+                    .items
+                    .into_iter()
+                    .map(|i| (i.path, i.cell, i.element, i.points, i.local_bounds))
+                    .collect::<Vec<_>>();
+                items.sort();
+                items
+            };
+            assert_eq!(shapes(scene), shapes(&rebuilt));
+        }
+        if scene.bounds(&cell.name).unwrap().is_some() {
+            let svg = |index: &SceneIndex| {
+                index
+                    .svg_clip(&cell.name, window, SvgOptions::default())
+                    .unwrap()
+                    .as_bytes()
+                    .to_vec()
+            };
+            assert!(svg(scene) == svg(&rebuilt), "SVG changed for {}", cell.name);
+        }
+    }
+}
+
+#[test]
+fn indexed_vertex_edits_move_repeated_polygons_across_branches_and_undo_exactly() {
+    use layouttk::polygon_edit::PolygonEdit;
+    let mut db = chip();
+    let record = db.cells[1].elements[0].clone();
+    db.cells[1].elements[0] = Element::Repeated {
+        element: Box::new(record),
+        array: Repetition::Offsets(vec![point(-30, 8), point(63, 39)]),
+    };
+    for i in 0..61 {
+        let x = i * 10 - 300;
+        db.add_element(
+            "DEVICE",
+            Element::Polygon {
+                layer: PIN,
+                points: vec![point(x, 10), point(x + 8, 10), point(x + 5, 25)],
+            },
+        )
+        .unwrap();
+    }
+    db.add_cell("PAIR").unwrap();
+    db.add_element("PAIR", reference("DEVICE", point(1, 7), 90.0, None))
+        .unwrap();
+    db.add_element("PAIR", reference("DEVICE", point(8, 0), 180.0, None))
+        .unwrap();
+    db.add_element("TOP", reference("PAIR", point(0, 10), 270.0, None))
+        .unwrap();
+    db.add_element("TOP", reference("DEVICE", point(9, 8), 0.0, None))
+        .unwrap();
+    let mut scene = SceneIndex::new(db.clone()).unwrap();
+    assert_eq!(
+        scene.dependencies("PAIR").unwrap().collect::<Vec<_>>(),
+        ["DEVICE"]
+    );
+    let mut history = Vec::new();
+    for x in [-980, 1171, -350, -80, 90, 10] {
+        let info = scene.polygon_info("DEVICE", 0).unwrap();
+        assert!(info.repeated && info.referenced);
+        let change = PolygonEdit::Replace {
+            cell: info.cell,
+            element: 0,
+            layer: info.layer,
+            expected: info.points,
+            points: vec![[x, -30], [x + 10, -30], [x + 15, 40], [x, 40]],
+        };
+        let guard = scene.stage_polygon(&change).unwrap();
+        matches_rebuild(guard.scene());
+        history.push(guard.commit());
+        assert!(scene.stage_polygon(&change).is_err());
+    }
+    let edited = scene.layout().clone();
+    assert!(scene.stage_replay(&history[0], true).is_err());
+    for delta in history.iter().rev() {
+        scene.stage_replay(delta, true).unwrap().commit();
+        matches_rebuild(&scene);
+    }
+    assert_eq!(scene.layout(), &db);
+    let mut other = SceneIndex::new(db).unwrap();
+    assert!(other.stage_replay(&history[0], false).is_err());
+    for delta in &history {
+        scene.stage_replay(delta, false).unwrap().commit();
+    }
+    assert_eq!(scene.layout(), &edited);
+    matches_rebuild(&scene);
+}
+
+#[test]
+fn rollback_reinstates_empty_ancestors_layer_memberships_and_deleted_record_numbers() {
+    use layouttk::{
+        file_workflows::Window, hierarchy::scene::SvgOptions, polygon_edit::PolygonEdit,
+    };
+    let mut db = chip();
+    db.add_element("TOP", reference("DEVICE", point(1, 2), 0.0, None))
+        .unwrap();
+    let mut scene = SceneIndex::new(db.clone()).unwrap();
+    let erase = PolygonEdit::Delete {
+        cell: "DEVICE".into(),
+        layer: [1, 0],
+        element: 0,
+        expected: scene.polygon_info("DEVICE", 0).unwrap().points,
+    };
+    let insert = PolygonEdit::Add {
+        cell: "DEVICE".into(),
+        layer: [1, 10],
+        points: vec![[10, 0], [12, 0], [11, 1]],
+    };
+    let has_pin = |scene: &SceneIndex| {
+        let window = Window::new(point(-10, -10), point(100, 100)).unwrap();
+        scene
+            .svg_clip(
+                "TOP",
+                window,
+                SvgOptions {
+                    layers: Some(&BTreeSet::from([PIN])),
+                    ..Default::default()
+                },
+            )
+            .is_ok()
+    };
+    {
+        let pending = scene.stage_polygon(&insert).unwrap();
+        assert!(has_pin(pending.scene()));
+    }
+    assert!(!has_pin(&scene));
+    let removal = scene.stage_polygon(&erase).unwrap().commit();
+    assert_eq!(scene.bounds("TOP").unwrap(), None);
+    let added = scene.stage_polygon(&insert).unwrap().commit();
+    assert_eq!(scene.bounds("TOP").unwrap(), Some([11, 2, 13, 3]));
+    drop(scene.stage_replay(&added, true).unwrap());
+    assert!(has_pin(&scene));
+    scene.stage_replay(&added, true).unwrap().commit();
+    scene.stage_replay(&removal, true).unwrap().commit();
+    assert_eq!(scene.layout(), &db);
+    let first = scene.stage_polygon(&insert).unwrap().commit();
+    let second = scene.stage_polygon(&erase).unwrap().commit();
+    assert_eq!(scene.polygon_info("DEVICE", 0).unwrap().layer, [1, 10]);
+    matches_rebuild(&scene);
+    scene.stage_replay(&second, true).unwrap().commit();
+    assert_eq!(scene.polygon_info("DEVICE", 1).unwrap().layer, [1, 10]);
+    scene.stage_replay(&first, true).unwrap().commit();
+    assert_eq!(scene.layout(), &db);
+    matches_rebuild(&scene);
+}
+
+#[test]
+fn overflow_in_a_grandparent_leaves_the_old_index_and_history_usable() {
+    use layouttk::polygon_edit::PolygonEdit;
+    let mut db = chip();
+    db.add_cell("MID").unwrap();
+    db.add_element("MID", reference("DEVICE", point(10, 0), 0.0, None))
+        .unwrap();
+    db.add_element("TOP", reference("MID", point(i64::MAX - 20, 0), 0.0, None))
+        .unwrap();
+    let mut scene = SceneIndex::new(db.clone()).unwrap();
+    let old = scene.bounds("TOP").unwrap();
+    let replace = |expected, width| PolygonEdit::Replace {
+        cell: "DEVICE".into(),
+        layer: [1, 0],
+        element: 0,
+        expected,
+        points: vec![[0, 0], [width, 0], [width, 8], [0, 8]],
+    };
+    let ring = scene.polygon_info("DEVICE", 0).unwrap().points;
+    let saved = scene.stage_polygon(&replace(ring, 9)).unwrap().commit();
+    let short = scene.polygon_info("DEVICE", 0).unwrap().points;
+    assert!(scene.stage_polygon(&replace(short.clone(), 11)).is_err());
+    assert_eq!(scene.polygon_info("DEVICE", 0).unwrap().points, short);
+    assert_eq!(scene.bounds("MID").unwrap(), Some([10, 0, 19, 8]));
+    assert_eq!(scene.bounds("TOP").unwrap().unwrap()[2], i64::MAX - 1);
+    scene.stage_replay(&saved, true).unwrap().commit();
+    assert_eq!(scene.layout(), &db);
+    assert_eq!(scene.bounds("TOP").unwrap(), old);
+}
+
+#[test]
+fn selected_layer_reviews_keep_references_palette_and_counts_without_permitting_edits() {
+    use layouttk::{Format, layer_scan::LayerScan, polygon_edit::PolygonEdit};
+    let mut source = chip();
+    source
+        .add_element("TOP", reference("DEVICE", point(12, 0), 90.0, None))
+        .unwrap();
+    source
+        .add_element(
+            "DEVICE",
+            Element::Polygon {
+                layer: PIN,
+                points: vec![point(3, 4), point(4, 6), point(3, 7)],
+            },
+        )
+        .unwrap();
+    let all = SceneIndex::new(source.clone()).unwrap();
+    for format in [Format::Gdsii, Format::Oasis] {
+        let mut data = Vec::new();
+        layouttk::write_to(&source, &mut data, format).unwrap();
+        let read = |layers: &[Layer], budget| {
+            SceneIndex::read_layers(data.as_slice(), &layers.iter().copied().collect(), budget)
+        };
+        let budget = 16 * 1024;
+        assert!(LayerScan::read_from(data.as_slice(), 0).is_err());
+        assert!(LayerScan::read_from(&data[..data.len() - 3], budget).is_err());
+        assert!(read(&[PIN], 1).is_err());
+        assert!(read(&[], budget).is_err());
+        assert!(
+            read(
+                &[
+                    PIN,
+                    Layer {
+                        number: 2,
+                        datatype: 0
+                    }
+                ],
+                budget
+            )
+            .is_err()
+        );
+        let mut subset = read(&[PIN], budget).unwrap();
+        let counts = LayerScan::read_from(data.as_slice(), budget).unwrap();
+        assert_eq!(Some(&counts), subset.layer_scan());
+        assert_eq!(counts.layers.len(), 2);
+        assert_eq!(counts.layers[1].layer, PIN);
+        assert_eq!(counts.layers[1].shapes, 1);
+        assert_eq!(counts.references, 1);
+        assert_eq!(counts.top_cells, ["TOP"]);
+        assert_eq!(
+            subset
+                .layout()
+                .cells
+                .iter()
+                .map(|cell| cell.elements.len())
+                .sum::<usize>(),
+            2
+        );
+        assert_eq!(
+            subset.layer_view(None).unwrap().layers()[0].color(),
+            all.layer_view(None).unwrap().layers()[1].color()
+        );
+        let add = PolygonEdit::Add {
+            cell: "DEVICE".into(),
+            layer: [1, 0],
+            points: vec![[0, 0], [2, 0], [2, 3]],
+        };
+        assert!(subset.stage_polygon(&add).is_err());
+    }
+}
+
+#[test]
+fn scan_does_not_charge_omitted_gds_polygons_and_still_checks_them() {
+    use layouttk::{Format, layer_scan::LayerScan};
+    let mut source = chip();
+    let poly = source.cells[1].elements[0].clone();
+    source.cells[1].elements.resize(5000, poly);
+    let mut data = Vec::new();
+    layouttk::write_to(&source, &mut data, Format::Gdsii).unwrap();
+    let scan = LayerScan::read_from(data.as_slice(), 4096).unwrap();
+    assert_eq!(scan.layers[0].shapes, 5000);
+    assert!(SceneIndex::read_layers(data.as_slice(), &BTreeSet::from([CORE]), 4096).is_err());
+    // Change the last X in one BOUNDARY so its ring no longer closes.
+    let start = data.windows(4).position(|r| r == [0, 44, 16, 3]).unwrap();
+    data[start + 4 + 4 * 8 + 3] = 1;
+    assert!(LayerScan::read_from(data.as_slice(), 4096).is_err());
+}

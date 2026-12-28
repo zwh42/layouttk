@@ -1,0 +1,3 @@
+Derived from the public SKY130 inverter. Review example only.
+Moved vertex 3 of stored element 13 on 65/20 by +10 nm in X.
+Do not substitute for a characterized cell or send for fabrication.

@@ -18,6 +18,7 @@ def companion(filename, source):
 
 
 EXAMPLE = companion("examples/openebl-mzi.oas", "../tests/fixtures/public_layouts/openebl-mzi.oas")
+INVERTER = companion("examples/sky130-inv.gds", "../tests/fixtures/public_layouts/sky130-inv.gds")
 
 
 class Engine:
@@ -32,7 +33,7 @@ class Engine:
     def request(self, op, callback, **params):
         """Only the newest queued frame matters, including during a drag."""
         self.serial += 1
-        if op in ("frame", "open"):
+        if op in ("frame", "open", "open_layers", "scan_layers", "new_layout"):
             self.queue = deque(job for job in self.queue if job[0]["op"] != "frame")
         self.queue.append((dict(id=self.serial, op=op, **params), callback))
         self._next()

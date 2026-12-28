@@ -1,0 +1,18 @@
+<Window x:Class="Layouttk.AreaDialog" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Go to area or export SVG" WindowStartupLocation="CenterOwner"
+        Width="520" MinWidth="442" SizeToContent="Height" UseLayoutRounding="True">
+    <StackPanel Margin="20">
+        <TextBlock Name="CellInfo" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Margin="0,12,0,6" Text="Lower-left and upper-right in DBU (x₀, y₀, x₁, y₁)" TextWrapping="Wrap"/>
+        <TextBox Name="Coordinates" FontSize="14" Padding="6,4" TextChanged="Validate"
+                 AutomationProperties.Name="Window coordinates in DBU"/>
+        <TextBlock Name="Notice" Margin="0,6,0,14" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button IsCancel="True" Content="Cancel" Padding="14,5"/>
+            <Button Name="Export" Content="Export SVG…" Click="Accept" Margin="10,0" Padding="14,5"/>
+            <Button Name="Zoom" IsDefault="True" Content="Zoom to area" Click="Accept" Padding="14,5"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

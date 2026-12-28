@@ -31,11 +31,16 @@ pub mod gds_tools;
 pub mod geometry;
 #[cfg(doc)]
 pub mod guides;
+mod gzip;
 pub mod hierarchy;
+pub mod layer_scan;
+pub mod layer_view;
 #[cfg(feature = "maintenance")]
 pub mod maintenance;
+pub mod markers;
 mod model;
 pub mod paths;
+pub mod polygon_edit;
 #[cfg(feature = "python")]
 mod python_arrays;
 #[cfg(feature = "python")]
@@ -45,6 +50,8 @@ mod python_geometry;
 #[cfg(feature = "python")]
 mod python_paths;
 mod resample;
+#[cfg(any(feature = "cli", feature = "python"))]
+pub mod skill;
 pub use resample::GridRounding;
 mod oasis;
 #[cfg(feature = "python")]
@@ -102,6 +109,11 @@ pub enum Format {
 }
 impl Format {
     pub fn from_path(path: &Path) -> Result<Self> {
+        let path = if gzip::compressed(path) {
+            Path::new(path.file_stem().unwrap_or_default())
+        } else {
+            path
+        };
         path.extension()
             .and_then(|e| e.to_str())
             .unwrap_or_default()
@@ -120,6 +132,8 @@ impl std::str::FromStr for Format {
     }
 }
 
+/// Maximum uncompressed bytes in a gzip-wrapped layout, across all members.
+pub const GZIP_LIMIT: usize = 512 * 1024 * 1024;
 pub const DEFAULT_OAS_BUDGET: usize = 512 * 1024 * 1024;
 pub(crate) type ElementFilter<'a> = dyn FnMut(usize, &Element) -> Result<bool> + 'a;
 
@@ -184,10 +198,64 @@ impl ReadOptions<'_> {
         selected_cells: Option<&[bool]>,
         filter: &mut ElementFilter<'_>,
     ) -> Result<(Layout, Format)> {
-        let mut reader = BufReader::new(reader);
+        self.read_bounded_cells(
+            reader,
+            allow_external_references,
+            selected_cells,
+            filter,
+            None,
+        )
+    }
+
+    fn read_bounded_cells(
+        self,
+        reader: impl Read,
+        allow_external_references: bool,
+        selected_cells: Option<&[bool]>,
+        filter: &mut ElementFilter<'_>,
+        gds_budget: Option<usize>,
+    ) -> Result<(Layout, Format)> {
+        let mut reader = BufReader::with_capacity(64 * 1024, reader);
         // Read exactly four bytes even on pipes or one-byte-at-a-time readers.
         let mut header = [0; 4];
         reader.read_exact(&mut header)?;
+        if header.starts_with(&[0x1f, 0x8b]) {
+            let decoded = gzip::Limited {
+                inner: flate2::read::MultiGzDecoder::new(
+                    std::io::Cursor::new(header).chain(reader),
+                ),
+                remaining: GZIP_LIMIT,
+            };
+            let mut decoded = BufReader::new(decoded);
+            decoded.read_exact(&mut header)?;
+            return self.decode(
+                header,
+                decoded,
+                allow_external_references,
+                selected_cells,
+                filter,
+                gds_budget,
+            );
+        }
+        self.decode(
+            header,
+            reader,
+            allow_external_references,
+            selected_cells,
+            filter,
+            gds_budget,
+        )
+    }
+
+    fn decode(
+        self,
+        header: [u8; 4],
+        reader: impl Read,
+        allow_external_references: bool,
+        selected_cells: Option<&[bool]>,
+        filter: &mut ElementFilter<'_>,
+        gds_budget: Option<usize>,
+    ) -> Result<(Layout, Format)> {
         let input = header.as_slice().chain(reader);
         let format = match header {
             [0, 6, 0, 2] => Format::Gdsii,
@@ -199,7 +267,7 @@ impl ReadOptions<'_> {
             }
         };
         let layout = match format {
-            Format::Gdsii => gds::read_filtered(input, self.layers, filter)?,
+            Format::Gdsii => gds::read_filtered(input, self.layers, filter, gds_budget)?,
             Format::Oasis => oasis::read_filtered_cells(
                 input,
                 self.layers,
@@ -263,14 +331,26 @@ fn write_atomic(layout: &Layout, path: &Path, compressed: bool) -> Result<()> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
-    if compressed {
-        if !matches!(format, Format::Oasis) {
-            return Err(Error::invalid("expected an OASIS output"));
+    let encode = |writer: &mut dyn Write| -> Result<()> {
+        if compressed {
+            if !matches!(format, Format::Oasis) {
+                return Err(Error::invalid("expected an OASIS output"));
+            }
+            layout.validate()?;
+            oasis::write_compressed(layout, writer, flate2::Compression::best())
+        } else {
+            write_to(layout, writer, format)
         }
-        layout.validate()?;
-        oasis::write_compressed(layout, tmp.as_file_mut(), flate2::Compression::best())?;
+    };
+    if gzip::compressed(path) {
+        let mut stream = gzip::Limited {
+            inner: flate2::write::GzEncoder::new(tmp.as_file_mut(), flate2::Compression::fast()),
+            remaining: GZIP_LIMIT,
+        };
+        encode(&mut stream)?;
+        stream.inner.finish()?;
     } else {
-        write_to(layout, tmp.as_file_mut(), format)?;
+        encode(tmp.as_file_mut())?;
     }
     tmp.persist(path).map_err(|e| e.error)?;
     Ok(())

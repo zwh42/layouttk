@@ -1,6 +1,9 @@
 //! Queries and edits on cell definitions and placed geometry.
 //! Array vectors are expressed in the containing cell, before outer transforms.
 pub mod audit;
+mod gds_expansion;
+mod variants;
+pub use gds_expansion::GdsExpansion;
 pub mod scene;
 pub mod select;
 mod tables;
@@ -411,6 +414,57 @@ impl Layout {
                 added.name_properties = props;
             }
         }
+        Ok(())
+    }
+
+    /// Replace one stored label in its defining cell, including every repetition
+    /// and instance of that record. Check the old value before changing anything.
+    /// Explicit OASIS TEXTSTRING bindings cannot be detached by this operation.
+    pub fn replace_label(
+        &mut self,
+        cell: &str,
+        element: usize,
+        expected: &str,
+        text: &str,
+    ) -> Result<()> {
+        let record = self
+            .cells
+            .iter_mut()
+            .find(|c| c.name == cell)
+            .ok_or_else(|| Error::invalid(format!("unknown cell {cell:?}")))?
+            .elements
+            .get_mut(element)
+            .ok_or_else(|| Error::invalid(format!("no element {element} in cell {cell:?}")))?;
+        let base = match record.unadorned_mut() {
+            Element::Repeated { element, .. } => element.as_mut(),
+            base => base,
+        };
+        let Element::Text {
+            text: old,
+            text_reference,
+            ..
+        } = base
+        else {
+            return Err(Error::invalid(format!(
+                "element {element} in {cell:?} is not a text label"
+            )));
+        };
+        if old != expected {
+            return Err(Error::invalid(format!(
+                "label mismatch at {cell:?} element {element}"
+            )));
+        }
+        if text_reference.is_some() && text != old {
+            return Err(Error::invalid(format!(
+                "label at {cell:?} element {element} has an explicit OASIS TEXTSTRING reference"
+            )));
+        }
+        if text.is_empty() || text.contains('\0') {
+            return Err(Error::invalid(
+                "replacement label must be nonempty and contain no NUL",
+            ));
+        }
+        text.clone_into(old);
         Ok(())
     }
 

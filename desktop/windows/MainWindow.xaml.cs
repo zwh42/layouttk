@@ -14,18 +14,25 @@ public partial class MainWindow : Window
     {
         public Brush Color { get; } = color;
         public string Label => $"{layer}   {layer.Name}".TrimEnd();
-        public bool Shown { get; set; } = true;
+        public bool Shown { get; set; } = layer.Visible;
         public uint[] Pair => [layer.Number, layer.Datatype];
+        public bool Matches(HashSet<string> pairs, string[] names) =>
+            pairs.Contains(layer.ToString()) || pairs.Contains($"{layer.Number}") || pairs.Contains($"{layer.Number}/") ||
+            names.Any(n => layer.Name?.Contains(n, StringComparison.OrdinalIgnoreCase) == true);
     }
 
     private readonly Engine engine = new();
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(28) };
     private Dictionary<string, Cell> cells = [];
     private LayerRow[] layers = [];
+    private bool filteringLayers;
     private readonly Dictionary<string, string?> parent = [];
     private Cell? active;
+    private long[]? lastArea;
+    private Item? label;
     private long revision;
     private bool busy;
+    private bool readOnly;
     private bool rendering;
     private bool closing;
     private bool smoke;
@@ -33,10 +40,17 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var work = SystemParameters.WorkArea;
+        Width = Math.Clamp(work.Width - 24, MinWidth, Width);
+        Height = Math.Clamp(work.Height - 24, MinHeight, Height);
         Canvas.ViewChanged += QueueFrame;
         Canvas.StatusChanged += s => Pointer.Text = s;
         Canvas.SelectionChanged += Inspect;
-        Example.Visibility = Engine.Example == null ? Visibility.Collapsed : Visibility.Visible;
+        Canvas.ClipRequested += ExportSvg;
+        Canvas.CommitDraft += AddPolygon;
+        Canvas.DraftChanged += UpdateDraft;
+        PhotonicsMenu.IsEnabled = Engine.Example != null;
+        InverterMenu.IsEnabled = Engine.Inverter != null;
         refresh.Tick += Render;
     }
 
@@ -72,7 +86,7 @@ public partial class MainWindow : Window
     {
         var picker = new OpenFileDialog {
             Title = title,
-            Filter = "GDSII and OASIS|*.gds;*.gds2;*.gdsii;*.oas;*.oasis|All files|*.*"
+            Filter = "GDSII and OASIS|*.gds;*.gds2;*.gdsii;*.oas;*.oasis;*.gds.gz;*.gds2.gz;*.gdsii.gz;*.oas.gz;*.oasis.gz|All files|*.*"
         };
         return picker.ShowDialog(this) == true ? picker.FileName : null;
     }
@@ -80,6 +94,38 @@ public partial class MainWindow : Window
     private async void OpenClicked(object sender, RoutedEventArgs e)
     {
         if (!busy && Browse("Open layout") is string file) await Open(file);
+    }
+
+    private async void OpenLayersClicked(object sender, RoutedEventArgs e)
+    {
+        if (!busy && Browse("Open selected layers") is string file) await Open(file, selectedLayers: true);
+    }
+
+    private async void NewClicked(object sender, RoutedEventArgs e)
+    {
+        bool created = false;
+        await Run("Creating layout…", async () =>
+        {
+            if (!ConfirmDiscard()) return;
+            var next = await engine.NewLayout(modified);
+            if (closing) return;
+            LoadDocument("Untitled.gds", next);
+            created = true;
+        });
+        if (!created || closing) return;
+        PolygonButton.IsChecked = true;
+        TogglePolygon(sender, e);
+    }
+
+    private void ShowExamples(object sender, RoutedEventArgs e)
+    {
+        Example.ContextMenu.PlacementTarget = Example;
+        Example.ContextMenu.IsOpen = true;
+    }
+
+    private async void InverterClicked(object sender, RoutedEventArgs e)
+    {
+        if (Engine.Inverter is string file) await Open(file, 13);
     }
 
     private async void ExampleClicked(object sender, RoutedEventArgs e)
@@ -97,7 +143,7 @@ public partial class MainWindow : Window
     {
         if (busy || closing) return;
         busy = true;
-        OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = false;
+        NewButton.IsEnabled = OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = false;
         Workspace.IsEnabled = Analysis.IsEnabled = Tools.IsEnabled = false;
         refresh.Stop();
         revision++;
@@ -111,49 +157,71 @@ public partial class MainWindow : Window
         finally
         {
             busy = false;
-            OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = Workspace.IsEnabled = true;
-            Analysis.IsEnabled = Tools.IsEnabled = active != null;
+            NewButton.IsEnabled = OpenButton.IsEnabled = Welcome.IsEnabled = Example.IsEnabled = Workspace.IsEnabled = true;
+            Analysis.IsEnabled = active != null && !readOnly;
+            Tools.IsEnabled = active != null;
             if (!closing) QueueFrame();
         }
     }
 
-    private Task Open(string file) => Run($"Opening {Path.GetFileName(file)}…", async () =>
+    private Task Open(string file, int? selectElement = null, bool selectedLayers = false) => Run($"Opening {Path.GetFileName(file)}…", async () =>
     {
-        var next = await engine.Open(file);
-        if (!closing) LoadDocument(file, next);
+        if (!ConfirmDiscard()) return;
+        Document next;
+        if (selectedLayers || new System.IO.FileInfo(file).Length > 512L * 1024 * 1024)
+        {
+            Status.Text = "Scanning layers…";
+            var scan = await engine.ScanLayers(file);
+            if (closing) return;
+            if (scan.Layers.Length == 0) throw new InvalidDataException("No layers to load.");
+            var dialog = new LayerChoiceDialog(file, scan) { Owner = this };
+            if (dialog.ShowDialog() != true || closing) return;
+            Status.Text = "Opening selected layers…";
+            next = await engine.OpenLayers(file, dialog.Selection, scan.Stamp, modified);
+        }
+        else next = await engine.Open(file, modified);
+        if (closing) return;
+        LoadDocument(file, next);
+        if (!readOnly && active != null && selectElement is int id)
+            Canvas.FocusPolygon(active.Name, id);
     });
 
     private void LoadDocument(string file, Document doc)
     {
         active = null;
-        Title = $"{Path.GetFileName(file)} — layouttk";
-        FileInfo.Text = $"{Path.GetFileName(file)}\n{doc.DbuNm:G8} nm/DBU\n" +
+        lastArea = null;
+        CopyGzip.IsChecked = file.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);
+        var ext = Path.GetExtension(CopyGzip.IsChecked == true ? Path.GetFileNameWithoutExtension(file) : file);
+        CopyFormat.SelectedIndex = ext.StartsWith(".gds", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+        ExpandGroups.IsChecked = false;
+        AnchorText.IsChecked = false;
+        readOnly = doc.ReadOnly;
+        CopyPanel.Visibility = readOnly ? Visibility.Collapsed : Visibility.Visible;
+        CopyPanel.IsExpanded = false;
+        PolygonButton.IsEnabled = !readOnly;
+        Title = (readOnly ? "Selected layers · Read-only · " : "") + $"{Path.GetFileName(file)} — layouttk";
+        FileInfo.Text = (readOnly ? "Selected layers · Read-only\n" : "") +
+            $"{Path.GetFileName(file)}\n{doc.DbuNm:G8} nm/DBU\n" +
             $"{doc.Cells.Length:N0} cells    {doc.Layers.Length:N0} layers";
         FileInfo.ToolTip = file;
+        documentPath = file;
+        dbuNm = doc.DbuNm;
+        dbuPm = doc.DbuPm;
+        editRevision = 0;
+        SetHistory(false, false, false);
         Welcome.Visibility = Visibility.Collapsed;
         Workspace.Visibility = Visibility.Visible;
         Workspace.UpdateLayout();
         Canvas.SetDocument(doc);
-        MeasureButton.IsChecked = false;
+        SvgButton.IsChecked = MeasureButton.IsChecked = PolygonButton.IsChecked = false;
         Canvas.MeasureTool(false);
         Canvas.ClearFrame();
         Pointer.Text = Scale.Text = "";
-        layers = doc.Layers.Select((l, i) => new LayerRow(l, LayoutCanvas.Swatch(i))).ToArray();
-        Layers.ItemsSource = layers;
+        layers = doc.Layers.Select((l, i) => new LayerRow(l, LayoutCanvas.Swatch(l, i))).ToArray();
+        LayerQuery.Clear();
+        FilterLayers();
         cells = doc.Cells.ToDictionary(c => c.Name);
-        Cells.Items.Clear();
-        parent.Clear();
-        foreach (string name in doc.TopCells)
-        {
-            Cells.Items.Add(Node(name));
-            parent.Add(name, null);
-        }
-        // One path per definition lets a text bookmark reach a nested cell without
-        // eagerly materializing the potentially huge expanded instance tree.
-        var queue = new Queue<string>(doc.TopCells);
-        while (queue.TryDequeue(out var name))
-            foreach (var child in cells[name].Dependencies)
-                if (parent.TryAdd(child, name)) queue.Enqueue(child);
+        ResetTree(doc.TopCells);
         if (Cells.Items.Count > 0)
         {
             SelectCell(cells[doc.TopCells[0]]);
@@ -165,6 +233,22 @@ public partial class MainWindow : Window
             Report.Text = "The document has no top cells.";
             Locations.Children.Clear();
         }
+    }
+
+    private void ResetTree(string[] roots)
+    {
+        Cells.Items.Clear();
+        parent.Clear();
+        foreach (string name in roots)
+        {
+            Cells.Items.Add(Node(name));
+            parent.Add(name, null);
+        }
+        // One route per definition without expanding the instance tree.
+        var queue = new Queue<string>(roots);
+        while (queue.TryDequeue(out var name))
+            foreach (var child in cells[name].Dependencies)
+                if (parent.TryAdd(child, name)) queue.Enqueue(child);
     }
 
     private TreeViewItem Node(string name)
@@ -184,21 +268,68 @@ public partial class MainWindow : Window
             node.Items.Add(Node(child));
     }
 
+    private async void LoadMarkers(object sender, RoutedEventArgs e)
+    {
+        if (busy || active == null) return;
+        var dialog = new OpenFileDialog { Title = "Load KLayout markers", Filter = "KLayout report|*.lyrdb" };
+        if (dialog.ShowDialog(this) == true) await ReadMarkers(dialog.FileName, 0);
+    }
+
+    private Task ReadMarkers(string path, int offset) => Run("Reading KLayout markers…", async () =>
+    {
+        var page = await engine.Markers(path, offset);
+        if (closing) return;
+        ReportTitle.Text = Path.GetFileName(path);
+        Report.Text = $"{page.Located} located · {page.Unlocated} not located\n" +
+            $"{page.UnmatchedCells} unmatched · {page.UnsupportedValues} unsupported values\n" +
+            "Check the report revision. Locations are cell-local. Layer visibility is preserved.";
+        Locations.Children.Clear();
+        if (offset > 0 || page.NextOffset != null)
+        {
+            var pages = new WrapPanel();
+            void Add(string title, int target)
+            {
+                var button = new Button { Content = title, Margin = new Thickness(0, 6, 6, 0) };
+                button.Click += async (_, _) => await ReadMarkers(path, target);
+                pages.Children.Add(button);
+            }
+            if (offset > 0) Add("Previous", Math.Max(0, offset - 128));
+            if (page.NextOffset is int next) Add("Next", next);
+            Locations.Children.Add(pages);
+        }
+        foreach (var location in page.Locations) AddLocation(location);
+    });
+
+    private void AddLocation(Location location)
+    {
+        var jump = new Button { Content = new TextBlock { Text = location.Description,
+            TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 6, 0, 0) };
+        jump.Click += (_, _) => Jump(location);
+        Locations.Children.Add(jump);
+    }
+
     private void Jump(Location location)
     {
+        if (!LeaveDraft()) return;
+        if (active?.Name != location.Cell) lastArea = null;
+        active = cells[location.Cell];
+        Canvas.Reset(active.Bounds);
+        SelectNode(location.Cell);
+        Canvas.Fit(location.Bounds);
+    }
+
+    private void SelectNode(string cell)
+    {
         var path = new Stack<string>();
-        for (string? name = location.Cell; name != null; name = parent[name]) path.Push(name);
+        for (string? name = cell; name != null; name = parent[name]) path.Push(name);
         var items = Cells.Items;
         while (path.TryPop(out var name))
         {
             var node = items.Cast<TreeViewItem>().First(n => (string)n.Tag == name);
             if (path.Count == 0)
             {
-                active = cells[name];
-                Canvas.Reset(active.Bounds);
                 node.IsSelected = true;
                 node.BringIntoView();
-                Canvas.Fit(location.Bounds);
                 return;
             }
             Expand(node);
@@ -210,32 +341,50 @@ public partial class MainWindow : Window
     private void TreeSelection(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (e.NewValue is TreeViewItem { Tag: string name } && cells.TryGetValue(name, out var cell) && cell != active)
+        {
+            if (!LeaveDraft())
+            {
+                if (e.OldValue is TreeViewItem old) old.IsSelected = true;
+                return;
+            }
             SelectCell(cell);
+        }
     }
 
     private void SelectCell(Cell cell)
     {
+        if (cell.Name != active?.Name) lastArea = null;
         active = cell;
         Canvas.Reset(cell.Bounds);
-        ReportTitle.Text = "Checks";
-        Report.Text = "Compare this cell with another layout or preflight the document for conversion.";
+        ReportTitle.Text = readOnly ? "Selected layers" : "Checks";
+        Report.Text = readOnly ? "Open the complete file to edit, check or save a layout copy." :
+            "Compare this cell with another layout or preflight the document for conversion.";
         Locations.Children.Clear();
     }
 
     private void Inspect(Item? item)
     {
+        polygon = !readOnly && item?.Kind == "polygon" ? item : null;
+        PolygonActions.Visibility = polygon != null ? Visibility.Visible : Visibility.Collapsed;
+        label = !readOnly && item?.Text != null ? item : null;
+        EditPanel.Visibility = label != null ? Visibility.Visible : Visibility.Collapsed;
+        ChangeLabel.IsChecked = false;
+        Replacement.Text = label?.Text ?? "";
+        if (label != null) CopyPanel.IsExpanded = true;
         if (item == null)
         {
-            Selection.Text = "Click a shape to see its source cell and instance path.";
+            Selection.Text = readOnly ? "Click to inspect. Use Ctrl+3 to export an SVG clip." :
+                "Click to inspect. Press P to draw a polygon or Q to edit the selected polygon.";
             return;
         }
         string text = item.Text != null ? $"\n{item.Text}" : "";
         string local = item.LocalBounds is [var x0, var y0, var x1, var y1]
             ? $"\n\nLocal bounds · DBU\n({x0}, {y0}) → ({x1}, {y1})" : "";
         Selection.Text = $"{item.Kind}   {item.Layer[0]}/{item.Layer[1]}{text}\n" +
-            $"{item.Cell} · element {item.Element}\n{item.Path}{local}\n\n" +
+            (readOnly ? item.Cell : $"{item.Cell} · element {item.Element}\n{item.Path}") + $"{local}\n\n" +
             $"Placed bounds · DBU\n({item.Points.Min(p => p[0])}, {item.Points.Min(p => p[1])}) → " +
             $"({item.Points.Max(p => p[0])}, {item.Points.Max(p => p[1])})";
+        if (Canvas.Overlap > 1) Selection.Text += $"\n\n{Canvas.Overlap} hits · Space selects next";
     }
 
     private void QueueFrame()
@@ -295,12 +444,71 @@ public partial class MainWindow : Window
         QueueFrame();
     }
 
+    private void ClearLayerQuery(object sender, RoutedEventArgs e) => LayerQuery.Clear();
+
+    private void LayerSearchChanged(object sender, TextChangedEventArgs e) => FilterLayers();
+
+    private void FilterLayers()
+    {
+        if (Layers == null) return;
+        var terms = LayerQuery.Text.Replace(',', ' ').Replace('，', ' ')
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var numeric = terms.Where(t => t.All(c => char.IsAsciiDigit(c) || c == '/')).ToHashSet();
+        var names = terms.Where(t => !numeric.Contains(t)).ToArray();
+        filteringLayers = terms.Length > 0;
+        var matches = filteringLayers ? layers.Where(l => l.Matches(numeric, names)).ToArray() : layers;
+        Layers.ItemsSource = matches;
+        LayerHint.Visibility = LayerQuery.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LayerSummary.Visibility = LayerQuery.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MatchCount.Text = $"{matches.Length}";
+        OnlyLayers.Content = filteringLayers ? "Only" : "All";
+        HideLayers.Content = filteringLayers ? "Hide" : "None";
+        OnlyLayers.IsEnabled = HideLayers.IsEnabled = matches.Length > 0;
+    }
+
     private void Reveal(bool show)
     {
-        foreach (var layer in layers) layer.Shown = show;
+        if (Layers.ItemsSource is not LayerRow[] matches || matches.Length == 0) return;
+        if (show) foreach (var layer in layers) layer.Shown = false;
+        foreach (var layer in matches) layer.Shown = show;
         Layers.Items.Refresh();
         Canvas.ClearFrame();
         QueueFrame();
+        Canvas.Focus();
+    }
+
+    private Task ApplyLayers(string? path) => Run("Updating layer view…", async () => {
+        var view = await engine.LoadLayers(path);
+        layers = view.Layers.Select((l, i) => new LayerRow(l, LayoutCanvas.Swatch(l, i))).ToArray();
+        LayerQuery.Clear();
+        FilterLayers();
+        Canvas.SetColors(view.Layers);
+        Canvas.ClearFrame();
+        ReportTitle.Text = "Layer view";
+        Report.Text = path == null ? "Default colors and visibility" :
+            $"{Path.GetFileName(path)} · {view.Matched}/{layers.Length} matched · {view.Unused} unused";
+        Locations.Children.Clear();
+    });
+
+    private async void LoadLayers(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFileDialog { Filter = "KLayout layer view|*.lyp" };
+        if (picker.ShowDialog(this) == true) await ApplyLayers(picker.FileName);
+    }
+
+    private async void ResetLayers(object sender, RoutedEventArgs e) => await ApplyLayers(null);
+
+    private async void SaveLayers(object sender, RoutedEventArgs e)
+    {
+        var picker = new SaveFileDialog { Filter = "KLayout layer view|*.lyp", DefaultExt = ".lyp",
+            FileName = "review.lyp", Title = "Save new layer view", OverwritePrompt = false };
+        if (picker.ShowDialog(this) != true) return;
+        await Run("Saving layer view…", async () => {
+            await engine.ExportLayers(picker.FileName, layers.Where(l => l.Shown).Select(l => l.Pair).ToArray());
+            ReportTitle.Text = "Saved layer view";
+            Report.Text = picker.FileName;
+            Locations.Children.Clear();
+        });
     }
 
     private void ShowAll(object sender, RoutedEventArgs e) => Reveal(true);
@@ -310,21 +518,112 @@ public partial class MainWindow : Window
     private void FitClicked(object sender, RoutedEventArgs e) => Canvas.Fit();
     private void ToggleMeasure(object sender, RoutedEventArgs e)
     {
+        if (!LeaveDraft()) { MeasureButton.IsChecked = false; return; }
+        SvgButton.IsChecked = false;
         Canvas.MeasureTool(MeasureButton.IsChecked == true);
         Canvas.Focus();
+    }
+
+    private void ToggleSvg(object sender, RoutedEventArgs e)
+    {
+        if (!LeaveDraft()) { SvgButton.IsChecked = false; return; }
+        MeasureButton.IsChecked = false;
+        Canvas.MeasureTool(false, SvgButton.IsChecked == true);
+        Canvas.Focus();
+        if (SvgButton.IsChecked == true) Status.Text = "Drag to export visible layers · Esc to cancel";
+    }
+
+    private void EnterArea(object sender, RoutedEventArgs e)
+    {
+        if (active == null || busy) return;
+        if (Canvas.DraftCount > 0)
+        {
+            Status.Text = "Finish the polygon or press Esc before changing the view.";
+            return;
+        }
+        var dialog = new AreaDialog(active.Name, dbuNm, layers.Count(l => l.Shown),
+                                    lastArea ?? Canvas.Snapshot.Window()) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Area is not long[] area) return;
+        lastArea = area;
+        if (dialog.ExportRequested) ExportSvg(area);
+        else
+        {
+            LeaveDraft(true);
+            MeasureButton.IsChecked = SvgButton.IsChecked = false;
+            Canvas.MeasureTool(false);
+            Canvas.Fit(area);
+            Canvas.Focus();
+        }
+    }
+
+    private async void ExportSvg(long[] window)
+    {
+        if (active == null || busy) return;
+        lastArea = window;
+        var cell = active.Name;
+        var visible = layers.Where(l => l.Shown).Select(l => l.Pair).ToArray();
+        if (visible.Length == 0)
+        {
+            MessageBox.Show(this, "Select at least one visible layer.", "SVG Clip");
+            return;
+        }
+        var picker = new SaveFileDialog {
+            Title = $"New SVG · {cell} · {visible.Length} layers",
+            FileName = "clip.svg", DefaultExt = ".svg", Filter = "SVG|*.svg",
+            OverwritePrompt = false
+        };
+        if (picker.ShowDialog(this) != true) return;
+        await Run("Clipping visible layers…", async () => {
+            var report = await engine.ExportSvg(picker.FileName, cell, window, visible,
+                SvgLabels.IsChecked == true, SvgTransparent.IsChecked == true);
+            SvgButton.IsChecked = false;
+            Canvas.MeasureTool(false);
+            ReportTitle.Text = "Saved SVG clip";
+            Report.Text = $"{report.Paths:N0} paths · {report.Labels:N0} labels ({report.HiddenLabels:N0} hidden)\n{picker.FileName}";
+        });
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (busy) return;
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O)
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.L)
+        {
+            OpenLayersClicked(sender, e);
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.FocusedElement is TextBox)
+        {
+            if (LayerQuery.IsFocused && e.Key == Key.Enter)
+            {
+                if (filteringLayers) Reveal(true);
+                e.Handled = true;
+                return;
+            }
+            if (LayerQuery.IsFocused && e.Key == Key.Escape) LayerQuery.Clear();
+            if (e.Key == Key.Escape || (e.Key == Key.Enter && DrawLayer.IsFocused))
+            {
+                Canvas.Focus();
+                e.Handled = true;
+            }
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.N)
+            NewClicked(sender, e);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O)
             OpenClicked(sender, e);
         else if (active == null || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return;
+        else if (!readOnly && PolygonKey(sender, e)) { e.Handled = true; return; }
         else switch (e.Key)
         {
             case Key.OemPlus: case Key.Add: ZoomIn(sender, e); break;
             case Key.OemMinus: case Key.Subtract: ZoomOut(sender, e); break;
             case Key.F: Canvas.Fit(); break;
+            case Key.J when Keyboard.Modifiers == ModifierKeys.Control: EnterArea(sender, e); break;
+            case Key.D3 when Keyboard.Modifiers == ModifierKeys.Control:
+                SvgButton.IsChecked = SvgButton.IsChecked != true;
+                ToggleSvg(sender, e);
+                break;
             case Key.M: case Key.Escape:
                 MeasureButton.IsChecked = e.Key != Key.Escape && MeasureButton.IsChecked != true;
                 ToggleMeasure(sender, e);
@@ -332,6 +631,44 @@ public partial class MainWindow : Window
             default: return;
         }
         e.Handled = true;
+    }
+
+    private async void SaveCopy(object sender, RoutedEventArgs e)
+    {
+        if (readOnly || active == null || busy || !LeaveDraft()) return;
+        string target = CopyFormat.SelectedIndex == 0 ? "gds" : "oas";
+        string suffix = "." + target + (CopyGzip.IsChecked == true ? ".gz" : "");
+        int? expansion = target == "gds" && ExpandGroups.IsChecked == true ? 100_000 : null;
+        bool anchors = target == "oas" && AnchorText.IsChecked == true;
+        LabelEdit? edit = label?.Text != null && ChangeLabel.IsChecked == true
+            ? new LabelEdit(label.Cell, label.Element, label.Text, Replacement.Text) : null;
+        await Run("Checking conversion…", async () => {
+            var preview = await engine.Preflight(target, expansion, edit, anchors);
+            ReportTitle.Text = preview.CanWrite ? "Can encode" : "Conversion blocked";
+            Locations.Children.Clear();
+            string summary = preview.Expansion is Expansion counts
+                ? $"{counts.EmittedRecords:N0} replacement records · {counts.PreservedArrays:N0} arrays kept\n" : "";
+            if (preview.TextChanges is { ChangedLabels: > 0 } changes)
+                summary += $"Discarding GDSII text styles and transforms on {changes.ChangedLabels:N0} labels.\n";
+            Report.Text = summary + string.Join("\n", preview.Diagnostics.Take(50)
+                .Select(d => $"{d.Cell} · {d.Field}\n{d.Reason}"));
+            if (!preview.CanWrite) return;
+            if (edit != null) summary += $"{edit.Cell} #{edit.Element} · all instances\n{edit.Expected} → {edit.Text}\n";
+            if (preview.Diagnostics.Length > 0) summary += $"{preview.Diagnostics.Length} warnings. Review Checks.\n";
+            if (summary.Length > 0 && MessageBox.Show(this, summary + "\nSave a new copy of all cells?",
+                "Layout copy", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+            var picker = new SaveFileDialog {
+                Title = "New layout copy · all cells and layers", OverwritePrompt = false,
+                FileName = "layout-copy" + suffix, DefaultExt = suffix, Filter = $"Layout|*{suffix}"
+            };
+            if (picker.ShowDialog(this) != true) return;
+            if (!picker.FileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Choose a new filename ending in " + suffix);
+            await engine.ExportCopy(picker.FileName, expansion, edit, anchors);
+            if (edit == null) SetHistory(false, UndoButton.IsEnabled, RedoButton.IsEnabled);
+            ReportTitle.Text = "Saved layout copy";
+            Report.Text = summary + picker.FileName;
+        });
     }
 
     private async void PreflightClicked(object sender, RoutedEventArgs e)
@@ -395,13 +732,7 @@ public partial class MainWindow : Window
             if (diff.CellDifferences.Length > 25 || diff.LayerDifferences.Length > 25)
                 results.Add("Showing first 25 of each type.");
             Report.Text = string.Join("\n", results);
-            foreach (var location in diff.Locations?.Take(25) ?? [])
-            {
-                var jump = new Button { Content = new TextBlock { Text = location.Description,
-                    TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 6, 0, 0) };
-                jump.Click += (_, _) => Jump(location);
-                Locations.Children.Add(jump);
-            }
+            foreach (var location in diff.Locations?.Take(25) ?? []) AddLocation(location);
         });
     }
 
@@ -413,10 +744,33 @@ public partial class MainWindow : Window
             throw new InvalidDataException("Expected a nonempty layout with a selected top.");
         var view = Canvas.Snapshot;
         var frame = await Request(view);
+        var exact = new AreaDialog(active.Name, dbuNm, layers.Length, view.Window());
+        if (exact.Area == null || !exact.Area.SequenceEqual(view.Window()))
+            throw new InvalidDataException("Area dialog did not preserve the view bounds.");
+        exact.Smoke();
+        exact.Close();
         if (frame.Items.Length == 0 || frame.Truncated)
             throw new InvalidDataException("Expected an untruncated, nonempty frame.");
+        bool inverter = active.Name == "sky130_fd_sc_hd__inv_1";
+        if (inverter) Canvas.FocusPolygon(active.Name, 13);
         Canvas.Present(frame, view);
         Canvas.UpdateLayout();
+        if (inverter && (polygon?.Element != 13 || polygon.Layer is not [65, 20]))
+            throw new InvalidDataException("Inverter example failed to select the active polygon.");
+        await SmokePolygons(view);
+        if (active.Name == "EBeam_LukasChrostowski_MZI") await SmokeOccurrence(view);
+        LayerQuery.Text = "4294967296/4";
+        Reveal(true);
+        if (layers.Any(l => !l.Shown)) throw new InvalidDataException("Empty filter changed the drawing.");
+        var wanted = layers.Take(3).Select(l => string.Join("/", l.Pair)).ToArray();
+        LayerQuery.Text = string.Join("， ", wanted);
+        int expected = wanted.Length;
+        if (Layers.Items.Count != expected || layers.Any(l => !l.Shown))
+            throw new InvalidDataException("Filtering changed visibility or matched the wrong pairs.");
+        Reveal(true);
+        LayerQuery.Clear();
+        if (layers.Count(l => l.Shown) != expected || Layers.Items.Count != layers.Length)
+            throw new InvalidDataException("Clearing search must keep the isolated layers.");
         Reveal(false);
         if ((await Request(view)).Items.Length != 0) throw new InvalidDataException("Hidden layers returned items.");
         Reveal(true);
@@ -427,11 +781,105 @@ public partial class MainWindow : Window
         if (!diff.GeometryEqual || !diff.StoredEqual || diff.LibraryPropertiesDiffer)
             throw new InvalidDataException("Self-comparison failed.");
         await engine.Preflight("gds");
+        var box = view.ClipWindow(new Point(view.Width, view.Height), new Point(0, 0));
+        if (box == null || !view.Window().SequenceEqual(box)) throw new InvalidDataException("Bad SVG window.");
+        var fractional = new View(new World(0, 0), 2.5, 240, 180);
+        if (fractional.ClipWindow(new Point(50.2, 5.4), new Point(200.8, 67.2)) is not [-175, 57, 202, 212] ||
+            fractional.ClipWindow(new Point(200.8000001, 67.2000001), new Point(50.2, 5.4)) is not [-175, 56, 203, 212])
+            throw new InvalidDataException("Lost a grid edge at fractional zoom.");
+        var profile = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.lyp");
+        try
+        {
+            await engine.ExportLayers(profile, [layers[0].Pair]);
+            var loaded = await engine.LoadLayers(profile);
+            if (loaded.Layers.Count(l => l.Visible) != 1 || loaded.Matched != layers.Length)
+                throw new InvalidDataException("Layer view visibility failed.");
+            await engine.LoadLayers(null);
+        }
+        finally { File.Delete(profile); }
+        var svg = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.svg");
+        try
+        {
+            var clip = await engine.ExportSvg(svg, active.Name, box, layers.Select(l => l.Pair).ToArray());
+            if (clip.Paths == 0 || clip.SizeBytes != new FileInfo(svg).Length)
+                throw new InvalidDataException("SVG export failed.");
+        }
+        finally { File.Delete(svg); }
+        var copy = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.gds.gz");
+        try
+        {
+            var preflight = await engine.Preflight("gds", 100_000);
+            if (!preflight.CanWrite) throw new InvalidDataException("Cannot export GDSII.");
+            await engine.ExportCopy(copy, 100_000);
+            if (!(await engine.Compare(copy, active.Name)).GeometryEqual)
+                throw new InvalidDataException("Converted copy differs.");
+        }
+        finally { File.Delete(copy); }
+        if (Path.GetFileName(file) == "sky130-inv.gds")
+        {
+            var output = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.oas");
+            try
+            {
+                var strict = await engine.Preflight("oas");
+                var anchors = await engine.Preflight("oas", anchors: true);
+                if (strict.CanWrite || !anchors.CanWrite || anchors.TextChanges?.ChangedLabels != 8)
+                    throw new InvalidDataException("Text style preflight failed.");
+                await engine.ExportCopy(output, anchors: true);
+                if (!(await engine.Compare(output, active.Name)).GeometryEqual)
+                    throw new InvalidDataException("Anchor-only copy changed geometry.");
+            }
+            finally { File.Delete(output); }
+        }
         foreach (var op in new[] { "doctor", "repair", "optimize" })
         {
             var preview = await engine.Maintenance(op);
             if (preview.RecordsBefore == 0 || preview.RecordsAfter > preview.RecordsBefore)
                 throw new InvalidDataException("Invalid maintenance preview");
         }
+        var scan = await engine.ScanLayers(file);
+        if (scan.Cells != doc.Cells.Length || scan.Layers.Length != doc.Layers.Length)
+            throw new InvalidDataException("Layer scan did not match the complete document.");
+        var choose = new LayerChoiceDialog(file, scan);
+        choose.Smoke(inverter ? "65/20" : "1/0, 1/10 1/99", inverter ? 1 : 3);
+        var pairs = choose.Selection;
+        choose.Close();
+        var reference = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.svg");
+        var subset = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.svg");
+        try
+        {
+            await engine.ExportSvg(reference, active.Name, box, pairs);
+            var filtered = await engine.OpenLayers(file, pairs, scan.Stamp);
+            LoadDocument(file, filtered);
+            if (!readOnly || active == null || layers.Length != pairs.Length || PolygonButton.IsEnabled ||
+                CopyPanel.Visibility != Visibility.Collapsed)
+                throw new InvalidDataException("Expected a read-only view of the selected layers.");
+            await engine.ExportSvg(subset, active.Name, box, pairs);
+            if (!File.ReadAllBytes(reference).SequenceEqual(File.ReadAllBytes(subset)))
+                throw new InvalidDataException("Partial and full SVG differ.");
+        }
+        finally { File.Delete(reference); File.Delete(subset); }
+
+        var blank = await engine.NewLayout(false);
+        LoadDocument("Untitled.gds", blank);
+        if (active?.Name != "TOP" || layers.Length != 0 || dbuPm != 1000)
+            throw new InvalidDataException("Incorrect empty document.");
+        PolygonButton.IsChecked = true;
+        TogglePolygon(this, new RoutedEventArgs());
+        if (DrawLayer.Text != "1/0") throw new InvalidDataException("Wrong initial layer");
+        LeaveDraft(true);
+        await SmokePolygons(Canvas.Snapshot);
+        var markers = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.lyrdb");
+        try
+        {
+            await File.WriteAllTextAsync(markers, "<report-database><top-cell>TOP</top-cell><items><item>" +
+                "<cell>TOP</cell><values><value>edge: (-0.02,0;0.04,0)</value></values></item></items></report-database>");
+            var page = await engine.Markers(markers, 0);
+            if (page.Located != 1 || !page.Locations[0].Bounds.SequenceEqual(new long[] { -20, 0, 40, 0 }))
+                throw new InvalidDataException("Marker coordinates are not in cell DBU.");
+            AddLocation(page.Locations[0]);
+            Jump(page.Locations[0]);
+            if (Canvas.Snapshot.Center.X != 10) throw new InvalidDataException("Marker jump did not focus the edge.");
+        }
+        finally { File.Delete(markers); }
     }
 }

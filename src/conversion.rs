@@ -15,6 +15,68 @@ pub enum Severity {
     Warning,
 }
 
+/// A GDSII label style omitted by an explicitly requested anchor-only OASIS copy.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TextStyleChange {
+    pub cell: String,
+    /// Stored record index, before any repetition is expanded.
+    pub element: usize,
+    pub layer: [u32; 2],
+    /// Original GDSII style, including the signed stroke width in source DBU.
+    pub style: crate::TextStyle,
+}
+
+/// Counts refer to stored labels, not the number of placements. A label can
+/// contribute to several field counts. The first 32 examples include old values.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct TextChanges {
+    pub changed_labels: u64,
+    pub presentations: u64,
+    pub transforms: u64,
+    pub stroke_widths: u64,
+    pub path_types: u64,
+    pub examples: Vec<TextStyleChange>,
+}
+
+impl Layout {
+    /// Explicitly discard GDSII text rendering instructions in a working copy.
+    ///
+    /// Retains each text string, numeric layer/texttype, origin, properties,
+    /// repetitions and ancestor transforms. Font, alignment, glyph strokes and
+    /// the text's own transform are lost. This can change how labels look.
+    /// Always run OASIS diagnostics on the result before delivery.
+    pub fn project_oas_text_anchors(&mut self) -> Result<TextChanges> {
+        self.validate()?;
+        let mut report = TextChanges::default();
+        for cell in &mut self.cells {
+            for (element, record) in cell.elements.iter_mut().enumerate() {
+                let shape = match record.unadorned_mut() {
+                    Element::Repeated { element, .. } => element.unadorned_mut(),
+                    shape => shape,
+                };
+                let Element::Text { layer, style, .. } = shape else {
+                    continue;
+                };
+                let Some(style) = style.take() else { continue };
+                report.changed_labels += 1;
+                report.presentations += u64::from(style.presentation != 0);
+                report.transforms += u64::from(style.transform != crate::Transform::default());
+                report.stroke_widths += u64::from(style.width.is_some());
+                report.path_types += u64::from(style.path_type.is_some());
+                if report.examples.len() < 32 {
+                    report.examples.push(TextStyleChange {
+                        cell: cell.name.clone(),
+                        element,
+                        layer: [layer.number, layer.datatype],
+                        style,
+                    });
+                }
+            }
+        }
+        Ok(report)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Diagnostic {
     pub severity: Severity,
@@ -336,7 +398,7 @@ impl Reporter<'_> {
                 );
             }
             Format::Oasis => {
-                let dbu_per_micron = 1e-6 / layout.dbu_meters;
+                let dbu_per_micron = crate::oasis::dbu_per_micron(layout.dbu_meters);
                 if !dbu_per_micron.is_finite() || dbu_per_micron <= 0.0 {
                     self.error(
                         root,

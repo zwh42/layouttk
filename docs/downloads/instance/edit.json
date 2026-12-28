@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "operations": [
+    {
+      "op": "edit_polygon_at",
+      "change": {
+        "action": "replace",
+        "cell": "ebeam_y_1550",
+        "element": 5,
+        "layer": [
+          68,
+          0
+        ],
+        "expected": [
+          [
+            -7400,
+            -3500
+          ],
+          [
+            7400,
+            -3500
+          ],
+          [
+            7400,
+            3500
+          ],
+          [
+            -7400,
+            3500
+          ]
+        ],
+        "points": [
+          [
+            -7400,
+            -3500
+          ],
+          [
+            7400,
+            -3500
+          ],
+          [
+            7400,
+            3600
+          ],
+          [
+            -7400,
+            3500
+          ]
+        ]
+      },
+      "occurrence": [
+        [
+          "EBeam_LukasChrostowski_MZI",
+          4,
+          1
+        ],
+        [
+          "ebeam_y_1550",
+          5,
+          0
+        ]
+      ]
+    }
+  ]
+}

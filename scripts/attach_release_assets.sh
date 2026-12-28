@@ -5,7 +5,8 @@ set -euo pipefail
 tag=$1
 cd "$2"
 shopt -s nullglob
-files=(*.whl *.tar.gz *.zip *.crate)
+files=(*.whl *.tar.gz *.zip *.crate *.deb *.rpm *.dmg *.pkg *.exe *.tgz *.mcpb)
+if [[ -f server.json ]]; then files+=(server.json); fi
 if (( ${#files[@]} == 0 )); then
   echo "No release assets were staged" >&2
   exit 1

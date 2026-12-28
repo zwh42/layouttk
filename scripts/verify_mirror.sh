@@ -10,7 +10,7 @@ gh api "$api?per_page=100" | jq -e --arg tag "$tag" '
   map(select(.tag_name == $tag and (.prerelease | not))) |
   if length == 1 then .[0] else error("Expected one staged release") end
 ' > release.json
-jq -e '.assets | length == 13' release.json
+jq -e '.assets | length == 31' release.json
 jq -r .id release.json > release-id
 mkdir dist registry
 jq -r '.assets[] | [.id, .name] | @tsv' release.json > assets.tsv
@@ -18,13 +18,14 @@ while IFS=$'\t' read -r id filename; do
   [[ "$filename" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]+$ ]]
   gh api "$api/assets/$id" -H 'Accept: application/octet-stream' > "dist/$filename"
 done < assets.tsv
+python3 scripts/stage_release.py dist --check
 (
   cd dist
   echo "$MANIFEST  SHA256SUMS" | sha256sum --check -
   # Compare the entire manifest, rejecting missing or extra files.
   sort SHA256SUMS > ../expected
-  sha256sum -- *.whl *.tar.gz *.zip *.crate | sort | cmp - ../expected
-  [[ $(find . -type f | wc -l) == 13 ]]
+  sha256sum -- *.whl *.tar.gz *.zip *.crate *.deb *.rpm *.dmg *.pkg *.exe *.tgz *.mcpb server.json | sort | cmp - ../expected
+  [[ $(find . -type f | wc -l) == 31 ]]
   for file in "$stem"-{aarch64-apple-darwin.tar.gz,x86_64-unknown-linux-musl.tar.gz,x86_64-pc-windows-msvc.zip} \
               layouttk-desktop-{linux-x86_64.tar.gz,linux-el8-x86_64.tar.gz,macos-arm64.zip,windows-x64.zip}; do
     test -s "$file"

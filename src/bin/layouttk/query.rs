@@ -199,6 +199,34 @@ pub(super) enum Command {
         #[arg(long, value_parser = parse_layer, value_name = "LAYER/DATATYPE")]
         layer: Option<Layer>,
     },
+    /// Locate KLayout .lyrdb markers in their source cells. Coordinates in DBU.
+    #[command(
+        after_help = "Example: layouttk query markers chip.oas --lyrdb drc.lyrdb --limit 128\nUse each location's cell and padded window with view svg. Check unlocated and unmatched_cells. Matching cell names do not establish the file revision."
+    )]
+    Markers {
+        /// Layout corresponding to the marker database.
+        input: PathBuf,
+        /// A UTF-8 KLayout report database, up to 8 MiB.
+        #[arg(long)]
+        lyrdb: PathBuf,
+        /// Number of locatable items to skip.
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        /// Locations to return, from 1 to 512.
+        #[arg(long, default_value_t = 128)]
+        limit: usize,
+    },
+    /// Read one stored polygon's exact local vertices, layer and sharing flags.
+    #[command(
+        after_help = "Example: layouttk query polygon chip.oas --cell DEVICE --element 0\nUse report.result.layer and report.result.points as the layer and expected fields of an edit_polygon change. Use a stored index from query elements without --placed. Editing a referenced or repeated definition affects all its placements."
+    )]
+    Polygon {
+        #[command(flatten)]
+        cell: Cell,
+        /// Zero-based stored record position, including non-polygon elements.
+        #[arg(long)]
+        element: usize,
+    },
     /// Return a packed polygon array for one layer.
     #[command(
         after_help = "Example: layouttk query polygons chip.oas --cell TOP --layer 7/0 --placed\nThe report contains vertices ([x,y] DBU pairs), indptr (ring offsets) and dbu_nm. Ring i uses vertices[indptr[i]:indptr[i+1]]. Without --placed, only polygons directly stored in the selected cell are returned. Pass vertices and indptr to edit add_packed_polygons to insert the result."
@@ -380,6 +408,19 @@ impl Command {
                     .map(|(index, element)| json!({"index": index, "element": element}))
                     .collect();
                 with_grid(&layout, json!({"placed": placed, "records": result}))
+            }
+            Self::Markers {
+                input,
+                lyrdb,
+                offset,
+                limit,
+            } => {
+                let layout = options.read(input)?;
+                with_grid(&layout, json!(layout.review_markers(lyrdb, offset, limit)?))
+            }
+            Self::Polygon { cell, element } => {
+                let layout = cell.read(options)?;
+                with_grid(&layout, json!(layout.polygon_info(&cell.cell, element)?))
             }
             Self::Polygons {
                 cell,

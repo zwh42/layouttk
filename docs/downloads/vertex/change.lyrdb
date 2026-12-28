@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<report-database>
+ <description>Modified example only. Layer 65/20, vertex 3 moved +10 nm in X.</description>
+ <original-file/>
+ <generator/>
+ <top-cell>sky130_fd_sc_hd__inv_1</top-cell>
+ <tags>
+ </tags>
+ <categories>
+  <category>
+   <name>65/20 XOR</name>
+   <description/>
+   <categories>
+   </categories>
+  </category>
+ </categories>
+ <cells>
+  <cell>
+   <name>sky130_fd_sc_hd__inv_1</name>
+   <variant/>
+   <layout-name/>
+   <references>
+   </references>
+  </cell>
+ </cells>
+ <items>
+  <item>
+   <tags/>
+   <category>'65/20 XOR'</category>
+   <cell>sky130_fd_sc_hd__inv_1</cell>
+   <visited>false</visited>
+   <multiplicity>1</multiplicity>
+   <comment/>
+   <image/>
+   <values>
+    <value>polygon: (1.01,1.485;1.01,2.485;1.02,2.485)</value>
+    <value>text: 'X = 1.010 to 1.020 \302\265m. Area changed by 0.005 \302\265m\302\262.'</value>
+   </values>
+  </item>
+ </items>
+</report-database>

@@ -3,6 +3,7 @@
 from . import hierarchy
 from ._native import (
     ClipIndex,
+    SvgClipIndex,
     Layout,
     LayoutError,
     UnsupportedFeatureError,
@@ -36,7 +37,7 @@ from .paths import Curve, FlexPath, L1Path, Path, PathBuilder, PolyPath, RobustP
 from .polygons import Polygon, PolygonSet
 from .region import Region
 from .text import add_polygon_text, polygon_text
-from .viewer import svg_fragment, to_svg, write_svg, write_viewer
+from .viewer import review_markers, scan_layers, svg_fragment, to_svg, write_layer_view, write_svg, write_svg_clip, write_viewer
 
 from . import analysis, handoff, patterns, photonics, raster, shapes, templates
 
@@ -44,6 +45,7 @@ __all__ = [
     "analysis",
     "Cell",
     "ClipIndex",
+    "SvgClipIndex",
     "Curve",
     "FlexPath",
     "GdsWriter",
@@ -96,6 +98,10 @@ __all__ = [
     "templates",
     "to_svg",
     "transform_points",
+    "write_layer_view",
+    "review_markers",
+    "scan_layers",
     "write_svg",
+    "write_svg_clip",
     "write_viewer",
 ]

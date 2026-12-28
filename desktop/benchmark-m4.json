@@ -1,0 +1,621 @@
+{
+  "date": "2026-12-27",
+  "hardware": "Apple M4",
+  "os": "macOS 26.7.3",
+  "python": "3.11.15",
+  "rust": "1.100.1",
+  "runs": [
+    {
+      "rebuild": [
+        {
+          "format": "gds",
+          "flat": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787568,
+          "open_ms": 79.012,
+          "edit_p50_ms": 26.551,
+          "undo_p50_ms": 26.925,
+          "worker_peak_mib": 162.266,
+          "stored_equal": true
+        },
+        {
+          "format": "gds",
+          "flat": true,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 16777328,
+          "open_ms": 77.208,
+          "edit_p50_ms": 49.213,
+          "undo_p50_ms": 47.403,
+          "worker_peak_mib": 625.594,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537622,
+          "open_ms": 53.451,
+          "edit_p50_ms": 25.33,
+          "undo_p50_ms": 26.626,
+          "worker_peak_mib": 162.375,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": true,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 580393,
+          "open_ms": 73.346,
+          "edit_p50_ms": 45.91,
+          "undo_p50_ms": 46.798,
+          "worker_peak_mib": 654.703,
+          "stored_equal": true
+        }
+      ],
+      "refit": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787568,
+          "open_ms": 51.737,
+          "edit_p50_ms": 0.091,
+          "undo_p50_ms": 0.087,
+          "worker_peak_mib": 120.516,
+          "stored_equal": true
+        },
+        {
+          "format": "gds",
+          "flat": true,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 16777328,
+          "open_ms": 72.949,
+          "edit_p50_ms": 0.019,
+          "undo_p50_ms": 0.012,
+          "worker_peak_mib": 149.469,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537622,
+          "open_ms": 47.242,
+          "edit_p50_ms": 0.087,
+          "undo_p50_ms": 0.082,
+          "worker_peak_mib": 112.531,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": true,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 580393,
+          "open_ms": 67.865,
+          "edit_p50_ms": 0.022,
+          "undo_p50_ms": 0.013,
+          "worker_peak_mib": 142.688,
+          "stored_equal": true
+        }
+      ],
+      "placements": [
+        {
+          "format": "gds",
+          "macro_placements": 100000000,
+          "engine_open_requests": 1,
+          "frames_after_unlink": 65,
+          "windows_verified": 64,
+          "first_overview_ms": 5.155,
+          "detail_p50_ms": 0.353,
+          "detail_p95_ms": 0.712,
+          "svg_clips_verified": 64,
+          "svg_p50_ms": 0.246,
+          "svg_p95_ms": 0.385,
+          "worker_peak_mib": 3.703
+        },
+        {
+          "format": "oas",
+          "macro_placements": 100000000,
+          "engine_open_requests": 1,
+          "frames_after_unlink": 65,
+          "windows_verified": 64,
+          "first_overview_ms": 4.722,
+          "detail_p50_ms": 0.339,
+          "detail_p95_ms": 0.557,
+          "svg_clips_verified": 64,
+          "svg_p50_ms": 0.234,
+          "svg_p95_ms": 0.273,
+          "worker_peak_mib": 3.594
+        }
+      ],
+      "isolate_rescan": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787592,
+          "open_ms": 753.389,
+          "edit_p50_ms": 4.016,
+          "undo_p50_ms": 1.874,
+          "worker_peak_mib": 121.438,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537634,
+          "open_ms": 60.342,
+          "edit_p50_ms": 4.796,
+          "undo_p50_ms": 2.325,
+          "worker_peak_mib": 113.625,
+          "stored_equal": true
+        }
+      ],
+      "isolate_cached": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787592,
+          "open_ms": 182.92,
+          "edit_p50_ms": 0.303,
+          "undo_p50_ms": 0.13,
+          "worker_peak_mib": 121.438,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537634,
+          "open_ms": 52.41,
+          "edit_p50_ms": 0.387,
+          "undo_p50_ms": 0.146,
+          "worker_peak_mib": 113.234,
+          "stored_equal": true
+        }
+      ]
+    },
+    {
+      "rebuild": [
+        {
+          "format": "gds",
+          "flat": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787568,
+          "open_ms": 56.686,
+          "edit_p50_ms": 30.721,
+          "undo_p50_ms": 31.093,
+          "worker_peak_mib": 161.797,
+          "stored_equal": true
+        },
+        {
+          "format": "gds",
+          "flat": true,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 16777328,
+          "open_ms": 77.533,
+          "edit_p50_ms": 47.467,
+          "undo_p50_ms": 49.516,
+          "worker_peak_mib": 625.891,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537622,
+          "open_ms": 49.457,
+          "edit_p50_ms": 25.664,
+          "undo_p50_ms": 25.978,
+          "worker_peak_mib": 168.047,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": true,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 580393,
+          "open_ms": 75.057,
+          "edit_p50_ms": 46.706,
+          "undo_p50_ms": 44.627,
+          "worker_peak_mib": 652.922,
+          "stored_equal": true
+        }
+      ],
+      "refit": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787568,
+          "open_ms": 51.357,
+          "edit_p50_ms": 0.159,
+          "undo_p50_ms": 0.115,
+          "worker_peak_mib": 120.359,
+          "stored_equal": true
+        },
+        {
+          "format": "gds",
+          "flat": true,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 16777328,
+          "open_ms": 68.899,
+          "edit_p50_ms": 0.019,
+          "undo_p50_ms": 0.011,
+          "worker_peak_mib": 149.484,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537622,
+          "open_ms": 54.71,
+          "edit_p50_ms": 0.174,
+          "undo_p50_ms": 0.162,
+          "worker_peak_mib": 112.703,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": true,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 580393,
+          "open_ms": 69.464,
+          "edit_p50_ms": 0.029,
+          "undo_p50_ms": 0.012,
+          "worker_peak_mib": 142.688,
+          "stored_equal": true
+        }
+      ],
+      "placements": [
+        {
+          "format": "gds",
+          "macro_placements": 100000000,
+          "engine_open_requests": 1,
+          "frames_after_unlink": 65,
+          "windows_verified": 64,
+          "first_overview_ms": 8.341,
+          "detail_p50_ms": 0.346,
+          "detail_p95_ms": 0.802,
+          "svg_clips_verified": 64,
+          "svg_p50_ms": 0.295,
+          "svg_p95_ms": 0.717,
+          "worker_peak_mib": 3.625
+        },
+        {
+          "format": "oas",
+          "macro_placements": 100000000,
+          "engine_open_requests": 1,
+          "frames_after_unlink": 65,
+          "windows_verified": 64,
+          "first_overview_ms": 6.588,
+          "detail_p50_ms": 0.427,
+          "detail_p95_ms": 0.863,
+          "svg_clips_verified": 64,
+          "svg_p50_ms": 0.272,
+          "svg_p95_ms": 0.694,
+          "worker_peak_mib": 3.781
+        }
+      ],
+      "isolate_rescan": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787592,
+          "open_ms": 61.322,
+          "edit_p50_ms": 4.237,
+          "undo_p50_ms": 2.038,
+          "worker_peak_mib": 121.453,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537634,
+          "open_ms": 61.204,
+          "edit_p50_ms": 4.74,
+          "undo_p50_ms": 2.181,
+          "worker_peak_mib": 113.688,
+          "stored_equal": true
+        }
+      ],
+      "isolate_cached": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787592,
+          "open_ms": 54.501,
+          "edit_p50_ms": 0.705,
+          "undo_p50_ms": 0.274,
+          "worker_peak_mib": 121.422,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537634,
+          "open_ms": 57.435,
+          "edit_p50_ms": 0.368,
+          "undo_p50_ms": 0.153,
+          "worker_peak_mib": 113.438,
+          "stored_equal": true
+        }
+      ]
+    },
+    {
+      "rebuild": [
+        {
+          "format": "gds",
+          "flat": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787568,
+          "open_ms": 52.458,
+          "edit_p50_ms": 23.809,
+          "undo_p50_ms": 26.548,
+          "worker_peak_mib": 158.328,
+          "stored_equal": true
+        },
+        {
+          "format": "gds",
+          "flat": true,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 16777328,
+          "open_ms": 74.213,
+          "edit_p50_ms": 49.846,
+          "undo_p50_ms": 49.586,
+          "worker_peak_mib": 627.719,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537622,
+          "open_ms": 56.05,
+          "edit_p50_ms": 27.31,
+          "undo_p50_ms": 29.433,
+          "worker_peak_mib": 170.281,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": true,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 580393,
+          "open_ms": 73.105,
+          "edit_p50_ms": 53.769,
+          "undo_p50_ms": 50.807,
+          "worker_peak_mib": 651.406,
+          "stored_equal": true
+        }
+      ],
+      "refit": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787568,
+          "open_ms": 71.199,
+          "edit_p50_ms": 0.144,
+          "undo_p50_ms": 0.128,
+          "worker_peak_mib": 120.5,
+          "stored_equal": true
+        },
+        {
+          "format": "gds",
+          "flat": true,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 16777328,
+          "open_ms": 70.014,
+          "edit_p50_ms": 0.017,
+          "undo_p50_ms": 0.012,
+          "worker_peak_mib": 149.469,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537622,
+          "open_ms": 50.501,
+          "edit_p50_ms": 0.079,
+          "undo_p50_ms": 0.073,
+          "worker_peak_mib": 112.688,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": true,
+          "isolated": false,
+          "polygons": 262144,
+          "cells": 1,
+          "rounds": 9,
+          "size_bytes": 580393,
+          "open_ms": 67.029,
+          "edit_p50_ms": 0.017,
+          "undo_p50_ms": 0.011,
+          "worker_peak_mib": 142.672,
+          "stored_equal": true
+        }
+      ],
+      "placements": [
+        {
+          "format": "gds",
+          "macro_placements": 100000000,
+          "engine_open_requests": 1,
+          "frames_after_unlink": 65,
+          "windows_verified": 64,
+          "first_overview_ms": 4.821,
+          "detail_p50_ms": 0.361,
+          "detail_p95_ms": 1.173,
+          "svg_clips_verified": 64,
+          "svg_p50_ms": 0.404,
+          "svg_p95_ms": 1.119,
+          "worker_peak_mib": 3.656
+        },
+        {
+          "format": "oas",
+          "macro_placements": 100000000,
+          "engine_open_requests": 1,
+          "frames_after_unlink": 65,
+          "windows_verified": 64,
+          "first_overview_ms": 10.715,
+          "detail_p50_ms": 0.367,
+          "detail_p95_ms": 1.211,
+          "svg_clips_verified": 64,
+          "svg_p50_ms": 0.277,
+          "svg_p95_ms": 0.739,
+          "worker_peak_mib": 3.812
+        }
+      ],
+      "isolate_rescan": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787592,
+          "open_ms": 65.799,
+          "edit_p50_ms": 4.638,
+          "undo_p50_ms": 2.084,
+          "worker_peak_mib": 121.562,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537634,
+          "open_ms": 58.648,
+          "edit_p50_ms": 4.109,
+          "undo_p50_ms": 2.056,
+          "worker_peak_mib": 113.625,
+          "stored_equal": true
+        }
+      ],
+      "isolate_cached": [
+        {
+          "format": "gds",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 16787592,
+          "open_ms": 63.329,
+          "edit_p50_ms": 0.44,
+          "undo_p50_ms": 0.143,
+          "worker_peak_mib": 121.547,
+          "stored_equal": true
+        },
+        {
+          "format": "oas",
+          "flat": false,
+          "isolated": true,
+          "polygons": 262144,
+          "cells": 129,
+          "rounds": 9,
+          "size_bytes": 537634,
+          "open_ms": 46.498,
+          "edit_p50_ms": 0.328,
+          "undo_p50_ms": 0.13,
+          "worker_peak_mib": 113.578,
+          "stored_equal": true
+        }
+      ]
+    }
+  ]
+}

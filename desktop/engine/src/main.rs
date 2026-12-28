@@ -1,9 +1,12 @@
-//! Single-document, read-only desktop worker. The owning window controls its lifetime.
+//! Single-document desktop worker. Edits replace in-memory snapshots, never the input file.
+mod copy;
 mod document;
+mod edit;
 
-use document::{compare, open_report, preflight, read_layout};
+use document::{compare, open_report, read_layout};
 use layouttk::Layer;
 use layouttk::hierarchy::scene::SceneIndex;
+use layouttk::layer_view::LayerView;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, Read, Write};
@@ -24,8 +27,47 @@ struct Request {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    NewLayout {
+        #[serde(default)]
+        discard_changes: bool,
+    },
     Open {
         path: PathBuf,
+        #[serde(default)]
+        discard_changes: bool,
+    },
+    ScanLayers {
+        path: PathBuf,
+    },
+    OpenLayers {
+        path: PathBuf,
+        layers: Vec<[u32; 2]>,
+        stamp: String,
+        #[serde(default)]
+        discard_changes: bool,
+    },
+    Markers {
+        path: PathBuf,
+        #[serde(default)]
+        offset: usize,
+        limit: Option<usize>,
+    },
+    PolygonInfo {
+        cell: String,
+        element: usize,
+    },
+    EditPolygon {
+        revision: u64,
+        change: layouttk::polygon_edit::PolygonEdit,
+        occurrence: Option<layouttk::polygon_edit::PolygonPath>,
+        #[serde(default)]
+        confirm_shared: bool,
+    },
+    Undo {
+        revision: u64,
+    },
+    Redo {
+        revision: u64,
     },
     Frame {
         cell: String,
@@ -33,11 +75,37 @@ enum Command {
         layers: Option<Vec<[u32; 2]>>,
         dbu_per_pixel: f64,
     },
+    LayerView {
+        path: Option<PathBuf>,
+    },
+    ExportLayers {
+        path: PathBuf,
+        layers: Vec<[u32; 2]>,
+    },
+    ExportSvg {
+        path: PathBuf,
+        cell: String,
+        window: [i64; 4],
+        layers: Vec<[u32; 2]>,
+        labels: Option<bool>,
+        transparent: Option<bool>,
+    },
     Doctor,
     Repair,
     Optimize,
     Check {
         to: String,
+        expand_repetitions: Option<u64>,
+        label_edit: Option<copy::LabelEdit>,
+        #[serde(default)]
+        oas_text_anchors: bool,
+    },
+    ExportCopy {
+        path: PathBuf,
+        expand_repetitions: Option<u64>,
+        label_edit: Option<copy::LabelEdit>,
+        #[serde(default)]
+        oas_text_anchors: bool,
     },
     Compare {
         path: PathBuf,
@@ -130,6 +198,9 @@ fn success(id: i64, report: impl Serialize) -> Result<Vec<u8>> {
 #[derive(Default)]
 struct Session {
     scene: Option<SceneIndex>,
+    view: Option<LayerView>,
+    profile: Option<LayerView>,
+    history: edit::History,
 }
 
 impl Session {
@@ -141,14 +212,93 @@ impl Session {
 
     fn execute(&mut self, request: Request) -> Result<Vec<u8>> {
         let id = request.id;
+        if self
+            .scene
+            .as_ref()
+            .and_then(SceneIndex::layer_scan)
+            .is_some()
+            && !matches!(
+                &request.command,
+                Command::ScanLayers { .. }
+                    | Command::OpenLayers { .. }
+                    | Command::Open { .. }
+                    | Command::NewLayout { .. }
+                    | Command::Frame { .. }
+                    | Command::Markers { .. }
+                    | Command::LayerView { .. }
+                    | Command::ExportLayers { .. }
+                    | Command::ExportSvg { .. }
+            )
+        {
+            return Err(Failure::new(
+                "partial_view",
+                "Only selected layers are loaded. Open the full layout to edit, verify or save a layout copy.",
+            ));
+        }
         match request.command {
-            Command::Open { path } => {
-                let scene = SceneIndex::new(read_layout(&path)?)?;
-                let reply = success(id, open_report(&scene)?)?;
+            Command::ScanLayers { path } => success(id, document::scan_layers(&path)?),
+            next @ (Command::NewLayout { discard_changes }
+            | Command::OpenLayers {
+                discard_changes, ..
+            }
+            | Command::Open {
+                discard_changes, ..
+            }) => {
+                if self.history.modified() && !discard_changes {
+                    return Err(Failure::new(
+                        "unsaved",
+                        "Save a layout copy or explicitly discard edits first",
+                    ));
+                }
+                let scene = match next {
+                    Command::Open { path, .. } => SceneIndex::new(read_layout(&path)?)?,
+                    Command::OpenLayers {
+                        path,
+                        layers,
+                        stamp,
+                        ..
+                    } => document::open_layers(&path, layers, &stamp)?,
+                    _ => {
+                        let mut layout = layouttk::Layout::new("LAYOUT", 1e-9)?;
+                        layout.add_cell("TOP")?;
+                        SceneIndex::new(layout)?
+                    }
+                };
+                let view = scene.layer_view(None)?;
+                let reply = success(id, open_report(&scene, view.layers())?)?;
+                self.profile = None;
+                self.history = edit::History::default();
+                self.view = Some(view);
                 // Keep the previous snapshot until the full metadata reply is ready.
                 self.scene = Some(scene);
                 Ok(reply)
             }
+            Command::Markers {
+                path,
+                offset,
+                limit,
+            } => {
+                if !path.is_absolute() {
+                    return Err(Failure::new("invalid_request", "Expected an absolute path"));
+                }
+                success(
+                    id,
+                    self.current()?
+                        .layout()
+                        .review_markers(path, offset, limit.unwrap_or(128))?,
+                )
+            }
+            Command::PolygonInfo { cell, element } => {
+                success(id, self.current()?.polygon_info(&cell, element)?)
+            }
+            Command::EditPolygon {
+                revision,
+                change,
+                occurrence,
+                confirm_shared,
+            } => self.change_polygon(id, revision, change, occurrence, confirm_shared),
+            Command::Undo { revision } => self.play_edit(id, revision, false),
+            Command::Redo { revision } => self.play_edit(id, revision, true),
             Command::Frame {
                 cell,
                 window,
@@ -170,6 +320,70 @@ impl Session {
                 )?;
                 success(id, items)
             }
+            Command::LayerView { path } => {
+                let scene = self.current()?;
+                let view = if let Some(ref path) = path {
+                    if !path.is_absolute() {
+                        return Err(Failure::new("invalid_request", "Expected an absolute path"));
+                    }
+                    scene.read_layer_view(path)?
+                } else {
+                    scene.layer_view(None)?
+                };
+                let reply = success(id, &view)?;
+                self.profile = path.as_ref().map(|_| view.clone());
+                self.view = Some(view);
+                Ok(reply)
+            }
+            Command::ExportLayers { path, layers } => {
+                if !path.is_absolute() {
+                    return Err(Failure::new("invalid_request", "Expected an absolute path"));
+                }
+                let mut view = self
+                    .view
+                    .clone()
+                    .ok_or_else(|| Failure::new("no_document", "Open a layout first"))?;
+                view.set_visible(
+                    &layers
+                        .into_iter()
+                        .map(|[number, datatype]| Layer { number, datatype })
+                        .collect(),
+                )?;
+                let reply = success(id, &view)?;
+                view.save_new(path)?;
+                Ok(reply)
+            }
+            Command::ExportSvg {
+                path,
+                cell,
+                window: [x0, y0, x1, y1],
+                layers,
+                labels,
+                transparent,
+            } => {
+                use layouttk::{Point, file_workflows::Window, hierarchy::scene::SvgOptions};
+                if !path.is_absolute() {
+                    return Err(Failure::new("invalid_request", "Expected an absolute path"));
+                }
+                let layers = layers
+                    .into_iter()
+                    .map(|[number, datatype]| Layer { number, datatype })
+                    .collect();
+                let clip = self.current()?.svg_clip(
+                    &cell,
+                    Window::new(Point { x: x0, y: y0 }, Point { x: x1, y: y1 })?,
+                    SvgOptions {
+                        layers: Some(&layers),
+                        view: self.view.as_ref(),
+                        labels: labels.unwrap_or(true),
+                        transparent: transparent.unwrap_or(false),
+                        ..Default::default()
+                    },
+                )?;
+                let reply = success(id, &clip.report)?;
+                clip.save_new(path)?;
+                Ok(reply)
+            }
             mode @ (Command::Doctor | Command::Repair | Command::Optimize) => {
                 let repair = matches!(mode, Command::Repair);
                 let (_, report) = self.current()?.layout().maintenance(
@@ -179,7 +393,46 @@ impl Session {
                 )?;
                 success(id, report)
             }
-            Command::Check { to } => success(id, preflight(self.current()?.layout(), &to)?),
+            Command::Check {
+                to,
+                expand_repetitions,
+                label_edit,
+                oas_text_anchors,
+            } => {
+                let format = match to.as_str() {
+                    "gds" => layouttk::Format::Gdsii,
+                    "oas" => layouttk::Format::Oasis,
+                    _ => return Err(Failure::new("invalid_request", "Expected gds or oas")),
+                };
+                let (_, report) = copy::prepare(
+                    self.current()?.layout(),
+                    format,
+                    expand_repetitions,
+                    label_edit,
+                    oas_text_anchors,
+                )?;
+                success(id, report)
+            }
+            Command::ExportCopy {
+                path,
+                expand_repetitions,
+                label_edit,
+                oas_text_anchors,
+            } => {
+                let exact = label_edit.is_none();
+                let reply = copy::export(
+                    id,
+                    self.current()?.layout(),
+                    &path,
+                    expand_repetitions,
+                    label_edit,
+                    oas_text_anchors,
+                )?;
+                if exact {
+                    self.history.mark_saved();
+                }
+                Ok(reply)
+            }
             Command::Compare { path, cell } => {
                 success(id, compare(self.current()?, &read_layout(&path)?, &cell)?)
             }

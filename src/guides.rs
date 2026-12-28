@@ -7,6 +7,9 @@
 //!
 //! ## User guide
 //!
+//! - [Agent setup](agents/) covers the Skill, MCP client setup, permissions and offline use.
+//! - [Review, edit and exchange layouts](layout_exchange/) follows a splitter and an inverter through the GUI, scripts and KLayout.
+//! - [Industry workflows](industry_workflows/) compares viewer, editor and signoff tasks with practitioner feedback.
 //! - [Engineering workflows](engineering/) covers measurement, rules, indexed tiles, repair, routing and agent jobs.
 //! - [Public layouts and agent workflows](public_layouts/) covers standard-cell generation, rasterization, and pattern boxes.
 //! - [Python workflows](python_workflows/) cover hierarchy, paths, geometry, and NumPy/PyTorch exchange.
@@ -23,6 +26,8 @@
 //!   and [community requirements](community_needs/) describe performance and coverage.
 //! - [Wheel verification](ci/) and the [release guide](releasing/) explain publication.
 
+#[doc = include_str!("../docs/en/agents.md")]
+pub mod agents {}
 #[doc = include_str!("../docs/en/benchmarks.md")]
 pub mod benchmarks {}
 #[doc = include_str!("../docs/en/ci.md")]
@@ -39,6 +44,10 @@ pub mod gdspy_coverage {}
 pub mod getting_started {}
 #[doc = include_str!("../docs/en/interoperability.md")]
 pub mod interoperability {}
+#[doc = include_str!("../docs/en/industry-workflows.md")]
+pub mod industry_workflows {}
+#[doc = include_str!("../docs/en/layout-exchange.md")]
+pub mod layout_exchange {}
 #[doc = include_str!("../docs/en/polygon-drafts.md")]
 pub mod polygon_drafts {}
 #[doc = include_str!("../docs/en/public-layouts.md")]

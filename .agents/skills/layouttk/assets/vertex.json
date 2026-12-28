@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "operations": [
+    {
+      "op": "edit_polygon",
+      "change": {
+        "action": "replace",
+        "cell": "WG",
+        "element": 0,
+        "layer": [67, 20],
+        "expected": [[0, 0], [200, 0], [200, 40], [0, 40]],
+        "points": [[0, 0], [200, 0], [210, 40], [0, 40]]
+      }
+    }
+  ]
+}

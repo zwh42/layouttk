@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import math
 import os
@@ -51,6 +52,10 @@ def _inspect(path: Path) -> dict[str, Any]:
         before = os.fstat(source.fileno())
         layout = Layout.read(path)
         header = source.read(4)
+        if header.startswith(b"\x1f\x8b"):
+            source.seek(0)
+            with gzip.GzipFile(fileobj=source, mode="rb") as decoded:
+                header = decoded.read(4)
         source.seek(0)
         digest = hashlib.file_digest(source, "sha256").hexdigest()
         # Reopen the path to catch replacements. Compare two handle snapshots

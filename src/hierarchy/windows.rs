@@ -35,7 +35,7 @@ impl Window {
         (self.lower, self.upper)
     }
 
-    fn bounds(ring: &Ring) -> Option<Self> {
+    pub(super) fn bounds(ring: &Ring) -> Option<Self> {
         let first = *ring.first()?;
         let mut bounds = Self {
             lower: first,
@@ -50,7 +50,7 @@ impl Window {
         Some(bounds)
     }
 
-    fn intersection(self, other: Self) -> Option<Self> {
+    pub(super) fn intersection(self, other: Self) -> Option<Self> {
         Self::new(
             Point {
                 x: self.lower.x.max(other.lower.x),
@@ -64,7 +64,7 @@ impl Window {
         .ok()
     }
 
-    fn contains(self, other: Self) -> bool {
+    pub(super) fn contains(self, other: Self) -> bool {
         self.lower.x <= other.lower.x
             && self.lower.y <= other.lower.y
             && self.upper.x >= other.upper.x

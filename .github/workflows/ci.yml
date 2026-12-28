@@ -64,12 +64,13 @@ jobs:
         run: |
           RUSTDOCFLAGS="-D warnings" cargo +"$RUST_TOOLCHAIN" doc --locked --no-deps
           python scripts/check_docs.py
+          python scripts/package_skill.py --check
       - name: Build the English and Chinese HTML manuals
         run: |
           python -m pip install -r docs/requirements.txt
           python -m sphinx -W -b html docs/en target/sphinx
           python scripts/build_chinese_docs.py target/sphinx
-      - run: cargo +"$RUST_TOOLCHAIN" check --locked --no-default-features
+      - run: cargo +"$RUST_TOOLCHAIN" test --locked --no-default-features
       - run: cargo +"$RUST_TOOLCHAIN" fetch --locked
       - run: RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" python scripts/license_notices.py --check
       - name: Verify publication and stage the archive
@@ -112,6 +113,17 @@ jobs:
             python: '3.11'
             numpy: '1.26.4'
             interpreter: python3.11
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            manylinux: '2_28'
+            python: '3.11'
+            numpy: '1.26.4'
+            interpreter: python3.11
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            python: '3.11'
+            numpy: '1.26.4'
+            interpreter: python
           - runner: macos-15
             target: aarch64-apple-darwin
             python: '3.13'
@@ -149,11 +161,21 @@ jobs:
         run: |
           wheel=(dist/*.whl)
           python -m pip install --only-binary=:all: --force-reinstall "${wheel[0]}[mcp]"
-          python -m pip install --only-binary=:all: pytest "numpy==${{ matrix.numpy }}" gdstk==1.0.2 klayout==0.30.14 Pillow==13.0.0
+          python -m pip install --only-binary=:all: pytest "numpy==${{ matrix.numpy }}" klayout==0.30.14 Pillow==13.0.0
+          if [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == ARM64 ]]; then
+            # gdstk has no Linux arm64 CPython 3.11 wheel for this version.
+            sudo apt-get update && sudo apt-get install -y libqhull-dev zlib1g-dev
+            python -m pip install gdstk==1.0.2
+          else
+            python -m pip install --only-binary=:all: gdstk==1.0.2
+          fi
       - name: Install PyTorch
         shell: bash
         run: |
-          if [[ "$RUNNER_OS" == macOS ]]; then
+          if [[ "$RUNNER_OS" == macOS && "$RUNNER_ARCH" == X64 ]]; then
+            # Final Intel macOS wheels. Used only for the tensor interoperability tests.
+            python -m pip install --only-binary=:all: torch==2.2.2
+          elif [[ "$RUNNER_OS" == macOS || "$RUNNER_ARCH" == ARM64 ]]; then
             python -m pip install --only-binary=:all: torch==2.15.0
           else
             python -m pip install --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
@@ -170,6 +192,20 @@ jobs:
           args=()
           if [[ "$RUNNER_OS" == Linux ]]; then args+=(--require-gdspy); fi
           python -I scripts/check_wheel.py dist/*.whl "${args[@]}"
+      - name: Reproduce the public SVG clip, vertex and instance edits across interfaces
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          cargo +"$RUST_TOOLCHAIN" build --release --locked --bin layouttk
+          cargo +"$RUST_TOOLCHAIN" build --release --locked --manifest-path desktop/engine/Cargo.toml
+          args=(--cli target/release/layouttk --flow layouttk-flow --engine desktop/engine/target/release/layouttk-engine)
+          python -I examples/public_layouts/svg_clip.py "$RUNNER_TEMP/splitter" "${args[@]}"
+          python -I examples/public_layouts/polygon_edit.py "$RUNNER_TEMP/vertex" "${args[@]}" --mcp
+          python -I examples/public_layouts/instance_edit.py "$RUNNER_TEMP/instance" "${args[@]}" --mcp
+          for file in docs/downloads/{splitter,vertex,instance}/*; do
+            cmp "$file" "$RUNNER_TEMP/${file#docs/downloads/}"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: py-${{ matrix.target }}

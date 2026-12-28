@@ -2,7 +2,7 @@
 
 用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
 
-按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.9.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
+按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.10.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
 
 ## 从已有版图提取一层
 
@@ -20,11 +20,75 @@
 
 ## 跟着样例练习
 
-用独立 CLI 练习抽层交付、硅光裁片和交付差异核验。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+用独立 CLI 练习抽层交付、硅光裁片和交付差异核验。还可框选导出 SVG、定位标记、编辑单个放置和按层打开大文件。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+
+## 先扫描再选层读取
+
+在桌面下载包中找到光子版图实例，在 `openebl-mzi.oas` 所在目录运行以下命令。第一条统计存储图形和文字，第二条在解码时只保留需要的图层。重复记录只计一次，SVG 使用 DBU 窗口内放置后的几何。
+
+```sh
+layouttk view scan openebl-mzi.oas --format json
+layouttk view svg openebl-mzi.oas selected.svg --cell EBeam_LukasChrostowski_MZI --window=53000,121000,108000,151000 --layer 1/0 --layer 1/10 --layer 1/99 --read-layers --format json
+```
+
+使用 `--read-layers` 时同时指定数字层对 `--layer` 和窗口。默认仍完整读取。此模式下两种格式都可以通过 `--oas-budget-bytes` 设置保留数据预算，默认 512 MiB。统计表、缓冲和索引另占内存。需要编辑请打开完整文件。
+
+`layouttk-flow` 的 `scan` 作为唯一操作，不指定单元和输出。导图时给 `svg` 指定层对和 `read_layers`。两者均支持 `budget_bytes`。用 `layouttk-flow plan job.json` 预演。写出时指定独立的输出路径。`layout_scan` 和 `layout_svg` 见 [Agent 接入](agents.md)。
+
+```json
+{"version":1,"input":"openebl-mzi.oas","operations":[{"op":"scan"}]}
+```
+
+```json
+{"version":1,"input":"openebl-mzi.oas","cell":"EBeam_LukasChrostowski_MZI","operations":[{"op":"svg","layers":[[1,0],[1,10],[1,99]],"read_layers":true,"window":[[53000,121000],[108000,151000]]}]}
+```
+
+## 导出可见图层，定位标记并改一个点
+
+用 `layouttk describe --json view svg` 核对是否列有 `window`。
+
+用上节的样例生成 `chip.oas`，将 Skill 的 `edge.lyrdb` 和 `vertex.json` 放在同一目录。
+
+```sh
+layouttk view layers chip.oas ports.lyp --layer 67/20 --layer 67/21 --format json
+layouttk view svg chip.oas port.svg --cell TOP --window=190,90,350,150 --lyp ports.lyp --format json
+layouttk query markers chip.oas --lyrdb edge.lyrdb
+layouttk query polygon chip.oas --cell WG --element 0
+layouttk edit chip.oas vertex.json changed.oas
+layouttk query polygon changed.oas --cell WG --element 0
+```
+
+窗口按 `x0,y0,x1,y1` 输入当前单元的整数 DBU。有负数时请使用等号写法。指定窗口会新建分层 SVG，省略则保留原有的整图适配行为。
+多层可以重复 `--layer 图层号/数据类型`，也能通过 `--lyp` 读取 KLayout 数字图层颜色和可见性。显式点名的层覆盖表中可见性。
+`--transparent` 导出透明背景，`--no-labels` 去掉文字。在 `report.svg` 中确认窗口、两个图层、一条路径和一个标签。SVG 用于审阅，交付几何请用 `clip`。
+
+`query markers` 支持 `--offset 0 --limit 128`。本例标记属于 WG，请使用每条位置自己的单元和带边距窗口。
+查看无法定位的条目，按 `next_offset` 翻页。`query polygon` 读取从零开始编号的存储记录。
+该编辑将 67/20 上第 3 个点从 (200, 40) 改为 (210, 40)，坐标使用 WG 局部 DBU，所有放置均受影响。
+`layouttk edit --help` 列出添加、替换、删除以及核对原值的 `replace_label` 改名参数。替换和删除都需带当前图层和原始有序点列 `expected`。
+
+只改一处时，先用 `layouttk query select` 或 `layout_query` 在顶层定位，取 `records` 中对应的 `path`。`layouttk edit` 用 `op="edit_polygon_at"`，传入 `change` 和 `occurrence`。Flow 的 `convert`、MCP 的 `layout_check` 与 `layout_export` 使用 `polygon_edit` 和相同的 `occurrence`，不可同时设 `confirm_shared=true`。检查 `instance` 中的新单元和拆分组数，重新查询再改下一处。
+
+### 给另一套系统交付副本
+
+读取依据文件内容识别外层 gzip，写入用 `.gds.gz` 或 `.oas.gz` 后缀。解压输入上限 512 MiB。按字节偏移操作请使用未压缩 GDSII。先用 `layouttk check INPUT --to gds --format json` 或 `--to oas` 严格预检，查看编码器诊断。
+
+- 输出 GDSII 时，只有接收方同意展开才在 check 和 convert 中都加入 `--expand-repetitions N`。预算数的是**替代记录条数**，包含文字和引用。可直接表达的紧凑阵列仍保留。
+- 输出 OASIS 时，允许舍弃文字局部外观才能在 check 和 convert 中都加入 `--oas-text-anchors`。先看 `text_changes`，再写新文件。保留锚点、字符串和上层变换。上述两项转换选项默认均关闭。
+- [三个复现实验](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)给出 MZI 的 88 条记录预算、SKY130 文字变化、KLayout 独立验证以及 Python、Flow 和 MCP 实例。
+
+### 使用 Flow 或 MCP
+
+在相同源码目录中用 `python -m pip install ".[mcp]"` 安装。`layouttk-flow describe` 列出 `svg`、`layers`、`markers`、`polygon` 及 `convert`。
+先 plan，固定 `sha256`，确认 `passes` 并检查输出。有图层表时再固定 `lyp_sha256`。Flow 使用两个 DBU 角点组成的 `window`。MCP 导图用 `svg_window`，版图裁片用 `windows`。
+
+在服务输入根目录下用 `layout_layers`、`layout_markers`、`layout_svg`、`layout_polygon` 或 `layout_check` 预览。
+指定独立的 `--output-root` 后，`layout_export` 才允许新建文件。重复提交预览参数及 `input_sha256`。有图层表时同时提供 `lyp_sha256`。
+共享多边形需核对全部放置后才能明确设置 `confirm_shared=true`。翻页查看标记时可固定 `lyrdb_sha256`。
 
 ## 其他安装方式
 
-npm 审批通过后，可用 Node.js 18 及以上版本运行 `npx layouttk@0.9.0 --version`，也可用 `npm install -g layouttk@0.9.0` 全局安装。[npm 包](https://www.npmjs.com/package/layouttk)内含 macOS arm64、Linux x64 和 Windows x64 的原生命令行工具，无需 Python 或 Rust。
+使用 Node.js 18 及以上版本，下载[npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0.tgz) 后运行 `npm install -g ./layouttk-0.10.0.tgz`。包内附带五种原生程序，安装时无需额外下载。
 
 可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 

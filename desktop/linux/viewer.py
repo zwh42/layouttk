@@ -8,8 +8,11 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_foreign("cairo")
-from canvas import PALETTE, Canvas  # noqa: E402
-from engine import EXAMPLE, Engine  # noqa: E402
+from drawing import LayerFilter, layer_rgb  # noqa: E402
+from canvas import Canvas  # noqa: E402
+from delivery import AreaDialog, CopyDialog, layer_dialog, marker_dialog, open_document  # noqa: E402
+from polygons import PolygonEditor  # noqa: E402
+from engine import EXAMPLE, INVERTER, Engine  # noqa: E402
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 
@@ -102,13 +105,22 @@ class Navigator(Gtk.Paned):
         layer_factory.connect("bind", self._bind_layer)
         self.layers = Gtk.ListView(factory=layer_factory)
         self.layer_keys = []
+        self.layer_names = {}
+        self.layer_search = Gtk.SearchEntry(placeholder_text="Layer or name")
+        self.layer_search.set_tooltip_text(
+            "Layer numbers, pairs or names, e.g. 1/0 1/10 1/99. Enter shows only matches.")
+        self.layer_search.connect("changed", self._filter_layers)
+        self.layer_search.connect("activate", self._isolate)
         controls = box(heading("Layers"))
+        self.layer_buttons = []
         for name, show in (("All", True), ("None", False)):
             button = Gtk.Button(label=name)
             button.add_css_class("flat")
             button.connect("clicked", lambda _, active=show: self.toggle_all(active))
+            self.layer_buttons.append(button)
             controls.append(button)
-        self.set_end_child(box(controls, scroll(self.layers), vertical=True, margin=12))
+        self.set_end_child(box(controls, self.layer_search, scroll(self.layers), vertical=True, margin=12))
+        self._filter_layers()
         self.set_position(340)
 
     def populate(self, report):
@@ -116,16 +128,35 @@ class Navigator(Gtk.Paned):
         self.roots = report["top_cells"] or list(self.cells)
         self.count.set_text(f"{len(self.cells):,}")
         self.search.set_text("")
+        self.layer_search.set_text("")
         self._filter()
+        return self.populate_layers(report)
+
+    def populate_layers(self, report):
         self.layers.set_model(None)
         self.layer_keys = [(row["number"], row["datatype"]) for row in report["layers"]]
-        self.visible_layers = set(self.layer_keys)
-        names = [
-            f"{number}/{datatype}" + ("   " + layer["name"] if layer.get("name") else "")
-            for (number, datatype), layer in zip(self.layer_keys, report["layers"])
-        ]
+        self.visible_layers = {k for k, row in zip(self.layer_keys, report["layers"])
+                               if row.get("visible", True)}
+        self.colors = {key: layer_rgb(row, i) for i, (key, row) in
+                       enumerate(zip(self.layer_keys, report["layers"]))}
+        self.layer_names = {k: row.get("name") for k, row in zip(self.layer_keys, report["layers"])}
+        self._filter_layers()
+        return self.colors
+
+    def _filter_layers(self, *_):
+        query = LayerFilter(self.layer_search.get_text())
+        self.filtered_keys = [k for k in self.layer_keys if query.matches(k, self.layer_names[k])]
+        names = ["{}/{}".format(*k) + ("   " + self.layer_names[k] if self.layer_names[k] else "")
+                 for k in self.filtered_keys]
         self.layers.set_model(Gtk.NoSelection.new(Gtk.StringList.new(names)))
-        return {key: PALETTE[i % len(PALETTE)] for i, key in enumerate(self.layer_keys)}
+        labels = ("Only", "Hide") if query.active else ("All", "None")
+        for button, label in zip(self.layer_buttons, labels):
+            button.set_label(label)
+            button.set_sensitive(bool(names))
+
+    def _isolate(self, *_):
+        if LayerFilter(self.layer_search.get_text()).active:
+            self.toggle_all(True)
 
     def _setup_layer(self, _, row):
         swatch = Gtk.DrawingArea(content_width=14, content_height=14, valign=Gtk.Align.CENTER)
@@ -138,11 +169,11 @@ class Navigator(Gtk.Paned):
         index = row.get_position()
         check = row.get_child()
         swatch = check.get_child().get_first_child()
-        swatch.set_draw_func(self._swatch, PALETTE[index % len(PALETTE)])
+        swatch.set_draw_func(self._swatch, self.colors[self.filtered_keys[index]])
         check.get_child().get_last_child().set_text(name)
         check.set_tooltip_text(name)
         check.update_property([Gtk.AccessibleProperty.LABEL], ["Show layer " + name])
-        check.layer = self.layer_keys[index]
+        check.layer = self.filtered_keys[index]
         check.set_active(check.layer in self.visible_layers)
 
     def _swatch(self, area, ctx, w, h, rgb):
@@ -192,11 +223,17 @@ class Navigator(Gtk.Paned):
         self.layers_changed()
 
     def toggle_all(self, active):
-        self.visible_layers = set(self.layer_keys) if active else set()
+        if not self.filtered_keys:
+            return
+        if active:
+            self.visible_layers = set(self.filtered_keys)
+        else:
+            self.visible_layers.difference_update(self.filtered_keys)
         model = self.layers.get_model()
         if model:
             self.layers.set_model(Gtk.NoSelection.new(model.get_model()))
         self.layers_changed()
+        self.get_root().canvas.grab_focus()
 
 
 class Viewer(Gtk.ApplicationWindow):
@@ -217,19 +254,21 @@ class Viewer(Gtk.ApplicationWindow):
         self.summary = Gtk.Label()
         self.spinner = Gtk.Spinner()
         self.nav = Navigator(self.choose_cell, self.layers_changed)
-        self.canvas = Canvas(self.refresh, self._detail, self.cursor.set_text)
+        self.canvas = Canvas(self.refresh, self._detail, self.cursor.set_text, self.export_svg, self.cancel_svg)
         self.title_label = line("layouttk")
         self.title_label.set_xalign(0.5)
         self.title_label.add_css_class("heading")
         self.subtitle = line("GDSII and OASIS")
         self.subtitle.set_xalign(0.5)
         self.subtitle.add_css_class("dim-label")
+        self.canvas.editor = self.editor = PolygonEditor(self)
+        self.connect("close-request", self.editor.close)
         self.install_actions()
         self.set_titlebar(self.header())
         self.pane = Gtk.Paned(
             orientation=Gtk.Orientation.HORIZONTAL,
             start_child=self.nav,
-            end_child=self.canvas,
+            end_child=box(self.editor.bar, self.canvas, vertical=True, gap=0),
             position=276,
             resize_start_child=False,
             shrink_start_child=False,
@@ -254,6 +293,8 @@ class Viewer(Gtk.ApplicationWindow):
                 entry = Gio.SimpleAction.new_stateful(name, None, GLib.Variant("b", state))
 
                 def change(a, value):
+                    if name in ("svg", "ruler") and value.get_boolean() and not self.editor.can_switch():
+                        return
                     a.set_state(value)
                     function(value.get_boolean())
 
@@ -262,11 +303,22 @@ class Viewer(Gtk.ApplicationWindow):
             self.get_application().set_accels_for_action("win." + name, list(accels))
 
         action("open", self.choose_file, "<Control>o")
+        action("open-layers", lambda: self.choose_file(selected_layers=True), "<Control><Shift>l")
+        action("new", lambda: self.open(None), "<Control>n")
         action("example", lambda: self.open(EXAMPLE))
+        action("inverter", lambda: self.open(INVERTER, select_element=13))
         action("compare", lambda: self.choose_file(compare=True), "<Control><Shift>o")
+        action("markers", lambda: marker_dialog(self, self._detail))
         action("fit", self.canvas.fit, "<Control>0")
         action("zoom-in", lambda: self.canvas.zoom(0.8), "<Control>plus", "<Control>equal")
         action("zoom-out", lambda: self.canvas.zoom(1.25), "<Control>minus")
+        for mode in ("load", "save", "reset"):
+            action("layers-" + mode, lambda mode=mode: self.layer_view(mode))
+        action("copy", self.save_copy, "<Control><Shift>e")
+        action("svg", self.svg_mode, "<Control>3", state=False)
+        action("area", self.enter_area, "<Control>j")
+        action("svg-labels", lambda _: None, state=True)
+        action("svg-transparent", lambda _: None, state=False)
         action("ruler", self.measure, "<Control>m", state=False)
         action("sidebar", self.nav.set_visible, "<Control>b", state=True)
         for op in ("doctor", "repair", "optimize"):
@@ -291,15 +343,32 @@ class Viewer(Gtk.ApplicationWindow):
             action_button("open", "Open layout (Ctrl+O)", "document-open-symbolic", "Open")
         )
         bar.pack_start(self.spinner)
+        bar.pack_end(self.editor.toggle)
         menu = Gio.Menu()
+        menu.append("New layout (1 nm grid)", "win.new")
+        menu.append("Open selected layers…", "win.open-layers")
+        menu.append("Save layout copy…", "win.copy")
         menu.append("Compare with…", "win.compare")
+        menu.append("Load markers (.lyrdb)…", "win.markers")
         menu.append("Doctor", "win.doctor")
         menu.append("Preview repair", "win.repair")
         menu.append("Preview optimization", "win.optimize")
         menu.append("Check GDSII export", "win.check-gds")
         menu.append("Check OASIS export", "win.check-oas")
+        layers = Gio.Menu()
+        layers.append("Load layer view…", "win.layers-load")
+        layers.append("Save layer view…", "win.layers-save")
+        layers.append("Reset layer view", "win.layers-reset")
+        menu.append_submenu("Layer view (.lyp)", layers)
+        svg = Gio.Menu()
+        svg.append("Go to area or export SVG…", "win.area")
+        svg.append("Include labels in SVG", "win.svg-labels")
+        svg.append("Transparent SVG background", "win.svg-transparent")
+        menu.append_section("SVG Clip", svg)
         if EXAMPLE.is_file():
-            menu.append("Open example", "win.example")
+            menu.append("Open photonics example", "win.example")
+        if INVERTER.is_file():
+            menu.append("Edit inverter example", "win.inverter")
         bar.pack_end(
             Gtk.MenuButton(
                 menu_model=menu, icon_name="open-menu-symbolic", tooltip_text="Layout actions"
@@ -308,6 +377,8 @@ class Viewer(Gtk.ApplicationWindow):
         bar.pack_end(
             action_button("ruler", "Measure two points (Ctrl+M)", title="Measure", toggle=True)
         )
+        bar.pack_end(action_button("svg", "Drag a rectangle to export visible layers (Ctrl+3)",
+                                   title="SVG Clip", toggle=True))
         zoom = box(
             action_button("zoom-out", "Zoom out (Ctrl+−)", "zoom-out-symbolic"),
             action_button("fit", "Fit cell (Ctrl+0)", "zoom-fit-best-symbolic"),
@@ -321,12 +392,15 @@ class Viewer(Gtk.ApplicationWindow):
     def welcome(self):
         artwork = Gtk.Image(icon_name="document-open-symbolic", pixel_size=56)
         artwork.add_css_class("dim-label")
-        title = Gtk.Label(label="Open a layout")
+        title = Gtk.Label(label="Open or create a layout")
         title.add_css_class("title-1")
         actions = box(action_button("open", "Open layout", title="Open File…"), gap=10)
         actions.get_first_child().add_css_class("suggested-action")
+        actions.append(action_button("new", "Blank TOP cell, 1 nm/DBU (Ctrl+N)", title="New Layout"))
         if EXAMPLE.is_file():
-            actions.append(action_button("example", "Open SiEPIC MZI", title="Open Example"))
+            actions.append(action_button("example", "Open SiEPIC MZI", title="Photonics Example"))
+        if INVERTER.is_file():
+            actions.append(action_button("inverter", "Press Q to edit the selected polygon", title="Edit Inverter"))
         actions.set_halign(Gtk.Align.CENTER)
         content = box(
             artwork,
@@ -343,15 +417,29 @@ class Viewer(Gtk.ApplicationWindow):
         self.busy = active
         self.spinner.set_spinning(active)
         self.nav.set_sensitive(not active)
+        self.editor.toggle.set_sensitive(not active and self.path is not None and not self.editor.read_only)
+        self.editor.bar.set_sensitive(not active)
         for name in (
+            "new",
             "open",
+            "open-layers",
             "example",
+            "inverter",
             "doctor",
             "repair",
             "optimize",
             "check-oas",
             "check-gds",
             "compare",
+            "markers",
+            "copy",
+            "layers-load",
+            "layers-save",
+            "layers-reset",
+            "svg",
+            "area",
+            "svg-labels",
+            "svg-transparent",
             "ruler",
             "fit",
             "sidebar",
@@ -359,8 +447,10 @@ class Viewer(Gtk.ApplicationWindow):
             "zoom-in",
             "zoom-out",
         ):
+            requires_full = name in ("doctor", "repair", "optimize", "check-oas", "check-gds", "compare", "copy")
             self.lookup_action(name).set_enabled(
-                not active and (name in ("open", "example") or self.path is not None)
+                not active and not (requires_full and self.editor.read_only) and
+                (name in ("open", "open-layers", "new", "example", "inverter") or self.path is not None)
             )
 
     def _drop(self, target, file, x, y):
@@ -369,10 +459,11 @@ class Viewer(Gtk.ApplicationWindow):
         self.open(Path(file.get_path()))
         return True
 
-    def choose_file(self, compare=False):
-        dialog = Gtk.FileDialog(title="Compare with" if compare else "Open layout")
+    def choose_file(self, compare=False, selected_layers=False):
+        title = "Open selected layers" if selected_layers else "Compare with" if compare else "Open layout"
+        dialog = Gtk.FileDialog(title=title)
         layouts = Gtk.FileFilter(name="GDSII / OASIS")
-        for ext in ("gds", "gdsii", "gds2", "oas", "oasis"):
+        for ext in ("gds", "gdsii", "gds2", "oas", "oasis", "gds.gz", "gdsii.gz", "gds2.gz", "oas.gz", "oasis.gz"):
             layouts.add_suffix(ext)
         options = Gio.ListStore.new(Gtk.FileFilter)
         options.append(layouts)
@@ -393,11 +484,15 @@ class Viewer(Gtk.ApplicationWindow):
             elif compare:
                 self.compare(Path(file.get_path()))
             else:
-                self.open(Path(file.get_path()))
+                self.open(Path(file.get_path()), selected_layers=selected_layers)
 
         dialog.open(self, None, finish)
 
-    def open(self, path):
+    def open(self, path, select_element=None, selected_layers=False):
+        if not self.busy:
+            self.editor.ask_discard(lambda: self._load(path, select_element, selected_layers))
+
+    def _load(self, path, select_element=None, selected_layers=False):
         self.epoch += 1
         self._busy(True)
 
@@ -408,22 +503,33 @@ class Viewer(Gtk.ApplicationWindow):
                 if self.path:
                     self.refresh()
                 return
-            self.path = path.resolve()
-            self.set_title(f"{path.name} — layouttk")
-            self.title_label.set_text(path.name)
-            self.title_label.set_tooltip_text(str(self.path))
+            self.path = path.resolve() if path is not None else Path("Untitled.gds")
+            title = ("Selected layers · Read-only · " if report.get("read_only") else "") + self.path.name
+            self.set_title(f"{title} — layouttk")
+            self.title_label.set_text(title)
+            self.title_label.set_tooltip_text(str(self.path) if path else "New layout · 1 nm/DBU")
             self.canvas.nm = report["dbu_nm"]
             self.grid.set_text(f"{self.canvas.nm:.6g} nm / DBU")
+            self._detail("")
             self.canvas.colors = self.nav.populate(report)
+            self.last_area = None
+            self.editor.reset(report)
             self.pages.set_visible_child_name("view")
             self._busy(False)
             self.choose_cell(self.nav.roots[0])
+            if select_element is not None and not self.editor.read_only:
+                self.editor.focus = (self.cell, select_element, None)
+            if path is None:
+                self.editor.toggle.set_active(True)
 
-        self.engine.request("open", opened, path=str(path.resolve()))
+        open_document(self, path, selected_layers, opened, self._busy, self._detail)
 
     def choose_cell(self, name):
-        if name not in self.nav.cells:
+        if name not in self.nav.cells or not self.editor.can_switch():
             return
+        self.editor.cancel()
+        if name != self.cell:
+            self.last_area = None
         self.cell = name
         self.subtitle.set_text(name)
         self.subtitle.set_tooltip_text(name)
@@ -470,7 +576,79 @@ class Viewer(Gtk.ApplicationWindow):
         self.details.set_text(value)
         self.details.set_tooltip_text(value or None)
 
+    def cancel_svg(self):
+        self.lookup_action("svg").change_state(GLib.Variant("b", False))
+
+    def svg_mode(self, active):
+        if active:
+            self.editor.cancel()
+        if active and self.canvas.measure:
+            self.lookup_action("ruler").change_state(GLib.Variant("b", False))
+        self.canvas.clipping = active
+        self.canvas.clear()
+        self.canvas.set_cursor_from_name("crosshair" if active else "default")
+        self.canvas.grab_focus()
+
+    def apply_layer_view(self, report):
+        self.canvas.colors = self.nav.populate_layers(report)
+        self.layers_changed()
+
+    def layer_view(self, mode):
+        layer_dialog(self, mode, sorted(self.nav.visible_layers), self.apply_layer_view,
+                     self._detail, self._busy)
+
+    def save_copy(self):
+        if self.path and not self.busy and not self.editor.read_only and self.editor.can_switch():
+            CopyDialog(self, self.path, self.canvas.selected, self._detail).present()
+
+    def enter_area(self):
+        if self.cell and not self.busy and self.editor.can_switch():
+            AreaDialog(self).present()
+
+    def export_svg(self, window):
+        if self.busy:
+            return
+        self.last_area = self.cell, window
+        layers = sorted(self.nav.visible_layers)
+        if not layers:
+            self.error("Select at least one layer before exporting.")
+            return
+        cell = self.cell
+        labels = self.lookup_action("svg-labels").get_state().get_boolean()
+        transparent = self.lookup_action("svg-transparent").get_state().get_boolean()
+        self._busy(True)
+        dialog = Gtk.FileDialog(title=f"Save new SVG · {cell} · {len(layers)} layers")
+        dialog.set_initial_name(self.path.stem + "-clip.svg")
+
+        def done(report, error):
+            self._busy(False)
+            self.refresh()
+            if error:
+                self.error(error)
+            elif report:
+                self.cancel_svg()
+                self._detail(f"Saved SVG · {report['paths']} paths · {report['labels']} labels "
+                             f"({report['hidden_labels']} hidden)")
+
+        def finish(chooser, result):
+            try:
+                file = chooser.save_finish(result)
+            except GLib.Error as exc:
+                done(None, None if exc.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED) else str(exc))
+                return
+            if not file.get_path():
+                done(None, "Choose a local .svg file.")
+                return
+            self.engine.request("export_svg", done, path=file.get_path(), window=window,
+                                layers=layers, cell=cell, labels=labels, transparent=transparent)
+
+        dialog.save(self, None, finish)
+
     def measure(self, active):
+        if active:
+            self.editor.cancel()
+        if active and self.canvas.clipping:
+            self.cancel_svg()
         self.canvas.measure = active
         self.canvas.clear()
         self.canvas.set_cursor_from_name("crosshair" if active else "default")
@@ -576,6 +754,7 @@ class Viewer(Gtk.ApplicationWindow):
             def show(*_):
                 location = locations[choices.get_selected()]
                 dialog.close()
+                self.nav.layer_search.set_text("")
                 self.nav.toggle_all(True)
                 self.choose_cell(location["cell"])
                 self.canvas.move(self.canvas.view.fit(location["bounds"]))

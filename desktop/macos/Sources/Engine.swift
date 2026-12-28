@@ -1,11 +1,38 @@
 import Foundation
 
 struct Layer: Codable, Hashable, Identifiable, Sendable {
+    static let palette = [
+        0x55D9F6, 0xB199FF, 0xFFCB70, 0x59E2AC, 0xFF8789, 0x81A6FF,
+        0x82A0BE, 0xE2F29D, 0xDE97E9, 0x72D0C0, 0xFEA07A, 0x95C1FF
+    ]
+
     let number: Int
     let datatype: Int
     var name: String?
+    var color: String?
+    var visible: Bool?
     var id: [Int] { [number, datatype] }
     var label: String { "\(number)/\(datatype)" }
+
+    /// The sidebar searches displayed pairs, never the canvas or file itself.
+    static func search(_ query: String, in layers: [Layer]) -> [Layer] {
+        let words = query.split { $0.isWhitespace || $0 == "," || $0 == "，" }
+        if words.isEmpty { return layers }
+        var numeric = Set<String>(), names = [String]()
+        for word in words {
+            if word.utf8.allSatisfy({ (48...57).contains($0) || $0 == 47 }) {
+                numeric.insert(String(word))
+            } else {
+                names.append(word.lowercased())
+            }
+        }
+        return layers.filter { layer in
+            let n = String(layer.number)
+            if numeric.contains(n) || numeric.contains(n + "/") || numeric.contains(layer.label) { return true }
+            guard let name = layer.name?.lowercased() else { return false }
+            return names.contains { name.contains($0) }
+        }
+    }
 }
 
 struct Cell: Codable, Identifiable, Sendable {
@@ -17,9 +44,49 @@ struct Cell: Codable, Identifiable, Sendable {
 
 struct Inventory: Decodable, Sendable {
     let dbuNm: Double
+    let dbuPm: Int?
     let topCells: [String]
     let cells: [Cell]
+    var layers: [Layer]
+    var readOnly: Bool?
+}
+
+struct LayerCount: Decodable, Identifiable, Sendable {
+    let number, datatype, shapes, texts: Int
+    var id: [Int] { [number, datatype] }
+    var label: String { "\(number)/\(datatype)" }
+}
+
+struct LayerScan: Decodable, Sendable {
+    let format, stamp: String
+    let dbuNm: Double
+    let cells: Int
+    let layers: [LayerCount]
+}
+
+struct LayerViewReport: Decodable, Sendable {
     let layers: [Layer]
+    let matched, unused: Int
+}
+
+struct MarkerReport: Decodable, Sendable {
+    let located, unlocated, unmatchedCells, unsupportedValues: Int
+    let nextOffset: Int?
+    let locations: [Comparison.Location]
+}
+
+struct OccurrenceStep: Decodable, Hashable, Sendable {
+    let cell: String
+    let element: Int
+    let member: UInt64
+
+    init(from decoder: Decoder) throws {
+        var row = try decoder.unkeyedContainer()
+        cell = try row.decode(String.self)
+        element = try row.decode(Int.self)
+        member = try row.decode(UInt64.self)
+    }
+    var triple: [Any] { [cell, element, member] }
 }
 
 struct DrawItem: Decodable, Sendable {
@@ -31,11 +98,67 @@ struct DrawItem: Decodable, Sendable {
     let element: Int
     let path: String
     let localBounds: [Int]?
+    var occurrence: [OccurrenceStep]?
+
+    struct Key: Hashable {
+        let cell: String
+        let index: Int
+        let path: String
+        let kind: String
+        var occurrence: [OccurrenceStep]?
+    }
+    var key: Key { Key(cell: cell, index: element, path: path, kind: kind, occurrence: occurrence) }
+}
+
+struct SVGReport: Decodable, Sendable {
+    let paths, labels, hiddenLabels, vertices, sizeBytes: Int
+    let window: [Int]
+    let layers: [[Int]]
 }
 
 struct Frame: Decodable, Sendable {
     let items: [DrawItem]
     let truncated: Bool
+}
+
+struct PolygonInfo: Decodable, Identifiable, Sendable {
+    let cell: String
+    let layer: [Int]
+    let element, properties: Int
+    let points: [[Int]]
+    let referenced, repeated: Bool
+    var occurrence: [OccurrenceStep]?
+    var id: Int { element }
+    var shared: Bool { referenced || repeated }
+}
+
+struct PolygonChange: Sendable {
+    let cell: String
+    let layer: [Int]
+    let original: PolygonInfo?
+    let points: [[Int]]?
+    var occurrence: [OccurrenceStep]?
+
+    var fields: [String: Any] {
+        var data: [String: Any] = ["cell": cell, "layer": layer,
+            "action": original == nil ? "add" : points == nil ? "delete" : "replace"]
+        if let original {
+            data["element"] = original.element
+            data["expected"] = original.points
+        }
+        if let points { data["points"] = points }
+        return data
+    }
+}
+
+struct EditReport: Decodable, Sendable {
+    let revision: Int
+    let canUndo, canRedo, modified: Bool
+    let focusCell: String
+    let focusElement: Int?
+    let focusOccurrence: [OccurrenceStep]?
+    let cells: [Cell]
+    let layers: [Layer]
 }
 
 struct MaintenanceReport: Decodable, Sendable {
@@ -48,8 +171,35 @@ struct MaintenanceReport: Decodable, Sendable {
     let examples: [Example]
 }
 
+struct CopyOptions: Sendable, Equatable {
+    struct Edit: Sendable, Equatable {
+        let cell: String
+        let element: Int
+        let expected, text: String
+    }
+    var expand = false
+    var anchors = false
+    var edit: Edit?
+
+    var arguments: [String: Any] {
+        var args: [String: Any] = [:]
+        if expand { args["expand_repetitions"] = 100_000 }
+        if anchors { args["oas_text_anchors"] = true }
+        if let edit {
+            args["label_edit"] = ["cell": edit.cell, "element": edit.element,
+                                  "expected": edit.expected, "text": edit.text] as [String: Any]
+        }
+        return args
+    }
+}
+
 struct Preflight: Decodable, Sendable {
+    struct Expansion: Decodable, Sendable { let emittedRecords, preservedArrays: Int }
+    let expansion: Expansion?
+    struct TextChanges: Decodable, Sendable { let changedLabels: Int }
+    let textChanges: TextChanges?
     struct Diagnostic: Decodable, Sendable {
+        let severity: String
         let cell: String?
         let field: String
         let reason: String
@@ -153,18 +303,66 @@ actor Engine {
         try request("open", ["path": file.path])
     }
 
+    func scanLayers(_ file: URL) throws -> LayerScan {
+        try request("scan_layers", ["path": file.path])
+    }
+
+    func openLayers(_ file: URL, layers: [[Int]], stamp: String) throws -> Inventory {
+        try request("open_layers", ["path": file.path, "layers": layers, "stamp": stamp])
+    }
+
+    func polygon(cell: String, element: Int) throws -> PolygonInfo {
+        try request("polygon_info", ["cell": cell, "element": element])
+    }
+
+    func markers(_ url: URL, offset: Int = 0) throws -> MarkerReport {
+        try request("markers", ["path": url.path, "offset": offset])
+    }
+
+    func change(_ change: PolygonChange, revision: Int, confirmed: Bool) throws -> EditReport {
+        var body: [String: Any] = ["revision": revision, "change": change.fields, "confirm_shared": confirmed]
+        if let path = change.occurrence { body["occurrence"] = path.map(\.triple) }
+        return try request("edit_polygon", body)
+    }
+
+    func history(redo: Bool, revision: Int) throws -> EditReport {
+        try request(redo ? "redo" : "undo", ["revision": revision])
+    }
+
     func frame(cell: String, window: [Int], layers: [[Int]]? = nil, scale: Double) throws -> Frame {
         var args: [String: Any] = ["cell": cell, "window": window, "dbu_per_pixel": scale]
         if let layers { args["layers"] = layers }
         return try request("frame", args)
     }
 
+    func layerView(_ url: URL?) throws -> LayerViewReport {
+        try request("layer_view", url.map { ["path": $0.path] } ?? [:])
+    }
+
+    func exportLayers(to url: URL, layers: [[Int]]) throws -> LayerViewReport {
+        try request("export_layers", ["path": url.path, "layers": layers])
+    }
+
+    func exportSVG(to url: URL, cell: String, window: [Int], layers: [[Int]],
+                   labels: Bool, transparent: Bool) throws -> SVGReport {
+        try request("export_svg", ["path": url.path, "cell": cell, "window": window,
+                                    "layers": layers, "labels": labels, "transparent": transparent])
+    }
+
     func maintenance(_ operation: String) throws -> MaintenanceReport {
         try request(operation, [:])
     }
 
-    func check(_ format: String) throws -> Preflight {
-        try request("check", ["to": format])
+    func check(_ format: String, options: CopyOptions = .init()) throws -> Preflight {
+        var args = options.arguments
+        args["to"] = format
+        return try request("check", args)
+    }
+
+    func exportCopy(to url: URL, options: CopyOptions) throws -> Preflight {
+        var args = options.arguments
+        args["path"] = url.path
+        return try request("export_copy", args)
     }
 
     func compare(_ file: URL, cell: String) throws -> Comparison {

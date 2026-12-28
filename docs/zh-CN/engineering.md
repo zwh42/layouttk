@@ -1,6 +1,24 @@
 # 查询、修改和验证版图
 
-安装 `layouttk==0.9.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.9.0`。独立 CLI 从 [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.9.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
+安装 `layouttk==0.10.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.10.0`。独立 CLI 从 [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.10.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
+
+## 在 0.10.0 上审图与编辑
+
+[分光器与反相器实例](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)可在仓库根目录复现。使用配套的二进制、wheel 与桌面引擎。
+
+先用 `layouttk view scan INPUT --format json` 决定要读的数字层对。Rust 先执行 `LayerScan::read_from(reader, budget)`，再从新流执行 `SceneIndex::read_layers(reader, &pairs, budget)`。`layer_scan()` 返回 Some 表示部分场景。改图和源序号需用完整文件。Python 使用 `scan_layers` 和 `SvgClipIndex.from_file`。Flow 使用 `scan` 和带 `read_layers` 的 `svg`。[Agent 接入](agents.md)说明 MCP 和 Skill 的用法。
+
+| 任务 | CLI 或 Python | Flow 或 MCP |
+| --- | --- | --- |
+| 确认图层名称和颜色 | `layouttk view layers`、`write_layer_view`。核对 .lyp 中匹配及缺失的图层。 | `layers`、`layout_layers` |
+| 查看一个矩形窗口 | `layouttk view svg … --window=…`、`write_svg_clip`。多窗口可以复用当前快照 `SvgClipIndex`。 | `svg` 的 `window`、`layout_svg` 的 `svg_window` 都用两个有序 DBU 角点。 |
+| 定位验证问题 | `layouttk query markers … --lyrdb …`、`review_markers`。核对顶层与所属单元、未定位项和报告版本。 | `markers`、`layout_markers`。按 `next_offset` 翻页。 |
+| 查看将要改动的顶点 | `layouttk query polygon`、`layout.polygon_info`。保留图层和精确局部点序。 | `polygon`、`layout_polygon`。核对所有重复和放置。 |
+| 判断能否交付 | `layouttk edit`、`check`、`convert`。Python 可以在内存中编辑定义或文字，转换时创建副本。 | `convert`、`layout_check`。二选一传 `polygon_edit` 或 `label_edit`，导出前核对 `shared_polygon`、`expansion` 和 `text_changes`。 |
+
+只改一处时，先用 `layouttk query select` 或 `layout_query` 在顶层定位，取 `records` 中对应的 `path`。`layouttk edit` 用 `op="edit_polygon_at"`，传入 `change` 和 `occurrence`。Flow 的 `convert`、MCP 的 `layout_check` 与 `layout_export` 使用 `polygon_edit` 和相同的 `occurrence`，不可同时设 `confirm_shared=true`。检查 `instance` 中的新单元和拆分组数，重新查询再改下一处。
+
+上表五个 Flow 操作各自单独运行。每步使用新输出路径。将 `sha256` 固定为计划阶段的输入摘要。MCP 的 `layout_export` 仅在启用的输出根目录中新建文件。提供 `input_sha256` 和相同选项，应用图层表时需传 `lyp_sha256`。核对影响范围后才可明确设置 `confirm_shared=true`。翻页查看 .lyrdb 时固定 `lyrdb_sha256`，并对照版图输入摘要。摘要能识别调用之间的变化，仍要单独确认外部报告来自这份版图。
 
 ## 定位图形并检查存储记录
 
@@ -56,9 +74,9 @@ for index, core, tile in store.scan(((0, 0), (100, 100)), workers=2):
 
 默认对每批缺失块执行 Rust 两遍裁剪，将顶层坐标中的材料存成扁平的 OASIS 单元 WIN_1。SQLite 索引包含原文件 SHA-256、版本、过滤层、块大小、外扩量和预算。重开相同缓存可续跑，`fetch(i,j)` 可随机读取。scan 返回所有与窗口相交的完整网格块。汇总前要按核心区和请求边界裁剪，外扩量应覆盖操作的影响半径。并行处理时每个工作线程各用一份预算。缓存只保存材料，不保留文字或层级。尚无源文件记录偏移索引，冷缓存每批缺失块共用一次两遍扫描和一组裁剪预算。`batch_size` 可取 1 到 64，默认 8。
 
-### 不同窗口复用同一份源索引（0.9.0）
+### 不同窗口复用同一份源索引（0.10.0）
 
-使用 0.9.0 的 CLI 和 wheel，输入沿用“测量和检查”中的 mask.oas。SQLite 复用已经完成的网格块。另加一个 `.lti` 文件后，新窗口也能复用源文件的解码结果。
+使用 0.10.0 的 CLI 和 wheel，输入沿用“测量和检查”中的 mask.oas。SQLite 复用已经完成的网格块。另加一个 `.lti` 文件后，新窗口也能复用源文件的解码结果。
 
 ```python
 from layouttk import ClipIndex

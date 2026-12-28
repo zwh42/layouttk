@@ -3,10 +3,7 @@ import SwiftUI
 
 enum Ink {
     static let background = NSColor(srgbRed: 0.046, green: 0.078, blue: 0.124, alpha: 1)
-    static let palette: [NSColor] = [
-        0x55D9F6, 0xB199FF, 0xFFCB70, 0x59E2AC, 0xFF8789, 0x81A6FF,
-        0x82A0BE, 0xE2F29D, 0xDE97E9, 0x72D0C0, 0xFEA07A, 0x95C1FF
-    ].map { (code: Int) in
+    static let palette: [NSColor] = Layer.palette.map { code in
         NSColor(srgbRed: Double(code >> 16) / 255, green: Double(code >> 8 & 255) / 255,
                 blue: Double(code & 255) / 255, alpha: 1)
     }
@@ -17,6 +14,10 @@ struct LayoutCanvas: NSViewRepresentable {
     let workspace: Workspace
     func makeNSView(context: Context) -> DrawingView { DrawingView(workspace) }
     func updateNSView(_ view: DrawingView, context: Context) {
+        if workspace.tool == .polygon {
+            view.draft = workspace.edits.points
+        } else if !view.draft.isEmpty { view.draft = [] }
+        view.window?.isDocumentEdited = workspace.edits.modified
         // Only invalidate the drawing when its inputs change, never on passive hover.
         view.refresh(version: workspace.frameVersion, viewport: workspace.viewport,
                      visible: workspace.visible, labels: workspace.labels, grid: workspace.grid,
@@ -28,8 +29,11 @@ struct LayoutCanvas: NSViewRepresentable {
 @MainActor
 final class DrawingView: NSView {
     private let model: Workspace
+    private let onClip: ([Int]) -> Void
     private var tracking: NSTrackingArea?
     private var down: CGPoint?
+    private var dragTool: Tool?
+    private var clipEnd: CGPoint?
     private var previous = CGPoint.zero
     private var moved = false
     private var continuingMeasure = false
@@ -38,13 +42,16 @@ final class DrawingView: NSView {
     private var outlines: [(CGPath, DrawItem)] = []
     private var lastVersion = -1
     private var anchor = [Int]()
+    var draft: [[Int]] = [] { didSet { needsDisplay = true } }
 
-    init(_ model: Workspace) {
+    init(_ model: Workspace, onClip: (([Int]) -> Void)? = nil) {
         self.model = model
+        self.onClip = onClip ?? model.exportSVG(window:)
         super.init(frame: .zero)
+        clipsToBounds = true
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityHelp(String(localized: "Drag to pan. Scroll or pinch to zoom. Choose Measure to mark two points."))
+        setAccessibilityHelp(String(localized: "Drag to pan. Scroll or pinch to zoom. Choose Measure for two points or SVG Clip for a rectangle."))
         registerForDraggedTypes([.fileURL])
     }
 
@@ -55,6 +62,11 @@ final class DrawingView: NSView {
     func refresh(version: Int, viewport: Viewport, visible: Set<[Int]>, labels: Bool,
                  grid: Bool, tool: Tool, measurement: Measurement?, selection: DrawItem?,
                  highlight: [Int]?, cell: String) {
+        if let dragTool, dragTool != tool {
+            down = nil
+            clipEnd = nil
+            self.dragTool = nil
+        }
         if version != lastVersion || anchor != viewport.anchor {
             lastVersion = version
             anchor = viewport.anchor
@@ -94,33 +106,50 @@ final class DrawingView: NSView {
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: model.tool == .measure ? .crosshair : .arrow)
+        addCursorRect(bounds, cursor: model.tool == .inspect ? .arrow : .crosshair)
     }
 
     private func point(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
-    override func mouseExited(with event: NSEvent) { model.cursor = nil }
+    override func mouseExited(with event: NSEvent) {
+        model.cursor = nil
+        if model.tool == .polygon { needsDisplay = true }
+    }
 
     override func mouseMoved(with event: NSEvent) {
         let coordinate = model.viewport.world(point(event))
+        if model.tool == .polygon {
+            model.cursor = model.polygonPoint(point(event), constrained: event.modifierFlags.contains(.shift))
+            needsDisplay = true
+            return
+        }
         model.cursor = coordinate
         if model.marking { model.mark(coordinate, lockAxis: event.modifierFlags.contains(.shift)) }
     }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
+        guard model.loading == nil else { return }
         let p = point(event)
+        clipEnd = nil
         previous = p
         down = p
+        dragTool = model.tool
         moved = false
         continuingMeasure = model.marking
         if model.tool == .measure && !continuingMeasure { model.mark(model.viewport.world(p)) }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let down else { return }
+        guard let down, dragTool == model.tool else { return }
         let p = point(event)
         moved = moved || hypot(p.x - down.x, p.y - down.y) > 2
-        if model.tool == .measure {
+        if model.tool == .svg {
+            clipEnd = p
+            model.cursor = model.viewport.world(p)
+            needsDisplay = true
+        } else if model.tool == .polygon {
+            mouseMoved(with: event)
+        } else if model.tool == .measure {
             mouseMoved(with: event)
         } else if moved {
             NSCursor.closedHand.set()
@@ -130,9 +159,17 @@ final class DrawingView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { down = nil }
+        guard let start = down else { return }
+        defer { down = nil; dragTool = nil; clipEnd = nil; needsDisplay = true }
+        guard dragTool == model.tool, model.loading == nil else { return }
         let p = point(event)
-        if model.tool == .measure {
+        if model.tool == .polygon {
+            model.addVertex(p, constrained: event.modifierFlags.contains(.shift), finish: event.clickCount >= 2)
+        } else if model.tool == .svg {
+            if let window = model.viewport.clipWindow(from: start, to: p) {
+                onClip(window)
+            }
+        } else if model.tool == .measure {
             if moved || continuingMeasure {
                 model.mark(model.viewport.world(p), lockAxis: event.modifierFlags.contains(.shift), finish: true)
             }
@@ -142,8 +179,9 @@ final class DrawingView: NSView {
         } else { NSCursor.arrow.set() }
     }
 
-    override func magnify(with event: NSEvent) { model.zoom(1 + event.magnification, at: point(event)) }
+    override func magnify(with event: NSEvent) { guard clipEnd == nil else { return }; model.zoom(1 + event.magnification, at: point(event)) }
     override func scrollWheel(with event: NSEvent) {
+        guard clipEnd == nil else { return }
         if event.hasPreciseScrollingDeltas && !event.modifierFlags.contains(.command) {
             model.pan(event.scrollingDeltaX, -event.scrollingDeltaY)
         } else {
@@ -152,13 +190,54 @@ final class DrawingView: NSView {
         }
     }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard model.complete, window?.attachedSheet == nil,
+              !(window?.firstResponder is NSTextView) else { return super.performKeyEquivalent(with: event) }
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if key == "s", mods == .command { model.beginCopy(); return true }
+        if key == "z", mods == .command || mods == [.command, .shift] {
+            let redo = mods.contains(.shift)
+            if model.tool == .polygon && !redo && !model.edits.points.isEmpty { _ = model.edits.points.popLast() }
+            else if model.edits.points.isEmpty && (redo ? model.edits.canRedo : model.edits.canUndo) {
+                model.commit(redo: redo)
+            }
+            return true
+        }
+        if (key == "p" || key == "q") && mods.subtracting(.shift).isEmpty {
+            window?.makeFirstResponder(self)
+            keyDown(with: event)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func keyDown(with event: NSEvent) {
+        if model.file != nil, model.loading == nil,
+           event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "p":
+                model.switchTool(.polygon)
+                return
+            case "q":
+                model.polygonProperties()
+                return
+            case " " where model.tool == .inspect && model.overlapCount > 1:
+                model.nextOverlap()
+                return
+            default: break
+            }
+        }
         switch event.keyCode {
         case 36, 76:
             let center = CGPoint(x: bounds.midX, y: bounds.midY)
             if model.tool == .inspect { pick(center) }
-            else { model.mark(model.viewport.world(center), lockAxis: event.modifierFlags.contains(.shift), finish: true) }
-        case 53: model.clearSelection()
+            else if model.tool == .polygon { model.finishPolygon() }
+            else if model.tool == .measure { model.mark(model.viewport.world(center), lockAxis: event.modifierFlags.contains(.shift), finish: true) }
+        case 51, 117:
+            if model.tool == .polygon { _ = model.edits.points.popLast() }
+            else if model.tool == .inspect { model.polygonProperties(delete: true) }
+        case 53: down = nil; model.tool = .inspect; model.clearSelection()
         case 123: model.pan(48, 0)
         case 124: model.pan(-48, 0)
         case 125: model.pan(0, 48)
@@ -185,21 +264,27 @@ final class DrawingView: NSView {
         model.highlight = nil
         let target = p.applying(worldToScreen.inverted())
         let radius = model.viewport.dbuPerPoint * 3
-        model.selection = labels.last(where: { $0.0.contains(p) })?.1 ?? outlines.reversed().first { path, item in
+        var candidates = labels.reversed().compactMap {
+            model.labels && model.visible.contains($0.1.layer) && $0.0.contains(p) ? $0.1 : nil
+        }
+        let matches = outlines.reversed().filter { path, item in
             guard model.visible.contains(item.layer),
                   path.boundingBox.insetBy(dx: -radius, dy: -radius).contains(target) else { return false }
             return path.contains(target, using: .evenOdd)
                 || path.copy(strokingWithWidth: radius * 2, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(target)
-        }?.1
-        if model.selection != nil { model.inspector = true }
+        }
+        candidates += matches.map(\.1)
+        model.select(candidates)
+        if model.selection != nil && (model.readOnly || model.selection?.kind != "polygon") { model.inspector = true }
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.clip(to: bounds)
         context.setFillColor(Ink.background.cgColor)
         context.fill(bounds)
         if model.grid { drawGrid(context) }
-        let v = model.viewport, visible = model.visible, order = model.layerOrder
+        let v = model.viewport, visible = model.visible, colors = model.colors
         let selection = model.selection
         // Keep large die/floorplan fills stable when opening an inspector or zooming.
         let die = model.cells[model.cell]?.bounds
@@ -208,9 +293,11 @@ final class DrawingView: NSView {
         context.saveGState()
         context.concatenate(worldToScreen)
         context.setLineJoin(.round)
+        var selectedPath: CGPath?
         for (outline, item) in outlines where visible.contains(item.layer) {
             let selected = selection?.element == item.element && selection?.path == item.path && selection?.cell == item.cell
-            let color = selected ? NSColor.white : Ink.layer(order[item.layer] ?? 0)
+            if selected { selectedPath = outline }
+            let color = selected ? NSColor.white : (colors[item.layer] ?? Ink.layer(0))
             let box = outline.boundingBox
             let spansCell = box.width > largeWidth && box.height > largeHeight
             let proxy = item.kind == "proxy"
@@ -223,8 +310,28 @@ final class DrawingView: NSView {
             context.drawPath(using: .eoFillStroke)
             if proxy { context.setLineDash(phase: 0, lengths: []) }
         }
+        if let selectedPath {
+            // Keep the selection visible even under a stack of other layers.
+            context.setLineWidth(v.dbuPerPoint * 2)
+            context.setStrokeColor(NSColor.white.cgColor)
+            context.addPath(selectedPath)
+            context.strokePath()
+        }
         context.restoreGState()
         drawLabels()
+        if !model.readOnly, selectedPath != nil, let selection, selection.kind == "polygon", selection.points.count <= 64 {
+            context.saveGState()
+            context.setFillColor(NSColor.white.cgColor)
+            context.setStrokeColor(Ink.background.cgColor)
+            context.setLineWidth(1)
+            for point in selection.points {
+                let p = v.screen(point)
+                let rect = CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)
+                context.fill(rect)
+                context.stroke(rect)
+            }
+            context.restoreGState()
+        }
         if let box = model.highlight {
             let a = v.screen([box[0], box[1]]), b = v.screen([box[2], box[3]])
             let rect = CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)
@@ -240,7 +347,59 @@ final class DrawingView: NSView {
             context.restoreGState()
         }
         if let line = model.measurement { drawMeasurement(context, line) }
+        if model.tool == .polygon && !draft.isEmpty { drawDraft(context) }
         drawScale(context)
+        if model.tool == .svg, let down, let clipEnd,
+           let box = v.clipWindow(from: down, to: clipEnd) {
+            let a = v.screen([box[0], box[1]]), b = v.screen([box[2], box[3]])
+            let rect = CGRect(x: a.x, y: a.y, width: b.x-a.x, height: b.y-a.y)
+            context.saveGState()
+            context.addRect(bounds)
+            context.addRect(rect)
+            context.setFillColor(NSColor.black.withAlphaComponent(0.43).cgColor)
+            context.fillPath(using: .evenOdd)
+            context.setStrokeColor(NSColor.white.cgColor)
+            context.setLineWidth(1.5)
+            context.setLineDash(phase: 0, lengths: [6, 3])
+            context.stroke(rect)
+            let width = distanceString(Viewport.offset(box[2], box[0]) * model.dbuNm)
+            let height = distanceString(Viewport.offset(box[3], box[1]) * model.dbuNm)
+            let name = " \(width) × \(height)  ·  SVG "
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
+                .foregroundColor: NSColor.white, .backgroundColor: Ink.background
+            ]
+            let size = name.size(withAttributes: attrs)
+            name.draw(at: CGPoint(x: max(0, min(a.x, bounds.width-size.width)),
+                                  y: min(b.y+5, bounds.height-size.height)), withAttributes: attrs)
+            context.restoreGState()
+        }
+    }
+
+    private func drawDraft(_ context: CGContext) {
+        let points = draft.map(model.viewport.screen)
+        let color = model.colors[model.edits.layer] ?? Ink.layer(0)
+        context.saveGState()
+        context.addLines(between: points)
+        if let cursor = model.cursor { context.addLine(to: model.viewport.screen(cursor)) }
+        context.setLineWidth(1.6)
+        context.setStrokeColor(NSColor.white.cgColor)
+        context.setFillColor(color.withAlphaComponent(0.32).cgColor)
+        context.drawPath(using: .fillStroke)
+        if let cursor = model.cursor, let first = points.first, points.count >= 2 {
+            context.setLineDash(phase: 0, lengths: [4, 4])
+            context.move(to: model.viewport.screen(cursor))
+            context.addLine(to: first)
+            context.strokePath()
+        }
+        context.setLineDash(phase: 0, lengths: [])
+        context.setFillColor(color.cgColor)
+        for (i,p) in points.enumerated() {
+            let r: CGFloat = i == 0 ? 5 : 3
+            context.addEllipse(in: CGRect(x: p.x-r, y: p.y-r, width: r*2, height: r*2))
+            context.drawPath(using: .fillStroke)
+        }
+        context.restoreGState()
     }
 
     private func drawGrid(_ ctx: CGContext) {
@@ -269,7 +428,7 @@ final class DrawingView: NSView {
             let displayed = text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
-                .foregroundColor: Ink.layer(model.layerOrder[item.layer] ?? 0),
+                .foregroundColor: model.colors[item.layer] ?? Ink.layer(0),
                 .backgroundColor: Ink.background.withAlphaComponent(0.87)
             ]
             let frame = CGRect(origin: point, size: displayed.size(withAttributes: attrs))

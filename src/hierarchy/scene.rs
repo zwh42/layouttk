@@ -1,9 +1,14 @@
-//! Read-only, bounded viewport queries on a loaded hierarchical layout.
+//! Bounded viewport queries and transactional polygon edits on a loaded layout.
 //!
 //! The index owns the model so edits cannot invalidate cached extents. A frame
 //! contains complete placed contours for display.
 //! Clip to the viewport in the renderer. Low-detail array proxies are explicitly
 //! marked and must never be used for measurements or file generation.
+
+mod edits;
+pub use edits::{PendingPolygon, PolygonDelta};
+mod svg;
+pub use svg::{SvgClip, SvgOptions, SvgReport};
 
 use super::windows::{Aabb, ArrayBlock, shape_bounds_and_abs_pad, split_block};
 use super::{
@@ -12,8 +17,11 @@ use super::{
 };
 use crate::{Element, Error, Layer, Layout, Point, Repetition, Result};
 use serde::Serialize;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
+
+const MAX_LAYER_MEMBERSHIPS: usize = 4_000_000;
 
 const MAX_POINTS: usize = 500_000;
 const MAX_STRING_BYTES: usize = 2 * 1024 * 1024;
@@ -41,6 +49,10 @@ pub struct SceneItem {
     pub element: usize,
     /// Reference record numbers and zero-based `[column,row]` or `[offset]` indices.
     pub path: String,
+    /// Machine-readable path for isolating a shared polygon. Present only
+    /// below a true top or on a repeated polygon at the top, up to 64 steps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<crate::polygon_edit::PolygonPath>,
     /// Before ancestor transforms and repetition, in cell-local DBU.
     pub local_bounds: Option<[i64; 4]>,
 }
@@ -91,6 +103,7 @@ fn display_outline(shape: &mut Element, tolerance: f64) -> Result<Vec<Point>> {
 
 // Split by the longest axis to avoid scanning an entire flat cell on every pan.
 // Only bounding boxes, element indices and one tree per definition are cached.
+#[derive(Clone)]
 struct Node {
     bounds: Aabb,
     children: Children,
@@ -116,8 +129,9 @@ impl Entry {
     }
 }
 
+#[derive(Clone)]
 enum Children {
-    Branch(Box<[Node; 2]>),
+    Branch(Arc<[Node; 2]>),
     Leaf(Box<[Entry]>),
 }
 
@@ -144,7 +158,7 @@ impl Node {
                 )
             });
             let (left, right) = entries.split_at_mut(mid);
-            Children::Branch(Box::new([Self::build(left), Self::build(right)]))
+            Children::Branch(Arc::new([Self::build(left), Self::build(right)]))
         };
         Self { bounds, children }
     }
@@ -157,87 +171,175 @@ struct CellIndex {
     layers: BTreeSet<Layer>,
 }
 
+// One entry per unique child. Multiplicity saturates at two: this is enough
+// to distinguish a sole placement from a shared cell or array member.
+type Dependencies = Arc<[(usize, u8)]>;
+
 /// Cached view of one validated layout. The index can be shared between threads.
 pub struct SceneIndex {
+    all_layers: BTreeSet<Layer>,
+    source: Option<crate::layer_scan::LayerScan>,
     layout: Layout,
     by_name: HashMap<String, usize>,
     cells: Vec<CellIndex>,
+    // Definition edits reuse this graph. Isolating an instance changes it.
+    order: Vec<usize>,
+    children: Vec<Dependencies>,
+    incoming: Vec<u8>,
+    state: Arc<()>,
 }
 
 impl SceneIndex {
+    /// Stream selected pairs into a read-only index without materializing
+    /// unrelated geometry. Retains all cells and references. Record indices
+    /// are local to this filtered scene and cannot identify original records.
+    pub fn read_layers(
+        reader: impl std::io::Read,
+        layers: &BTreeSet<Layer>,
+        budget: usize,
+    ) -> Result<Self> {
+        if layers.is_empty() {
+            return Err(Error::invalid("select at least one layer to read"));
+        }
+        let (layout, summary) = crate::layer_scan::LayerScan::decode(reader, layers, budget)?;
+        let mut scene = Self::new(layout)?;
+        scene.source = Some(summary);
+        Ok(scene)
+    }
+
+    /// Counts for the entire stream when opened with read_layers.
+    pub fn layer_scan(&self) -> Option<&crate::layer_scan::LayerScan> {
+        self.source.as_ref()
+    }
+
     /// Build a spatial index bottom-up without expanding references or repetitions.
     pub fn new(layout: Layout) -> Result<Self> {
-        layout.validate()?;
         let n = layout.cells.len();
         let mut index = Self {
-            by_name: layout
-                .cells
-                .iter()
-                .enumerate()
-                .map(|(i, c)| (c.name.clone(), i))
-                .collect(),
+            all_layers: BTreeSet::new(),
+            source: None,
+            order: Vec::new(),
+            children: Vec::new(),
+            incoming: Vec::new(),
+            state: Arc::new(()),
+            by_name: HashMap::new(),
             cells: (0..n).map(|_| CellIndex::default()).collect(),
             layout,
         };
-        let mut built = vec![false; n];
-        // Bound aggregate layer memberships for pathological deep chains.
-        let mut layer_budget = 4_000_000usize;
-        for start in 0..n {
-            let mut stack = vec![(start, false)];
-            while let Some((ci, ready)) = stack.pop() {
-                if built[ci] {
-                    continue;
-                }
-                let elements = &index.layout.cells[ci].elements;
-                // A definition may have thousands of references to one
-                // child. Visit its dependencies and merge its layers once.
-                let mut children = BTreeSet::new();
-                if !ready {
-                    stack.push((ci, true));
-                    for record in elements {
-                        if let Element::Reference { cell, .. } = record.unadorned() {
-                            let child = index.by_name[cell];
-                            if !built[child] && children.insert(child) {
-                                stack.push((child, false));
-                            }
-                        }
-                    }
-                    continue;
-                }
-                let mut cell = CellIndex::default();
-                let mut entries = Vec::new();
-                for (i, record) in elements.iter().enumerate() {
-                    let (base, rep) = element_and_repeat(record);
-                    let (bb, pad) = index.single_bounds(base)?;
-                    let Some(bb) = bb else { continue };
-                    let entry = Entry {
-                        id: i,
-                        local: checked(bb)?,
-                    };
-                    let bb = rep.map_or(bb, |r| bb.expand_local_repetition(r));
-                    checked(bb)?;
-                    entries.push((entry, bb));
-                    cell.abs_pad = cell.abs_pad.max(pad);
-                    if let Element::Reference { cell: name, .. } = base {
-                        let child = index.by_name[name];
-                        if children.insert(child) {
-                            cell.layers.extend(&index.cells[child].layers);
-                        }
-                    } else if let Some(layer) = base.layer() {
-                        cell.layers.insert(layer);
-                    }
-                }
-                layer_budget = layer_budget
-                    .checked_sub(cell.layers.len())
-                    .ok_or_else(|| Error::invalid("scene layer index exceeds its budget"))?;
-                if !entries.is_empty() {
-                    cell.root = Some(Node::build(&mut entries));
-                }
-                index.cells[ci] = cell;
-                built[ci] = true;
-            }
+        index.index_graph(None)?;
+        let mut budget = MAX_LAYER_MEMBERSHIPS;
+        for &ci in &index.order {
+            let cell = index.build_cell(ci)?;
+            budget = budget
+                .checked_sub(cell.layers.len())
+                .ok_or_else(|| Error::invalid("scene layer index exceeds its budget"))?;
+            index.all_layers.extend(&cell.layers);
+            index.cells[ci] = cell;
         }
         Ok(index)
+    }
+
+    fn index_graph(&mut self, prior: Option<(&edits::Graph, usize)>) -> Result<()> {
+        let n = self.layout.cells.len();
+        self.order = Vec::with_capacity(n);
+        if let Some((graph, parent)) = prior {
+            // A variant may only change the parent's selected reference and
+            // append copies of its descendants, in path order. Insert those
+            // copies leaf-first just before the parent. Their unchanged children
+            // already precede it. Undo drops the appended suffix.
+            for &ci in &graph.order {
+                if ci == parent {
+                    self.order.extend((graph.order.len()..n).rev());
+                }
+                if ci < n {
+                    self.order.push(ci);
+                }
+            }
+        } else {
+            self.layout
+                .validate_ordered(false, |ci| self.order.push(ci))?;
+            self.order.reverse();
+        }
+        self.by_name = self
+            .layout
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.name.clone(), i))
+            .collect();
+        self.children = Vec::with_capacity(n);
+        self.incoming = vec![0; n];
+        for (ci, cell) in self.layout.cells.iter().enumerate() {
+            let edges: Dependencies = if let Some((graph, parent)) = prior
+                && ci != parent
+                && ci < graph.children.len()
+            {
+                graph.children[ci].clone()
+            } else {
+                let mut children = BTreeMap::new();
+                for record in &cell.elements {
+                    if prior.is_some() {
+                        record.validate()?;
+                    }
+                    if let Element::Reference { cell, array, .. } = record.unadorned() {
+                        let child = self.cell_id(cell)?;
+                        children
+                            .entry(child)
+                            .and_modify(|n| *n = 2)
+                            .or_insert(if array.is_some() { 2 } else { 1 });
+                    }
+                }
+                children.into_iter().collect()
+            };
+            for &(child, count) in edges.iter() {
+                self.incoming[child] = (self.incoming[child] + count).min(2);
+            }
+            self.children.push(edges);
+        }
+        Ok(())
+    }
+
+    fn build_cell(&self, ci: usize) -> Result<CellIndex> {
+        let mut cell = CellIndex::default();
+        let mut entries = Vec::new();
+        for &(child, _) in self.children[ci].iter() {
+            cell.layers.extend(&self.cells[child].layers);
+        }
+        for (i, record) in self.layout.cells[ci].elements.iter().enumerate() {
+            let (base, rep) = element_and_repeat(record);
+            let (bb, pad) = self.single_bounds(base)?;
+            let Some(bb) = bb else { continue };
+            let entry = Entry {
+                id: i,
+                local: checked(bb)?,
+            };
+            let bb = rep.map_or(bb, |r| bb.expand_local_repetition(r));
+            checked(bb)?;
+            entries.push((entry, bb));
+            cell.abs_pad = cell.abs_pad.max(pad);
+            if let Some(layer) = base.layer() {
+                cell.layers.insert(layer);
+            }
+        }
+        if !entries.is_empty() {
+            cell.root = Some(Node::build(&mut entries));
+        }
+        Ok(cell)
+    }
+
+    /// Direct dependencies, one entry per referenced definition (including empty cells).
+    pub fn dependencies(&self, cell: &str) -> Result<impl Iterator<Item = &str>> {
+        let ci = self.cell_id(cell)?;
+        Ok(self.children[ci]
+            .iter()
+            .map(|&(i, _)| self.layout.cells[i].name.as_str()))
+    }
+
+    /// Whether any other cell places this definition.
+    pub fn cell_is_referenced(&self, cell: &str) -> bool {
+        self.by_name
+            .get(cell)
+            .is_some_and(|&ci| self.incoming[ci] > 0)
     }
 
     fn single_bounds(&self, base: &Element) -> Result<(Option<Aabb>, i128)> {
@@ -267,7 +369,7 @@ impl SceneIndex {
         }
     }
 
-    /// Original, immutable model used by this view.
+    /// Current model, kept consistent with all cached bounds.
     pub fn layout(&self) -> &Layout {
         &self.layout
     }
@@ -309,6 +411,17 @@ impl SceneIndex {
         if !dbu_per_pixel.is_finite() || dbu_per_pixel <= 0. {
             return Err(Error::invalid("scene scale must be positive and finite"));
         }
+        self.collect(cell, window, layers, Query::Display(dbu_per_pixel), limit)
+    }
+
+    fn collect(
+        &self,
+        cell: &str,
+        window: [i64; 4],
+        layers: Option<&BTreeSet<Layer>>,
+        query: Query,
+        limit: usize,
+    ) -> Result<Scene> {
         let [x0, y0, x1, y1] = window;
         if x0 >= x1 || y0 >= y1 {
             return Err(Error::invalid("window needs x0 < x1 and y0 < y1"));
@@ -320,7 +433,7 @@ impl SceneIndex {
             visible_layers: HashMap::new(),
             path_bounds: HashMap::new(),
             omitted: false,
-            scale: dbu_per_pixel,
+            query,
             lower: Point { x: x0, y: y0 },
             upper: Point { x: x1, y: y1 },
             limit,
@@ -330,15 +443,23 @@ impl SceneIndex {
             scene: Scene::default(),
             pending: Vec::new(),
         };
-        frame.enter(root, Placement::identity(), cell.to_owned())?;
+        let trail = (matches!(query, Query::Display(_)) && self.incoming[root] == 0).then(Vec::new);
+        frame.enter(root, Placement::identity(), cell.to_owned(), trail)?;
         frame.run()
     }
+}
+
+#[derive(Clone, Copy)]
+enum Query {
+    Display(f64),
+    Export { tolerance: f64, labels: bool },
 }
 
 struct Instance {
     cell: usize,
     at: Placement,
     path: String,
+    trail: Option<Vec<(usize, usize, u64)>>,
 }
 
 enum Task<'a> {
@@ -358,7 +479,7 @@ struct Frame<'a> {
     visible_layers: HashMap<usize, Option<Layer>>,
     path_bounds: HashMap<(usize, usize), Option<[i64; 4]>>,
     omitted: bool,
-    scale: f64,
+    query: Query,
     lower: Point,
     upper: Point,
     limit: usize,
@@ -385,15 +506,28 @@ impl<'a> Frame<'a> {
             })
     }
 
-    fn enter(&mut self, cell: usize, at: Placement, path: String) -> Result<()> {
+    fn enter(
+        &mut self,
+        cell: usize,
+        at: Placement,
+        path: String,
+        trail: Option<Vec<(usize, usize, u64)>>,
+    ) -> Result<()> {
         if path.len() > MAX_PATH_BYTES {
             return Err(Error::invalid("scene instance path exceeds 8192 bytes"));
         }
         if let Some(root) = &self.index.cells[cell].root
             && self.first_visible(cell).is_some()
         {
-            self.pending
-                .push((Rc::new(Instance { cell, at, path }), Task::Visit(root)));
+            self.pending.push((
+                Rc::new(Instance {
+                    cell,
+                    at,
+                    path,
+                    trail,
+                }),
+                Task::Visit(root),
+            ));
         }
         Ok(())
     }
@@ -445,6 +579,11 @@ impl<'a> Frame<'a> {
         let id = entry.id;
         let source = &self.index.layout.cells[parent.cell];
         let (base, rep) = element_and_repeat(&source.elements[id]);
+        if matches!(self.query, Query::Export { labels: false, .. })
+            && matches!(base, Element::Text { .. })
+        {
+            return Ok(());
+        }
         let layer = match base {
             Element::Reference { cell, .. } => self.first_visible(self.index.by_name[cell]),
             _ => base.layer().filter(|&l| self.visible(l)),
@@ -453,6 +592,7 @@ impl<'a> Frame<'a> {
         let local = entry.bounds();
         let pad = self.index.cells[parent.cell].abs_pad;
         let mut suffix = String::new();
+        let mut member = 0;
         let mut offset = Position::zero();
         match rep {
             Some(Repetition::Regular(a)) => {
@@ -461,7 +601,8 @@ impl<'a> Frame<'a> {
                     _ => (0, a.columns - 1, 0, a.rows - 1),
                 };
                 let (c0, c1, r0, r1) = block;
-                offset = repeat_offset(rep, u64::from(r0) * u64::from(a.columns) + u64::from(c0));
+                member = u64::from(r0) * u64::from(a.columns) + u64::from(c0);
+                offset = repeat_offset(rep, member);
                 if c0 != c1 || r0 != r1 {
                     let at = parent.at.shifted(offset)?;
                     let sub = Repetition::Regular(crate::Array {
@@ -477,9 +618,11 @@ impl<'a> Frame<'a> {
                     // cannot resolve neighboring instances on this axis.
                     let pitch =
                         |p: Point| (p.x as f64).hypot(p.y as f64) * at.transform.magnification;
-                    let small_cols = c0 == c1 || pitch(a.column_step) < self.scale;
-                    let small_rows = r0 == r1 || pitch(a.row_step) < self.scale;
-                    if small_cols && small_rows && (c1 - c0).max(r1 - r0) >= 16 {
+                    if let Query::Display(scale) = self.query
+                        && (c0 == c1 || pitch(a.column_step) < scale)
+                        && (r0 == r1 || pitch(a.row_step) < scale)
+                        && (c1 - c0).max(r1 - r0) >= 16
+                    {
                         let [x0, y0, x1, y1] = checked(hull)?;
                         self.emit(SceneItem {
                             kind: "proxy",
@@ -487,6 +630,7 @@ impl<'a> Frame<'a> {
                             cell: source.name.clone(),
                             element: id,
                             path: format!("{}/#{}[{}..{},{}..{}]", parent.path, id, c0, c1, r0, r1),
+                            occurrence: None,
                             points: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
                             text: None,
                             local_bounds: None,
@@ -510,7 +654,8 @@ impl<'a> Frame<'a> {
                     self.pending
                         .push((parent.clone(), Task::Element(entry, Span::Offset(i + 1))));
                 }
-                offset = repeat_offset(rep, i as u64);
+                member = i as u64;
+                offset = repeat_offset(rep, member);
                 suffix = format!("[{i}]");
             }
             None => {}
@@ -534,10 +679,23 @@ impl<'a> Frame<'a> {
             return self.enter(
                 target,
                 place,
-                format!("{}/{}#{}{}", parent.path, cell, id, suffix),
+                match self.query {
+                    Query::Display(_) => format!("{}/{}#{}{}", parent.path, cell, id, suffix),
+                    Query::Export { .. } => String::new(),
+                },
+                parent
+                    .trail
+                    .as_ref()
+                    .filter(|trail| trail.len() < 63)
+                    .map(|trail| {
+                        let mut next = Vec::with_capacity(trail.len() + 1);
+                        next.extend_from_slice(trail);
+                        next.push((parent.cell, id, member));
+                        next
+                    }),
             );
         }
-        self.draw(parent, entry, base, at, layer, suffix)
+        self.draw(parent, entry, base, at, layer, (suffix, member))
     }
 
     fn charge_points(&mut self, count: usize) -> bool {
@@ -556,7 +714,7 @@ impl<'a> Frame<'a> {
         base: &Element,
         at: Placement,
         layer: Layer,
-        suffix: String,
+        (suffix, member): (String, u64),
     ) -> Result<()> {
         let (kind, raw_points) = match base {
             Element::Polygon { points, .. } => ("polygon", points.len()),
@@ -592,7 +750,12 @@ impl<'a> Frame<'a> {
                 let ring = if let Element::Polygon { points, .. } = shape {
                     points
                 } else {
-                    let ring = display_outline(&mut shape, (self.scale * 0.2).max(0.25))?;
+                    let ring = match self.query {
+                        Query::Display(scale) => {
+                            display_outline(&mut shape, (scale * 0.2).max(0.25))?
+                        }
+                        Query::Export { tolerance, .. } => element_outline(&shape, tolerance)?,
+                    };
                     if ring.is_empty() {
                         self.omitted = true;
                         return Ok(());
@@ -608,6 +771,20 @@ impl<'a> Frame<'a> {
                 (ring.into_iter().map(|p| [p.x, p.y]).collect(), None)
             }
         };
+        if matches!(self.query, Query::Export { .. }) {
+            self.emit(SceneItem {
+                kind,
+                layer: [layer.number, layer.datatype],
+                points,
+                text,
+                cell: String::new(),
+                element: entry.id,
+                path: String::new(),
+                occurrence: None,
+                local_bounds: None,
+            });
+            return Ok(());
+        }
         // The index pads paths conservatively for joins and absolute widths.
         // The inspector needs the actual local contour bounds. Even for
         // very large round caps, sample it only once per source per frame.
@@ -640,6 +817,18 @@ impl<'a> Frame<'a> {
             layer: [layer.number, layer.datatype],
             cell: self.index.layout.cells[parent.cell].name.clone(),
             element: entry.id,
+            occurrence: parent
+                .trail
+                .as_ref()
+                .filter(|trail| kind == "polygon" && (!trail.is_empty() || !suffix.is_empty()))
+                .map(|trail| {
+                    trail
+                        .iter()
+                        .copied()
+                        .chain([(parent.cell, entry.id, member)])
+                        .map(|(ci, i, n)| (self.index.layout.cells[ci].name.clone(), i, n))
+                        .collect()
+                }),
             path: format!("{}{}", parent.path, suffix),
             points,
             text,
@@ -649,7 +838,15 @@ impl<'a> Frame<'a> {
     }
 
     fn emit(&mut self, item: SceneItem) {
-        let bytes = item.path.len() + item.cell.len() + item.text.as_ref().map_or(0, String::len);
+        let bytes = item.path.len()
+            + item.cell.len()
+            + item.text.as_ref().map_or(0, String::len)
+            + item
+                .occurrence
+                .iter()
+                .flatten()
+                .map(|(name, _, _)| name.len() + 24)
+                .sum::<usize>();
         if self.scene.items.len() >= self.limit
             || item.points.len() > self.points
             || bytes > self.strings

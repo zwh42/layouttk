@@ -148,6 +148,7 @@ fn failed_open_preserves_scene_and_filters_include_text_layers() {
     write_mask(&path, "IN", 0);
     let mut engine = Engine::start();
     let info = engine.report(json!({"id":1,"op":"open","path":path}));
+    assert_eq!(info["dbu_pm"], 1000);
     assert_eq!(info["top_cells"], json!(["TOP"]));
     let top = info["cells"]
         .as_array()
@@ -439,4 +440,443 @@ fn compare_limits_magnified_circles_and_round_path_caps() {
             .unwrap();
         assert!(error.to_string().contains("vertex limit"), "{error}");
     }
+}
+
+#[test]
+fn export_svg_clips_the_open_snapshot_and_never_replaces_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("a.gds.gz");
+    let path = dir.path().join("layers.svg");
+    write_mask(&input, "A&B", 0);
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":input}));
+    // Never re-open an external path to prepare the export.
+    write_mask(&input, "NEW", 50);
+    let mut req = json!({"id":2,"op":"export_svg","path":path,"cell":"TOP",
+                         "layers":[[1,0],[1,10]],"window":[310,-96,350,-78]});
+    let report = engine.report(req.clone());
+    assert_eq!(report["window"], req["window"]);
+    assert_eq!(report["layers"], req["layers"]);
+    assert_eq!(report["labels"], 1);
+    assert_eq!(report["paths"], 1);
+    let data = std::fs::read_to_string(&path).unwrap();
+    assert!(data.contains("viewBox=\"0 0 40 18\""));
+    assert!(data.contains("A&amp;B") && !data.contains("NEW"));
+    engine.failure(req.clone(), "io");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), data);
+    req["path"] = json!(dir.path().join("next.svg"));
+    req["layers"] = json!([]);
+    engine.failure(req.clone(), "invalid_layout");
+    req["layers"] = json!([[1, 0]]);
+    req["window"] = json!([0, 0, 1, 1]);
+    engine.failure(req, "invalid_layout");
+    assert!(!dir.path().join("next.svg").exists());
+}
+
+#[test]
+fn delivery_edits_one_definition_in_a_new_copy_and_keeps_the_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("input.gds.gz");
+    let dest = dir.path().join("saved.oas.gz");
+    write_mask(&source, "PORT", 0);
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1, "op":"open","path":source}));
+    let edit = json!({"cell":"PAD","element":1,"expected":"PORT","text":"OUT"});
+    let preflight = engine.report(json!({"id":2, "op":"check", "to":"oas","label_edit":edit}));
+    assert_eq!(preflight["can_write"], true);
+    assert_eq!(preflight["label_edit"], edit);
+    let export = json!({"id":3,"op":"export_copy","path":dest,"label_edit":edit});
+    let mut stale = export.clone();
+    stale["label_edit"]["expected"] = json!("OLD");
+    engine.failure(stale, "invalid_layout");
+    assert!(!dest.exists());
+    assert_eq!(engine.report(export.clone()), preflight);
+    engine.failure(export, "io");
+    engine.failure(json!({"id":4,"op":"export_copy","path":source}), "io");
+    assert!(
+        engine.report(json!({"id":5,"op":"compare","path":source,"cell":"TOP"}))["stored_equal"]
+            .as_bool()
+            .unwrap()
+    );
+    let diff = engine.report(json!({"id":6,"op":"compare","path":dest,"cell":"TOP"}));
+    assert_eq!(diff["geometry_equal"], true);
+    assert_eq!(diff["stored_equal"], false);
+    let saved = layouttk::read(&dest, None).unwrap();
+    let pad = saved.cells.iter().find(|c| c.name == "PAD").unwrap();
+    assert!(matches!(&pad.elements[1],Element::Text{text,..} if text=="OUT"));
+    engine.failure(
+        json!({"id":7,"op":"check","to":"oas","expand_repetitions":1}),
+        "invalid_request",
+    );
+    engine.failure(
+        json!({"id":8,"op":"check","to":"gds","expand_repetitions":100001}),
+        "invalid_request",
+    );
+}
+
+#[test]
+fn photonics_export_preserves_hierarchy_after_explicit_repetition_expansion() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("delivered.gds.gz");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/public_layouts/openebl-mzi.oas")
+        .canonicalize()
+        .unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":fixture}));
+    engine.failure(json!({"id":2,"op":"export_copy","path":path}), "preflight");
+    engine.failure(
+        json!({"id":3,"op":"export_copy","path":path,"expand_repetitions":87}),
+        "invalid_layout",
+    );
+    assert!(!path.exists());
+    let preview = engine.report(json!({"id":4,"op":"check","to":"gds","expand_repetitions":88}));
+    assert_eq!(preview["expansion"]["emitted_records"], 88);
+    assert_eq!(
+        preview,
+        engine.report(json!({"id":5,"op":"export_copy","path":path,"expand_repetitions":88}))
+    );
+    let comparison = engine
+        .report(json!({"id":6,"op":"compare","path":path,"cell":"EBeam_LukasChrostowski_MZI"}));
+    assert_eq!(comparison["geometry_equal"], true);
+    assert_eq!(comparison["stored_equal"], false);
+}
+
+#[test]
+fn klayout_layer_views_restyle_the_snapshot_and_svg_but_not_the_layout() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = root.join("input.gds");
+    let view = root.join("in.lyp");
+    let output = root.join("review.lyp");
+    let svg = root.join("clip.svg");
+    write_mask(&source, "PIN", 0);
+    std::fs::write(&view,r#"<layer-properties><properties><source>1/10@1</source>
+        <name>Pin &amp; IO</name><visible>false</visible><fill-color>#112233</fill-color></properties></layer-properties>"#).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    let settings = engine.report(json!({"id":2,"op":"layer_view","path":view}));
+    assert_eq!(settings["matched"], 1);
+    assert_eq!(settings["layers"][1]["visible"], false);
+    assert_eq!(settings["layers"][1]["name"], "Pin & IO");
+    // A failed style import must keep the last applied profile.
+    engine.failure(
+        json!({"id":3,"op":"layer_view","path":source}),
+        "invalid_layout",
+    );
+    let save = json!({"id":4,"op":"export_layers","path":output,"layers":[[1,10]]});
+    let new = engine.report(save.clone());
+    assert_eq!(new["layers"][0]["visible"], false);
+    assert_eq!(new["layers"][1]["visible"], true);
+    engine.failure(save, "io");
+    assert_eq!(
+        engine.report(json!({"id":5,"op":"layer_view","path":output}))["layers"],
+        new["layers"]
+    );
+    engine.report(json!({"id":6,"op":"export_svg","path":svg,"cell":"TOP","window":[300,-100,360,-70],"layers":[[1,10]]}));
+    let drawing = std::fs::read_to_string(svg).unwrap();
+    assert!(drawing.contains("#112233") && drawing.contains("Pin &amp; IO"));
+    assert!(!drawing.contains("layer-1-0"));
+    assert_eq!(
+        engine.report(json!({"id":7,"op":"compare","path":source,"cell":"TOP"}))["stored_equal"],
+        true
+    );
+    let reset = engine.report(json!({"id":8,"op":"layer_view"}));
+    assert_eq!(reset["layers"][1]["visible"], true);
+    assert!(reset["layers"][1]["name"].is_null());
+}
+#[test]
+fn polygon_edits_use_local_vertices_stale_guards_and_reversible_snapshots() {
+    let dir = tempfile::tempdir().unwrap();
+    for ext in ["gds", "oas"] {
+        let source = dir.path().join(format!("source.{ext}"));
+        write_mask(&source, "PIN", 0);
+        let mut engine = Engine::start();
+        let open = json!({"id":1,"op":"open","path":source});
+        engine.report(open.clone());
+        let query = json!({"id":2,"op":"polygon_info","cell":"PAD","element":0});
+        let original = engine.report(query.clone());
+        assert_eq!(original["referenced"], true);
+        let points = json!([[0, 0], [100, 0], [125, 60], [0, 40]]);
+        let mut request = json!({"id":3,"op":"edit_polygon","revision":0,"change":{
+            "action":"replace","cell":"PAD","element":0,"layer":[1,0],
+            "expected":original["points"],"points":points}});
+        engine.failure(request.clone(), "shared_definition");
+        request["confirm_shared"] = true.into();
+        let edit = engine.report(request.clone());
+        assert_eq!(edit["revision"], 1);
+        assert_eq!(edit["can_undo"], true);
+        assert_eq!(edit["can_redo"], false);
+        assert_eq!(edit["modified"], true);
+        engine.failure(request.clone(), "stale_revision");
+        request["revision"] = 1.into();
+        engine.failure(request, "invalid_layout");
+        engine.failure(open.clone(), "unsaved");
+        assert_eq!(engine.report(query.clone())["points"], points);
+        let frame = engine.report(json!({"id":4,"op":"frame","cell":"TOP",
+                "window":[290,-110,440,0],"dbu_per_pixel":0.1,"layers":[[1,0]]}));
+        assert_eq!(frame["items"][0]["points"][2], json!([425, -40]));
+        let invalid = json!({"id":5,"op":"edit_polygon","revision":1,"change":{
+            "action":"add","cell":"TOP","layer":[30,2],"points":[[0,0],[1,1],[0,1],[1,0]]}});
+        engine.failure(invalid, "invalid_layout");
+        let add = engine.report(json!({"id":6,"op":"edit_polygon","revision":1,"change":{
+            "action":"add","cell":"TOP","layer":[30,2],"points":[[0,0],[10,0],[0,10]]}}));
+        assert_eq!(add["focus_element"], 1);
+        assert_eq!(add["layers"].as_array().unwrap().len(), 3);
+        let delete=engine.report(json!({"id":7,"op":"edit_polygon","revision":2,"change":{
+            "action":"delete","cell":"TOP","element":1,"layer":[30,2],"expected":[[0,0],[10,0],[0,10]]}}));
+        assert_eq!(delete["layers"].as_array().unwrap().len(), 2);
+        let undo = engine.report(json!({"id":8,"op":"undo","revision":3}));
+        assert_eq!(undo["can_redo"], true);
+        assert_eq!(undo["layers"].as_array().unwrap().len(), 3);
+        let out = dir.path().join(format!("export.{ext}"));
+        engine.report(json!({"id":9,"op":"export_copy","path":out}));
+        let redo = engine.report(json!({"id":10,"op":"redo","revision":4}));
+        assert_eq!(redo["modified"], true);
+        let saved = engine.report(json!({"id":11,"op":"undo","revision":5}));
+        assert_eq!(saved["modified"], false);
+        engine.report(open.clone());
+        assert_eq!(engine.report(query.clone()), original);
+        engine.report(json!({"id":12,"op":"open","path":out}));
+        let restored = engine.report(query.clone());
+        assert!(
+            restored["points"]
+                .as_array()
+                .unwrap()
+                .contains(&json!([125, 60]))
+        );
+        engine.failure(json!({"id":13,"op":"undo","revision":0}), "history_empty");
+    }
+}
+#[test]
+fn anchor_only_oasis_copy_requires_explicit_consent_and_keeps_source_styles() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/public_layouts/sky130-inv.gds")
+        .canonicalize()
+        .unwrap();
+    let target = dir.path().join("anchor.oas");
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":source}));
+    let strict = engine.report(json!({"id":2,"op":"check","to":"oas"}));
+    assert_eq!(strict["can_write"], false);
+    engine.failure(
+        json!({"id":3,"op":"check","to":"gds","oas_text_anchors":true}),
+        "invalid_request",
+    );
+    engine.failure(
+        json!({"id":4,"op":"export_copy","path":target}),
+        "preflight",
+    );
+    assert!(!target.exists());
+    let plan = engine.report(json!({"id":5,"op":"check","to":"oas","oas_text_anchors":true}));
+    assert_eq!(plan["can_write"], true);
+    assert_eq!(plan["text_changes"]["changed_labels"], 8);
+    assert_eq!(plan["text_changes"]["presentations"], 7);
+    assert_eq!(plan["text_changes"]["transforms"], 8);
+    let exported =
+        engine.report(json!({"id":6,"op":"export_copy","path":target,"oas_text_anchors":true}));
+    assert_eq!(plan, exported);
+    assert_eq!(
+        strict,
+        engine.report(json!({"id":7,"op":"check","to":"oas"}))
+    );
+    let diff =
+        engine.report(json!({"id":8,"op":"compare","path":target,"cell":"sky130_fd_sc_hd__inv_1"}));
+    assert_eq!(diff["geometry_equal"], true);
+    assert_eq!(diff["stored_equal"], false);
+}
+#[test]
+fn blank_document_can_draw_save_undo_and_refuse_unconfirmed_discard() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::start();
+    let open = engine.report(json!({"op":"new_layout","id":0}));
+    assert_eq!(open["dbu_pm"], 1000);
+    assert_eq!(open["top_cells"], json!(["TOP"]));
+    assert_eq!(open["layers"], json!([]));
+    let edit = engine.report(json!({"op":"edit_polygon","id":1,"revision":0,
+        "change":{"action":"add","cell":"TOP","layer":[1,0],"points":[[0,0],[10,15],[0,30]]}}));
+    assert_eq!(edit["cells"][0]["bounds"], json!([0, 0, 10, 30]));
+    assert_eq!(edit["modified"], true);
+    engine.failure(json!({"op":"new_layout","id":2}), "unsaved");
+    let path = dir.path().join("first.oas");
+    engine.report(json!({"op":"export_copy","path":path,"id":3}));
+    let copy = layouttk::read(&path, None).unwrap();
+    assert_eq!(
+        copy.polygon_info("TOP", 0).unwrap().points,
+        [[0, 0], [10, 15], [0, 30]]
+    );
+    let undo = engine.report(json!({"op":"undo","id":4,"revision":1}));
+    assert_eq!(undo["modified"], true);
+    assert_eq!(undo["layers"], json!([]));
+    assert_eq!(
+        engine.report(json!({"op":"new_layout","id":5,"discard_changes":true})),
+        open
+    );
+    engine.failure(json!({"op":"undo","id":6,"revision":0}), "history_empty");
+    let mut unusual = Layout::new("FRACTION", 2.5e-12).unwrap();
+    unusual.add_cell("TOP").unwrap();
+    let path = dir.path().join("fraction.gds");
+    layouttk::write(&unusual, &path).unwrap();
+    let doc = engine.report(json!({"op":"open","id":7,"path":path}));
+    assert!(doc["dbu_pm"].is_null());
+}
+#[test]
+fn marker_review_uses_open_snapshot_and_file_local_units() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("mask.gds");
+    write_mask(&source, "IN", 0);
+    let mut engine = Engine::start();
+    engine.report(json!({"op":"open","path":source,"id":0}));
+    std::fs::remove_file(&source).unwrap();
+    let path = dir.path().join("review.lyrdb");
+    std::fs::write(&path,"<report-database><top-cell>TOP</top-cell><items><item><cell>PAD</cell><values><value>edge: (0,0;0.04,0)</value></values></item></items></report-database>").unwrap();
+    let review = engine.report(json!({"op":"markers","path":path,"id":1}));
+    let hit = &review["locations"][0];
+    assert_eq!(hit["cell"], "PAD");
+    assert_eq!(hit["window"], json!([-5, -5, 45, 5]));
+    engine.failure(
+        json!({"op":"markers","path":"relative.lyrdb","id":2}),
+        "invalid_request",
+    );
+    engine.failure(
+        json!({"op":"markers","path":path,"id":3,"limit":513}),
+        "invalid_layout",
+    );
+    let frame = engine.report(
+        json!({"op":"frame","cell":hit["cell"],"window":hit["window"],"dbu_per_pixel":0.1,"id":4}),
+    );
+    assert!(!frame["items"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn isolated_occurrence_delete_undo_and_redo_preserve_the_other_splitter() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/public_layouts/openebl-mzi.oas")
+        .canonicalize()
+        .unwrap();
+    let top = "EBeam_LukasChrostowski_MZI";
+    let device = "ebeam_y_1550";
+    let mut engine = Engine::start();
+    let opened = engine.report(json!({"id":1,"op":"open","path":source}));
+    let view = json!({"id":2,"op":"frame","cell":top,"window":[80000,128500,94800,135500],
+                      "layers":[[68,0]],"dbu_per_pixel":2});
+    let items = engine.report(view.clone());
+    let path = json!([[top, 4, 1], [device, 5, 0]]);
+    assert!(
+        items["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["occurrence"] == path)
+    );
+    let info = engine.report(json!({"id":3,"op":"polygon_info","cell":device,"element":5}));
+    let delete = json!({"id":4,"op":"edit_polygon","revision":0,"occurrence":path,
+                "change":{"action":"delete","cell":device,"element":5,"expected":info["points"],"layer":[68,0]}});
+    let mut invalid = delete.clone();
+    invalid["confirm_shared"] = true.into();
+    engine.failure(invalid, "invalid_scope");
+    for broken in [
+        json!([[device, 5, 0]]),
+        json!([[top, 4, 2], [device, 5, 0]]),
+        json!([[top, 4, 1], [device, 5, 1]]),
+    ] {
+        let mut invalid = delete.clone();
+        invalid["occurrence"] = broken;
+        engine.failure(invalid, "invalid_layout");
+    }
+    let result = engine.report(delete.clone());
+    let variant = "ebeam_y_1550_U1";
+    assert_eq!(result["instance"]["created_cells"], json!([variant]));
+    assert_eq!(result["instance"]["split_groups"], 1);
+    assert!(result["focus_element"].is_null());
+    assert_eq!(result["revision"], 1);
+    assert_eq!(result["top_cells"], opened["top_cells"]);
+    assert_eq!(result["cells"].as_array().unwrap().len(), 21);
+    engine.failure(delete, "stale_revision");
+    let original = engine.report(json!({"id":5,"op":"polygon_info","cell":device,"element":5}));
+    assert_eq!(original["points"], info["points"]);
+    let undo = engine.report(json!({"id":6,"op":"undo","revision":1}));
+    assert_eq!(undo["focus_occurrence"], path);
+    assert_eq!(undo["cells"], opened["cells"]);
+    assert_eq!(undo["modified"], false);
+    assert_eq!(engine.report(view)["items"], items["items"]);
+    let redo = engine.report(json!({"id":7,"op":"redo","revision":2}));
+    assert_eq!(redo["instance"], result["instance"]);
+    assert_eq!(redo["cells"], result["cells"]);
+    assert!(redo["focus_element"].is_null());
+}
+
+#[test]
+fn scan_preserves_session_and_partial_reviews_never_masquerade_as_complete_layouts() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("review.gds");
+    let copy = dir.path().join("partial.oas");
+    let svg = dir.path().join("partial.svg");
+    write_mask(&input, "PORT", 0);
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"new_layout"}));
+    engine.report(json!({"id":2,"op":"edit_polygon","revision":0,
+        "change":{"action":"add","cell":"TOP","layer":[1,1],"points":[[0,0],[0,15],[10,0]]}}));
+    let scan = engine.report(json!({"id":3,"op":"scan_layers","path":input}));
+    assert_eq!(scan["top_cells"], json!(["TOP"]));
+    assert_eq!(scan["cells"], 2);
+    assert_eq!(scan["references"], 1);
+    assert_eq!(
+        scan["layers"],
+        json!([
+            {"number":1,"datatype":0,"shapes":1,"texts":0},
+            {"number":1,"datatype":10,"shapes":0,"texts":1}
+        ])
+    );
+    let mut open = json!({"id":4,"op":"open_layers","path":input,
+                          "stamp":scan["stamp"],"layers":[[1,0]]});
+    engine.failure(open.clone(), "unsaved");
+    open["discard_changes"] = json!(true);
+    write_mask(&input, "PORT_CHANGED", 0);
+    engine.failure(open.clone(), "stale_scan");
+    open["stamp"] = engine.report(json!({"id":5,"op":"scan_layers","path":input}))["stamp"].clone();
+    open["layers"] = json!([]);
+    engine.failure(open.clone(), "invalid_request");
+    open["layers"] = json!([[1, 9]]);
+    engine.failure(open.clone(), "invalid_layout");
+    // Even an open request with explicit permission to discard must only
+    // replace the old document and edit history after successful decoding.
+    assert_eq!(
+        engine.report(json!({"id":6,"op":"undo","revision":1}))["layers"],
+        json!([])
+    );
+    open["layers"] = json!([[1, 0]]);
+    let meta = engine.report(open);
+    assert_eq!(meta["read_only"], true);
+    assert_eq!(meta["layers"].as_array().unwrap().len(), 1);
+    assert_eq!(meta["top_cells"], json!(["TOP"]));
+    for request in [
+        json!({"id":7,"op":"undo","revision":0}),
+        json!({"id":8,"op":"redo","revision":0}),
+        json!({"id":9,"op":"doctor"}),
+        json!({"id":10,"op":"repair"}),
+        json!({"id":11,"op":"optimize"}),
+        json!({"id":12,"op":"check","to":"gds"}),
+        json!({"id":13,"op":"compare","path":input,"cell":"TOP"}),
+        json!({"id":14,"op":"export_copy","path":copy}),
+        json!({"id":15,"op":"polygon_info","cell":"PAD","element":0}),
+        json!({"id":16,"op":"edit_polygon","revision":0,
+               "change":{"action":"add","cell":"TOP","layer":[1,2],"points":[[0,0],[0,1],[1,1]]}}),
+    ] {
+        engine.failure(request, "partial_view");
+    }
+    assert!(!copy.exists());
+    let view = engine.report(json!({"id":17,"op":"frame","cell":"TOP",
+                                     "window":[299,-101,405,-55],"dbu_per_pixel":1.0}));
+    assert_eq!(view["items"].as_array().unwrap().len(), 1);
+    let result = engine.report(json!({"id":18,"op":"export_svg","path":svg,
+                     "cell":"TOP","layers":[[1,0]],"window":[310,-96,350,-78]}));
+    assert_eq!(result["paths"], 1);
+    assert_eq!(result["labels"], 0);
+    assert!(!std::fs::read_to_string(svg).unwrap().contains("PORT"));
+    let complete = engine.report(json!({"id":19,"op":"open","path":input}));
+    assert!(complete["read_only"].is_null());
+    assert_eq!(complete["layers"].as_array().unwrap().len(), 2);
+    engine.report(json!({"id":20,"op":"check","to":"gds"}));
 }

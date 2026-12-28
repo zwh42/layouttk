@@ -19,7 +19,7 @@ struct Ratio {
     fast: Option<(u128, u128)>,
 }
 
-fn decimal(value: f64) -> Result<(BigUint, i32)> {
+pub(crate) fn decimal(value: f64) -> Result<(BigUint, i32)> {
     if !value.is_finite() || value <= 0.0 {
         return Err(Error::invalid("database unit must be positive and finite"));
     }
@@ -77,6 +77,21 @@ impl Ratio {
     }
 }
 impl Layout {
+    /// Whole picometres per DBU, when exactly recoverable from the GDSII
+    /// metres/DBU or the OASIS DBU/µm representation. Useful when displaying
+    /// or editing physical dimensions without changing the stored grid.
+    pub fn dbu_picometres(&self) -> Option<u32> {
+        let pm = (self.dbu_meters * 1e12).round() as u32;
+        if pm == 0 {
+            return None;
+        }
+        let direct = f64::from(pm) / 1e12;
+        let reciprocal = 1e-6 / (1_000_000.0 / f64::from(pm));
+        [direct, reciprocal]
+            .contains(&self.dbu_meters)
+            .then_some(pm)
+    }
+
     /// Keep every stored DBU unchanged and deliberately change its physical size.
     /// Use resample when preserving physical dimensions is required.
     pub fn reinterpret_dbu(&self, dbu_meters: f64) -> Result<Self> {

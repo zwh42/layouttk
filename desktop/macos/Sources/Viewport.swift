@@ -44,6 +44,50 @@ struct Viewport: Equatable {
         return [Self.add(dx.rounded(rounding), anchor[0]), Self.add(dy.rounded(rounding), anchor[1])]
     }
 
+    // Snap outward so a reversed drag or a sub-DBU view retains the selected area.
+    func clipWindow(from a: CGPoint, to b: CGPoint) -> [Int]? {
+        let x0 = max(0, min(a.x, b.x)), x1 = min(size.width, max(a.x, b.x))
+        let y0 = max(0, min(a.y, b.y)), y1 = min(size.height, max(a.y, b.y))
+        guard x1 - x0 >= 3, y1 - y0 >= 3 else { return nil }
+        func corner(_ x: Double, _ y: Double, _ rounding: FloatingPointRoundingRule) -> [Int] {
+            func edge(_ p: Double, _ dimension: Double, _ origin: Double, _ base: Int) -> Int {
+                let value = origin + (p - dimension / 2) * dbuPerPoint
+                // Cancel only screen conversion noise near a grid line. Keep
+                // the i64 anchor out of this bound even far from the origin.
+                let magnitude = max(1, abs(origin), dimension * dbuPerPoint)
+                let limit = min(1e-7, 4 * Double.ulpOfOne * magnitude)
+                let integer = value.rounded()
+                return Self.add(abs(value - integer) <= limit ? integer : value.rounded(rounding), base)
+            }
+            return [edge(x, size.width, center.x, anchor[0]), edge(y, size.height, center.y, anchor[1])]
+        }
+        let lower = corner(x0, y0, .down)
+        let upper = corner(x1, y1, .up)
+        guard lower[0] < upper[0], lower[1] < upper[1] else { return nil }
+        return lower + upper
+    }
+
+    /// SwiftUI Canvas has its origin at the top, the AppKit view at the bottom.
+    func designClipWindow(_ rect: CGRect) -> [Int]? {
+        clipWindow(from: CGPoint(x: rect.minX, y: size.height - rect.maxY),
+                   to: CGPoint(x: rect.maxX, y: size.height - rect.minY))
+    }
+
+    /// Accept a CLI window or the four integer DBU copied from an SVG.
+    static func parseArea(_ text: String) -> [Int]? {
+        guard text.utf8.count <= 512 else { return nil }
+        var body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "，", with: ",")
+        if body.hasPrefix("--window=") { body.removeFirst(9) }
+        let fields = body.contains(",")
+            ? body.split(separator: ",", omittingEmptySubsequences: false)
+            : body.split(whereSeparator: { $0.isWhitespace })
+        guard fields.count == 4 else { return nil }
+        let box = fields.compactMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        guard box.count == 4, box[0] < box[2], box[1] < box[3] else { return nil }
+        return box
+    }
+
     var window: [Int] {
         // A small overscan lets the cached frame cover short pans.
         let area = CGRect(origin: .zero, size: size).insetBy(dx: -size.width * 0.15, dy: -size.height * 0.15)

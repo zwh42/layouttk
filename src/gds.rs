@@ -347,7 +347,8 @@ impl<R: Read> Decoder<R> {
         Ok(Property::gds(key, value))
     }
 
-    fn element(&mut self) -> Result<Element> {
+    fn element(&mut self, scratch: usize) -> Result<Element> {
+        let start = self.offset;
         let kind = self.kind;
         self.advance()?;
         let element = match kind {
@@ -382,6 +383,11 @@ impl<R: Read> Decoder<R> {
                 let layer = self.layer(DATATYPE)?;
                 let mut points = self.points(None, 1)?;
                 while self.kind == XY {
+                    if points.len() > scratch / size_of::<Point>() {
+                        return Err(
+                            self.unsupported("GDSII multi-XY boundary exceeds review budget")
+                        );
+                    }
                     points.extend(self.points(None, 1)?);
                 }
                 if points.len() < 4 {
@@ -437,6 +443,11 @@ impl<R: Read> Decoder<R> {
         };
         let mut properties = Vec::new();
         while self.kind == PROPATTR {
+            if self.offset - start > scratch as u64
+                || properties.len() > scratch / size_of::<Property>()
+            {
+                return Err(self.unsupported("GDSII properties exceed review budget"));
+            }
             properties.push(self.property()?);
         }
         self.take(ENDEL)?;
@@ -466,14 +477,28 @@ impl<R: Read> Decoder<R> {
 
 #[cfg(test)]
 pub(crate) fn read<R: Read>(r: R, layers: Option<&BTreeSet<Layer>>) -> Result<Layout> {
-    read_filtered(r, layers, &mut |_, _| Ok(true))
+    read_filtered(r, layers, &mut |_, _| Ok(true), None)
 }
 
 pub(crate) fn read_filtered<R: Read>(
     r: R,
     layers: Option<&BTreeSet<Layer>>,
     filter: &mut crate::ElementFilter<'_>,
+    budget: Option<usize>,
 ) -> Result<Layout> {
+    // The review reader may stream much more data than it retains. Account
+    // for stored cells and records, including references, even when all
+    // polygons are dropped. Do not change the normal GDSII reader's policy.
+    let scratch = budget.unwrap_or(usize::MAX);
+    let mut remaining = budget;
+    let mut charge = |bytes: usize| -> Result<()> {
+        if let Some(left) = &mut remaining {
+            *left = left.checked_sub(bytes).ok_or_else(|| {
+                Error::unsupported("GDSII retained data exceeds the configured review budget")
+            })?;
+        }
+        Ok(())
+    };
     let mut d = Decoder {
         stream: r,
         offset: 0,
@@ -487,6 +512,7 @@ pub(crate) fn read_filtered<R: Read>(
     }
     d.take(BGNLIB)?;
     let name = d.string(LIBNAME)?;
+    charge(name.len())?;
     d.expect(UNITS)?;
     let user_ratio = decode_real(&d.payload[..8], false)?;
     let dbu_meters = decode_real(&d.payload[8..], true)?;
@@ -498,14 +524,29 @@ pub(crate) fn read_filtered<R: Read>(
     while d.kind == BGNSTR {
         d.advance()?;
         let name = d.string(STRNAME)?;
+        charge(2 * size_of::<Cell>() + name.len())?;
         let mut elements = Vec::new();
         while matches!(d.kind, BOUNDARY | BOX | PATH | SREF | AREF | TEXT) {
-            let element = d.element()?;
+            let start = d.offset;
+            let element = d.element(scratch)?;
             if layers
                 .zip(element.layer())
                 .is_none_or(|(set, layer)| set.contains(&layer))
                 && filter(cells.len(), &element)?
             {
+                if budget.is_some() {
+                    // Two bytes in memory per encoded coordinate byte plus
+                    // space for property nodes and vector growth.
+                    let bytes = usize::try_from(d.offset - start).unwrap_or(usize::MAX);
+                    charge(2 * size_of::<Element>())?;
+                    charge(bytes.saturating_mul(2))?;
+                    charge(
+                        element
+                            .properties()
+                            .len()
+                            .saturating_mul(2 * size_of::<Property>()),
+                    )?;
+                }
                 elements.push(element);
             } else {
                 element.validate()?;

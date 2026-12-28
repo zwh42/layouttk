@@ -1,0 +1,146 @@
+/* The offline catalogue inherits its color variables from the manual. */
+* { box-sizing: border-box; }
+[hidden] { display: none; }
+body {
+  background: var(--page);
+  color: var(--body);
+  font: 1rem/1.625 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+:lang(zh-CN) { line-break: strict; }
+main, header, footer { max-width: 76rem; padding-inline: 2rem; margin: auto; }
+header, nav, footer, .row, .tools, .actions, .links, .samples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+header, footer, .row { justify-content: space-between; }
+header { padding-block: 1.25rem; }
+h1, h2, h3, strong, summary { color: var(--ink); line-height: 1.25; text-wrap: balance; }
+h1, h2, h3, p, figure { margin: 0; }
+h1 { font-size: clamp(2.25rem, 3.5vw, 3rem); line-height: 1.17; }
+h2 { font-size: 1.875rem; }
+h3 { font-size: 1.25rem; }
+p { text-wrap: pretty; }
+a { color: var(--accent); text-underline-offset: .25rem; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible, input:focus-visible, summary:focus-visible, button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+code, kbd { font: .9375em ui-monospace, "SFMono-Regular", Consolas, monospace; }
+kbd {
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: .25rem;
+  background: var(--panel);
+  color: var(--ink);
+  display: inline-block;
+  padding: .125rem .375rem;
+}
+header .brand {
+  color: var(--ink); display: flex; gap: .625rem; align-items: center;
+  font-size: 1.375rem; font-weight: 750; text-decoration: none;
+}
+.brand img { border-radius: .5rem; }
+nav { column-gap: 1.5rem; font-size: .9375rem; }
+nav a { color: var(--body); text-decoration: none; padding-block: .5rem; }
+nav a:last-child, nav a:hover { color: var(--accent); text-decoration: underline; }
+section { padding-block: 3rem; border-top: 1px solid var(--rule); scroll-margin-top: .5rem; }
+.hero {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  align-items: center;
+  gap: 3rem;
+}
+.hero > *, details, .product { min-width: 0; }
+.intro { max-width: 29rem; }
+.intro p { font-size: 1.125rem; margin-block: 1.25rem 1.75rem; }
+.note, small, figcaption, footer { color: var(--muted); font-size: .875rem; }
+.intro .note { display: block; margin-bottom: 1rem; }
+.actions { gap: 1.25rem; }
+.actions a { font-weight: 600; }
+.primary {
+  color: var(--page);
+  background: var(--accent);
+  display: inline-block;
+  padding: .75rem 1.25rem;
+  border-radius: .5rem;
+  text-decoration: none;
+}
+.primary:hover { text-decoration: underline; }
+.board { margin: 0; background: #0c1420; border-radius: .875rem; color: #e5edf8; }
+.board .row { padding: .75rem 1.25rem 0; font-size: .875rem; gap: .25rem; }
+.board .row span { color: #b7c8dc; }
+.board svg { display: block; width: 100%; height: auto; }
+.tools { padding: 0 1.25rem .5rem; gap: 1.25rem; font-size: .875rem; }
+.tools label { cursor: pointer; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+.tools input { cursor: pointer; width: 1.125rem; height: 1.125rem; margin: 0; }
+.tools input:focus-visible { outline-color: white; }
+.tools output { margin-left: auto; color: #b7c8dc; }
+figcaption.row { margin-top: .75rem; gap: .5rem; }
+figcaption button {
+  border: 0; padding: .375rem 0; margin-block: -.375rem; font: inherit;
+  cursor: pointer; color: var(--accent); background: none; text-decoration: underline;
+  text-underline-offset: .25rem;
+}
+figcaption button:hover { text-decoration-thickness: 2px; }
+figcaption button:disabled { cursor: default; text-decoration: none; color: var(--muted); }
+.lead { margin: 1rem 0 1.5rem; max-width: 68ch; }
+.rows, .guides, details { border-top: 1px solid var(--rule); }
+.product {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) 1.5fr minmax(16rem, 1.5fr);
+  gap: 1rem;
+  align-items: center;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.product small { display: block; margin-top: .125rem; }
+.product:last-child { border: 0; }
+.links { gap: .5rem 1.25rem; justify-content: flex-end; }
+.links a { font-weight: 600; padding-block: .375rem; }
+.links small { display: inline; margin-left: .25rem; font-weight: 400; font-size: .8125rem; }
+.guides { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; padding-top: 1.5rem; }
+.guides img {
+  display: block; width: 100%; border-radius: .5rem;
+  max-height: 21rem; object-fit: contain; background: var(--panel);
+}
+.guides h3 { margin-top: 1.5rem; }
+.guides p { margin: .75rem 0 1rem; }
+.samples { gap: .5rem 1rem; font-size: .9375rem; }
+details { padding-block: .5rem; }
+details[open] { padding-bottom: 1.5rem; }
+summary { cursor: pointer; font-weight: 600; padding-block: .75rem; font-size: 1.125rem; }
+details p { margin-block: .75rem; max-width: 76ch; }
+pre { background: var(--panel); color: var(--code); padding: 1rem; border-radius: .5rem; overflow: auto; }
+footer { padding-block: 1.5rem; border-top: 1px solid var(--rule); }
+@media (max-width: 64rem) {
+  .hero { gap: 1.5rem; }
+  .tools output { width: 100%; padding-bottom: .5rem; }
+  .tools { gap: .25rem 1rem; }
+  .product { grid-template-columns: 1fr 2fr; gap: .5rem 1rem; }
+  .links { grid-column: 2; justify-content: flex-start; }
+}
+@media (max-width: 52rem) {
+  header, main, footer { padding-inline: 1.25rem; }
+  header { gap: .25rem 1rem; padding-block: 1rem; }
+  nav { gap: .5rem 1rem; font-size: .875rem; }
+  section { padding-block: 2rem; }
+  .hero, .guides { grid-template-columns: 1fr; gap: 2rem; }
+  .intro { max-width: 34rem; }
+  .intro p { margin-block: 1rem 1.25rem; }
+  .tools output { width: auto; padding: 0; }
+}
+@media (max-width: 34rem) {
+  nav { width: 100%; justify-content: space-between; }
+  .tools output { width: 100%; padding-bottom: .5rem; }
+  .tools, .board .row { padding-inline: .875rem; }
+  .product { grid-template-columns: 1fr; }
+  .product small { display: inline; margin-left: .5rem; }
+  .product strong { display: inline-block; }
+  .links { grid-column: 1; }
+  h2 { font-size: 1.5rem; }
+}

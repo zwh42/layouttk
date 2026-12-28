@@ -1,7 +1,16 @@
 import SwiftUI
 
+@MainActor
+final class LayoutDelegate: NSObject, NSApplicationDelegate {
+    weak var workspace: Workspace?
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        workspace?.mayDiscardEdits() == false ? .terminateCancel : .terminateNow
+    }
+}
+
 @main
 struct LayoutApp: App {
+    @NSApplicationDelegateAdaptor(LayoutDelegate.self) private var appDelegate
     @Environment(\.newDocument) private var newDocument
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openDocument) private var openDocument
@@ -11,6 +20,7 @@ struct LayoutApp: App {
         Window("layouttk", id: "main") {
             WorkspaceView(model: model)
                 .frame(minWidth: 780, minHeight: 510)
+                .onAppear { appDelegate.workspace = model }
                 .onOpenURL { if $0.pathExtension.lowercased() != "ltkdesign" { model.open($0) } }
                 .task {
                     guard model.file == nil, model.loading == nil else { return }
@@ -35,15 +45,25 @@ struct LayoutApp: App {
                         }
                     }
                 }.keyboardShortcut("o")
+                Button("Open Selected Layers…") { openWindow(id: "main"); model.chooseFile(selectedLayers: true) }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
                 Button("Open Photonics Example") { if let url = model.example { openWindow(id: "main"); model.open(url) } }
+                Button("Edit Inverter Example") {
+                    if let url = model.inverter { openWindow(id: "main"); model.open(url, selectElement: 13) }
+                }
                 Divider()
                 Button("Compare with…") { model.chooseFile(compare: true) }
-                    .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(model.file == nil)
-                MaintenanceMenu(model: model).disabled(model.file == nil || model.loading != nil)
+                    .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(!model.complete)
+                MaintenanceMenu(model: model).disabled(!model.complete)
+                Button("Save Layout Copy…") { model.beginCopy() }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(!model.complete || designAction != nil)
+                Menu("Layer view (.lyp)") { LayerViewActions(model: model) }
+                    .disabled(model.file == nil || model.loading != nil)
                 Menu("Conversion Preflight") {
                     Button("GDSII") { model.check("gds") }
                     Button("OASIS") { model.check("oas") }
-                }.disabled(model.file == nil)
+                }.disabled(!model.complete)
             }
             CommandGroup(after: .toolbar) {
                 Button("Fit Cell") { if let designAction { designAction(.fit) } else { model.fit() } }.keyboardShortcut("0")
@@ -54,9 +74,30 @@ struct LayoutApp: App {
                 Toggle("Show Inspector", isOn: $model.inspector).keyboardShortcut("i", modifiers: [.command, .option])
             }
             CommandMenu("Tools") {
-                Button("Inspect") { model.tool = .inspect }.keyboardShortcut("1")
-                Button("Measure") { model.tool = .measure }.keyboardShortcut("2")
-                Button("Clear Selection") { if let designAction { designAction(.cancel) } else { model.clearSelection() } }.keyboardShortcut(.escape, modifiers: [])
+                Button("Inspect") {
+                    if let designAction { designAction(.select) } else { model.switchTool(.inspect) }
+                }.keyboardShortcut("1")
+                Button("Measure") {
+                    if let designAction { designAction(.ruler) } else { model.switchTool(.measure) }
+                }.keyboardShortcut("2")
+                Button("Export SVG Clip") {
+                    if let designAction { designAction(.clip) } else { model.switchTool(.svg) }
+                }.keyboardShortcut("3").disabled(designAction == nil && (model.file == nil || model.loading != nil))
+                Button("Go to Area or Export SVG…") {
+                    if let designAction { designAction(.area) } else { model.enterArea() }
+                }.keyboardShortcut("j").disabled(designAction == nil && (model.file == nil || model.loading != nil))
+                Button("Polygon (P)") {
+                    if let designAction { designAction(.polygon) }
+                    else { model.switchTool(.polygon) }
+                }.disabled(designAction == nil && !model.complete)
+                Button("Edit vertices (Q)") {
+                    if let designAction { designAction(.vertices) } else { model.polygonProperties() }
+                }.disabled(designAction == nil && (model.selection?.kind != "polygon" || !model.complete))
+                Button("Delete Polygon") {
+                    if let designAction { designAction(.deletePolygon) } else { model.polygonProperties(delete: true) }
+                }.disabled(designAction == nil && (model.selection?.kind != "polygon" || !model.complete))
+
+                Button("Clear Selection") { if let designAction { designAction(.cancel) } else { if model.tool == .svg || model.tool == .polygon { model.tool = .inspect }; model.clearSelection() } }.keyboardShortcut(.escape, modifiers: [])
             }
         }
         DocumentGroup(newDocument: Design()) { file in
@@ -77,6 +118,15 @@ struct WorkspaceView: View {
                     .overlay(alignment: .top) { messages }
             } else { viewer }
         }
+        .sheet(item: $model.edits.properties) { info in PolygonPanel(model: model, info: info) }
+        .sheet(item: $model.delivery) { source in
+            SaveLayoutCopy(source: source) { url in
+                if model.delivery?.id == source.id {
+                    model.savedArtifact = url
+                    if source.item == nil { model.edits.modified = false }
+                }
+            }
+        }
         .alert("Layout Error", isPresented: Binding(get: { model.error != nil },
                 set: { if !$0 { model.error = nil } })) {
             Button("OK") { model.error = nil }
@@ -88,8 +138,14 @@ struct WorkspaceView: View {
             Sidebar(model: model).navigationSplitViewColumnWidth(min: 196, ideal: 248, max: 440)
         } detail: {
             VStack(spacing: 0) {
+                if !model.readOnly && (model.tool == .polygon || (model.tool == .inspect && (model.selection?.kind == "polygon"
+                    || model.edits.canUndo || model.edits.canRedo))) {
+                    PolygonBar(model: model)
+                    Divider()
+                }
                 LayoutCanvas(workspace: model)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                     .overlay(alignment: .top) { messages }
                 Divider()
                 StatusBar(model: model)
@@ -122,9 +178,12 @@ struct WorkspaceView: View {
                     }
                 }
                 Button("Open Layout") { model.chooseFile() }
+                Button("Open Selected Layers…") { model.chooseFile(selectedLayers: true) }
             }.controlSize(.large)
-            Button("Open Photonics Example") { if let url = model.example { model.open(url) } }
-                .buttonStyle(.link)
+            HStack(spacing: 16) {
+                Button("Open Photonics Example") { if let url = model.example { model.open(url) } }
+                Button("Edit Inverter Example") { if let url = model.inverter { model.open(url, selectElement: 13) } }
+            }.buttonStyle(.link)
             Text("Drop a GDSII or OASIS file here.").foregroundStyle(.secondary)
         }.padding(36).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
             .environment(\.colorScheme, .dark)
@@ -162,11 +221,16 @@ struct WorkspaceView: View {
             Button("Open…", systemImage: "folder") { model.chooseFile() }.help("Open Layout")
         }
         ToolbarItem(placement: .principal) {
-            Picker("Tool", selection: $model.tool) {
-                ForEach(Tool.allCases, id: \.self) { tool in
-                    Label(tool.title, systemImage: tool.icon).tag(tool).help(tool.title)
+            Picker("Tool", selection: Binding(get: { model.tool }, set: model.switchTool)) {
+                ForEach(Tool.allCases.filter { !model.readOnly || $0 != .polygon }, id: \.self) { tool in
+                    if model.viewport.size.width >= 630 {
+                        Text(tool.title).tag(tool).help(tool.title)
+                    } else {
+                        Label(tool.title, systemImage: tool.icon).tag(tool).help(tool.title)
+                    }
                 }
-            }.pickerStyle(.segmented).labelsHidden().help("Inspect (⌘1) or measure (⌘2)")
+            }.pickerStyle(.segmented).labelsHidden().help("Inspect (⌘1), measure (⌘2), SVG clip (⌘3) or draw a polygon (P)")
+                .disabled(model.file == nil || model.loading != nil)
         }
         ToolbarItemGroup {
             Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom(1 / 1.5) }.help("Zoom Out (⌘−)")
@@ -176,16 +240,23 @@ struct WorkspaceView: View {
         ToolbarItemGroup {
             Button("Compare…", systemImage: "rectangle.on.rectangle") {
                 model.chooseFile(compare: true)
-            }.help("Compare with Layout (⇧⌘D)").disabled(model.file == nil || model.loading != nil)
+            }.help("Compare with Layout (⇧⌘D)").disabled(!model.complete)
             Menu("Options", systemImage: "ellipsis.circle") {
-                MaintenanceMenu(model: model).disabled(model.file == nil || model.loading != nil)
-                Button("Preflight GDSII") { model.check("gds") }
-                Button("Preflight OASIS") { model.check("oas") }
+                Button("Open Selected Layers…") { model.chooseFile(selectedLayers: true) }
+                Button("Go to Area or Export SVG…") { model.enterArea() }
+                    .disabled(model.file == nil || model.loading != nil)
+                Button("Load Markers…") { model.chooseMarkers() }
+                    .disabled(model.file == nil || model.loading != nil)
+                MaintenanceMenu(model: model).disabled(!model.complete)
+                Button("Save Layout Copy…") { model.beginCopy() }.disabled(!model.complete)
+                Button("Preflight GDSII") { model.check("gds") }.disabled(!model.complete)
+                Button("Preflight OASIS") { model.check("oas") }.disabled(!model.complete)
                 Divider()
                 Toggle("Grid", isOn: $model.grid)
                 Toggle("Labels", isOn: $model.labels)
                 Divider()
                 Button("Open Photonics Example") { if let url = model.example { model.open(url) } }
+                Button("Edit Inverter Example") { if let url = model.inverter { model.open(url, selectElement: 13) } }
             }.help("Conversion and View Options")
             Button("Inspector", systemImage: "sidebar.right") { model.inspector.toggle() }.help("Toggle Inspector (⌥⌘I)")
         }
@@ -196,8 +267,24 @@ struct StatusBar: View {
     let model: Workspace
     var body: some View {
         HStack(spacing: 12) {
+            if model.readOnly {
+                Label("Selected layers · Read-only", systemImage: "lock").fontWeight(.medium).layoutPriority(1)
+            }
             Image(systemName: model.tool.icon)
-            if model.tool == .measure {
+            if model.tool == .svg {
+                Text("Drag a rectangle to export visible layers · Esc to cancel")
+            } else if model.tool == .polygon {
+                Text("Click vertices · Shift for H/V · Return to finish · Esc to cancel")
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            } else if !model.readOnly && model.selection?.kind == "polygon" {
+                if model.overlapCount > 1 {
+                    Text("Q · Vertices   Space · Next overlap   Delete · Remove").lineLimit(1)
+                } else {
+                    Text("Q · Vertices   Delete · Remove").lineLimit(1)
+                }
+            } else if model.overlapCount > 1 {
+                Text("Space · Next overlap")
+            } else if model.tool == .measure {
                 if let line = model.measurement {
                     Text(distanceString(line.length * model.dbuNm)).fontWeight(.semibold)
                     Text("ΔX \(distanceString(line.dx * model.dbuNm))   ΔY \(distanceString(line.dy * model.dbuNm))")
@@ -206,6 +293,11 @@ struct StatusBar: View {
                 Text(model.cell).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
+            if let saved = model.savedArtifact, model.tool == .inspect {
+                Button { NSWorkspace.shared.activateFileViewerSelecting([saved]) } label: {
+                    Label(saved.lastPathComponent, systemImage: "checkmark.circle").lineLimit(1)
+                }.buttonStyle(.link).help("Show saved file in Finder")
+            }
             if let cursor = model.cursor {
                 Text("X \(String(cursor[0]))   Y \(String(cursor[1])) DBU").lineLimit(1)
             }
@@ -262,5 +354,18 @@ private struct MaintenanceMenu: View {
             Button("Preview Repair") { model.maintenance("repair", title: String(localized: "Preview Repair")) }
             Button("Preview Optimization") { model.maintenance("optimize", title: String(localized: "Preview Optimization")) }
         }
+    }
+}
+
+struct LayerViewActions: View {
+    let model: Workspace
+    var body: some View {
+        if let profile = model.layerProfile {
+            Text(profile)
+            Divider()
+        }
+        Button("Load Layer View…") { model.layerView() }
+        Button("Save Layer View…") { model.layerView(save: true) }
+        Button("Reset Layer View") { model.layerView(reset: true) }
     }
 }

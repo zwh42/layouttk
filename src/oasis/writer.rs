@@ -598,7 +598,7 @@ pub(crate) fn write_compressed<W: Write>(
     w: W,
     compression: Compression,
 ) -> Result<()> {
-    let unit = 1e-6 / layout.dbu_meters;
+    let unit = super::dbu_per_micron(layout.dbu_meters);
     if !unit.is_finite() || unit <= 0.0 {
         return Err(Error::invalid("invalid OASIS database unit"));
     }

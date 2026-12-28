@@ -6,7 +6,7 @@ use crate::{Array, Element, Error, Layer, Layout, Point, Transform};
 use crate::{PathEnds, Repetition};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyFrozenSet};
+use pyo3::types::{PyBool, PyBytes, PyDict, PyList, PyTuple};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -40,18 +40,27 @@ fn selected_layers(layers: Option<&Bound<'_, PyAny>>) -> PyResult<Option<BTreeSe
     let Some(layers) = layers else {
         return Ok(None);
     };
-    let selection = if let Ok(layers) = layers.cast::<PyFrozenSet>() {
-        layers
-            .iter()
-            .map(|tag| tag.extract().map(layer))
-            .collect::<PyResult<_>>()?
-    } else {
-        layers
-            .extract::<Vec<Tag>>()?
-            .into_iter()
-            .map(layer)
-            .collect()
-    };
+    // JSON jobs supply lists. Python callers also pass tuples and Layer
+    // named tuples. Do not treat booleans as numeric layer identifiers.
+    let invalid =
+        || PyValueError::new_err("expected [layer, datatype] as unsigned 32-bit integers");
+    let mut selection = BTreeSet::new();
+    for item in layers.try_iter()? {
+        let pair = item?;
+        if !(pair.is_instance_of::<PyTuple>() || pair.is_instance_of::<PyList>())
+            || pair.len()? != 2
+        {
+            return Err(invalid());
+        }
+        let number = |i: usize| -> PyResult<u32> {
+            let value = pair.get_item(i)?;
+            if value.is_instance_of::<PyBool>() {
+                return Err(invalid());
+            }
+            value.extract().map_err(|_| invalid())
+        };
+        selection.insert(layer((number(0)?, number(1)?)));
+    }
     Ok(Some(selection))
 }
 
@@ -136,8 +145,142 @@ pub(crate) struct PyLayout {
     pub(crate) inner: Layout,
 }
 
+/// Immutable spatial index of an independent layout snapshot for repeated SVG windows.
+#[pyclass(name = "SvgClipIndex", module = "layouttk._native", frozen)]
+struct PySvgClipIndex {
+    scene: crate::hierarchy::scene::SceneIndex,
+}
+
+#[pymethods]
+impl PySvgClipIndex {
+    #[new]
+    fn new(py: Python<'_>, layout: &PyLayout) -> PyResult<Self> {
+        let scene = py.detach(|| crate::hierarchy::scene::SceneIndex::new(layout.inner.clone()))?;
+        Ok(Self { scene })
+    }
+
+    /// Read a subset directly into the index. No Python Layout or second copy is made.
+    #[staticmethod]
+    #[pyo3(signature=(path, *, layers, budget_bytes=crate::DEFAULT_OAS_BUDGET))]
+    fn from_file(
+        py: Python<'_>,
+        path: PathBuf,
+        layers: &Bound<'_, PyAny>,
+        budget_bytes: usize,
+    ) -> PyResult<Self> {
+        let layers = selected_layers(Some(layers))?.unwrap_or_default();
+        let scene = py.detach(|| {
+            crate::hierarchy::scene::SceneIndex::read_layers(
+                std::fs::File::open(path)?,
+                &layers,
+                budget_bytes,
+            )
+        })?;
+        Ok(Self { scene })
+    }
+
+    #[getter]
+    fn dbu_nm(&self) -> f64 {
+        self.scene.layout().dbu_meters * 1e9
+    }
+
+    #[getter]
+    fn cell_names(&self) -> Vec<String> {
+        self.scene
+            .layout()
+            .cells
+            .iter()
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature=(cell, window, *, layers=None, labels=true, transparent=false, tolerance_dbu=0.25, limit=100_000, output=None, lyp=None))]
+    fn _svg_clip_json(
+        &self,
+        py: Python<'_>,
+        cell: &str,
+        window: (XY, XY),
+        layers: Option<&Bound<'_, PyAny>>,
+        labels: bool,
+        transparent: bool,
+        tolerance_dbu: f64,
+        limit: usize,
+        output: Option<PathBuf>,
+        lyp: Option<&[u8]>,
+    ) -> PyResult<String> {
+        use crate::hierarchy::scene::SvgOptions;
+        let layers = selected_layers(layers)?;
+        let window = crate::file_workflows::Window::new(point(window.0), point(window.1))?;
+        py.detach(|| {
+            let view = lyp
+                .map(|data| self.scene.layer_view(Some(data)))
+                .transpose()?;
+            let clip = self.scene.svg_clip(
+                cell,
+                window,
+                SvgOptions {
+                    layers: layers.as_ref(),
+                    view: view.as_ref(),
+                    labels,
+                    transparent,
+                    tolerance_dbu,
+                    limit,
+                },
+            )?;
+            let report = serde_json::to_string(&clip.report)
+                .map_err(|e| LayoutError::new_err(e.to_string()))?;
+            if let Some(path) = output {
+                clip.save_new(path)?;
+            }
+            Ok(report)
+        })
+    }
+}
+
 #[pymethods]
 impl PyLayout {
+    #[pyo3(signature=(lyrdb, *, offset=0, limit=128))]
+    fn _markers_json(
+        &self,
+        py: Python<'_>,
+        lyrdb: &[u8],
+        offset: usize,
+        limit: usize,
+    ) -> PyResult<String> {
+        py.detach(|| {
+            let report = self.inner.review_marker_bytes(lyrdb, offset, limit)?;
+            serde_json::to_string(&report).map_err(|e| LayoutError::new_err(e.to_string()))
+        })
+    }
+
+    #[pyo3(signature=(*, layers=None, output=None, lyp=None))]
+    fn _layer_view_json(
+        &self,
+        py: Python<'_>,
+        layers: Option<&Bound<'_, PyAny>>,
+        output: Option<PathBuf>,
+        lyp: Option<&[u8]>,
+    ) -> PyResult<String> {
+        use crate::layer_view::LayerView;
+        let layers = selected_layers(layers)?;
+        py.detach(|| {
+            let mut view = match lyp {
+                Some(data) => LayerView::from_lyp(&self.inner, data)?,
+                None => LayerView::new(&self.inner)?,
+            };
+            if let Some(layers) = layers {
+                view.set_visible(&layers)?;
+            }
+            let report =
+                serde_json::to_string(&view).map_err(|e| LayoutError::new_err(e.to_string()))?;
+            if let Some(path) = output {
+                view.save_new(path)?;
+            }
+            Ok(report)
+        })
+    }
+
     fn _clip_windows_json(&self, windows: Vec<(XY, XY)>, keep_hierarchy: bool) -> PyResult<String> {
         let windows = clip_windows(windows)?;
         let reports =
@@ -362,6 +505,103 @@ impl PyLayout {
                 .conversion_diagnostics(format))
         })?;
         crate::conversion::python_rows(py, rows)
+    }
+
+    /// True if at least one reference points at this definition.
+    fn cell_is_referenced(&self, cell: &str) -> bool {
+        self.inner.cell_is_referenced(cell)
+    }
+
+    /// Exact local coordinates before placement, with repetition and shared-definition flags.
+    fn polygon_info(&self, py: Python<'_>, cell: &str, element: usize) -> PyResult<Py<PyDict>> {
+        let info = py.detach(|| self.inner.polygon_info(cell, element))?;
+        let d = PyDict::new(py);
+        d.set_item("cell", info.cell)?;
+        d.set_item("element", element)?;
+        d.set_item("layer", info.layer)?;
+        d.set_item("points", info.points)?;
+        d.set_item("referenced", info.referenced)?;
+        d.set_item("repeated", info.repeated)?;
+        d.set_item("properties", info.properties)?;
+        Ok(d.unbind())
+    }
+
+    /// Apply an add, replace or delete change dictionary to one definition.
+    /// Pass original layer and expected local points for replace/delete.
+    fn edit_polygon(&mut self, py: Python<'_>, change: &Bound<'_, PyDict>) -> PyResult<usize> {
+        let json: String = py
+            .import("json")?
+            .call_method1("dumps", (change,))?
+            .extract()?;
+        let edit = serde_json::from_str(&json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(py.detach(|| self.inner.edit_polygon(&edit))?)
+    }
+
+    /// Isolate one placed polygon using its full spatial.select path from a top.
+    /// Pass local points as for edit_polygon. Replace/delete only. Returns the
+    /// new cell, element, created_cells, split_groups and path (None on delete).
+    fn edit_polygon_at(
+        &mut self,
+        py: Python<'_>,
+        change: &Bound<'_, PyDict>,
+        occurrence: &Bound<'_, PyAny>,
+    ) -> PyResult<Py<PyDict>> {
+        let json = py.import("json")?;
+        let data: String = json
+            .call_method1("dumps", ((change, occurrence),))?
+            .extract()?;
+        let (edit, path): (
+            crate::polygon_edit::PolygonEdit,
+            crate::polygon_edit::PolygonPath,
+        ) = serde_json::from_str(&data).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let result = py.detach(|| self.inner.edit_polygon_at(&edit, &path))?;
+        let data =
+            serde_json::to_string(&result).map_err(|e| LayoutError::new_err(e.to_string()))?;
+        Ok(json
+            .call_method1("loads", (data,))?
+            .cast_into::<PyDict>()?
+            .unbind())
+    }
+
+    /// Change one stored label in place for all instances. Require the current string.
+    fn replace_label(
+        &mut self,
+        cell: &str,
+        element: usize,
+        expected: &str,
+        text: &str,
+    ) -> PyResult<()> {
+        Ok(self.inner.replace_label(cell, element, expected, text)?)
+    }
+
+    /// Expand unsupported repetitions in a copy for GDSII. Check diagnostics on the returned layout.
+    #[pyo3(signature=(*, limit=100_000))]
+    fn expand_for_gds(&self, py: Python<'_>, limit: u64) -> PyResult<(Self, Py<PyDict>)> {
+        let (inner, stats) = py.detach(|| self.inner.expand_for_gds(limit))?;
+        let d = PyDict::new(py);
+        d.set_item("shape_groups", stats.shape_groups)?;
+        d.set_item("text_groups", stats.text_groups)?;
+        d.set_item("reference_groups", stats.reference_groups)?;
+        d.set_item("preserved_arrays", stats.preserved_arrays)?;
+        d.set_item("emitted_records", stats.emitted_records)?;
+        Ok((Self { inner }, d.unbind()))
+    }
+
+    /// Make an independent copy without GDSII text styling. Return the copy
+    /// and counts with up to 32 original styles. Text anchor positions survive.
+    fn oas_text_anchors(&self, py: Python<'_>) -> PyResult<(Self, Py<PyDict>)> {
+        let (inner, report) = py.detach(|| -> crate::Result<_> {
+            let mut layout = self.inner.clone();
+            let changes = layout.project_oas_text_anchors()?;
+            Ok((layout, changes))
+        })?;
+        let data =
+            serde_json::to_string(&report).map_err(|e| LayoutError::new_err(e.to_string()))?;
+        let dict = py
+            .import("json")?
+            .call_method1("loads", (data,))?
+            .cast_into::<PyDict>()?;
+        Ok((Self { inner }, dict.unbind()))
     }
 
     /// Return an independent layout with exactly refined integer database units.
@@ -1057,6 +1297,15 @@ fn element_dict<'py>(py: Python<'py>, element: &Element) -> PyResult<Bound<'py, 
 }
 
 #[pyfunction]
+fn _scan_layers_json(py: Python<'_>, path: PathBuf, budget_bytes: usize) -> PyResult<String> {
+    py.detach(|| {
+        let scan =
+            crate::layer_scan::LayerScan::read_from(std::fs::File::open(path)?, budget_bytes)?;
+        serde_json::to_string(&scan).map_err(|e| LayoutError::new_err(e.to_string()))
+    })
+}
+
+#[pyfunction]
 #[pyo3(signature=(path, oas_budget_bytes, top=None, layers=None))]
 fn _inventory_summary_json(
     py: Python<'_>,
@@ -1080,10 +1329,31 @@ fn _inventory_summary_json(
     })
 }
 
+/// Flow has already encoded, read back and hashed this file in its private
+/// staging directory. Its owner retains responsibility for cleanup on failure.
+#[pyfunction]
+fn _publish_new(py: Python<'_>, staged: PathBuf, target: PathBuf) -> PyResult<()> {
+    py.detach(|| {
+        let mut file = tempfile::TempPath::try_from_path(staged)?;
+        file.disable_cleanup(true);
+        file.persist_noclobber(target).map_err(|e| e.error)?;
+        Ok(())
+    })
+}
+
+#[pyfunction]
+fn _skill_archive(py: Python<'_>) -> Bound<'_, PyBytes> {
+    PyBytes::new(py, crate::skill::archive())
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyLayout>()?;
     m.add_class::<PyClipIndex>()?;
+    m.add_class::<PySvgClipIndex>()?;
+    m.add_function(wrap_pyfunction!(_scan_layers_json, m)?)?;
+    m.add_function(wrap_pyfunction!(_skill_archive, m)?)?;
+    m.add_function(wrap_pyfunction!(_publish_new, m)?)?;
     m.add_function(wrap_pyfunction!(_inventory_summary_json, m)?)?;
     m.add_function(wrap_pyfunction!(metadata::_verify_json, m)?)?;
     crate::python_geometry::register(m)?;

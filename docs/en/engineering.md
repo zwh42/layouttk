@@ -1,8 +1,26 @@
 # Inspect, modify and validate a layout
 
-Install `layouttk==0.9.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.9.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.9.0).
+Install `layouttk==0.10.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.10.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.10.0).
 
 Run the Python example under **Calculate and check** first to create mask.oas in a fresh working directory.
+
+## Review and edit files with layouttk 0.10.0
+
+The [splitter and inverter walkthrough](https://github.com/zwh42/layouttk/blob/main/docs/en/layout-exchange.md) is reproducible from the repository root. Use matching binaries, wheel and desktop engine.
+
+Use `layouttk view scan INPUT --format json` to decide which numeric pairs to load. The Rust equivalent is `LayerScan::read_from(reader, budget)` followed by `SceneIndex::read_layers(reader, &pairs, budget)` on a fresh stream. A nonempty `layer_scan()` marks a partial scene. Use the complete file for edits and source indices. Python exposes `scan_layers` and `SvgClipIndex.from_file`. Flow uses `scan` and `svg` with `read_layers`. [Agent setup](https://layouttk.readthedocs.io/en/latest/agents.html) covers MCP and the Skill.
+
+| Question | CLI or Python | Flow or MCP |
+| --- | --- | --- |
+| Which layer colors and purposes apply? | `layouttk view layers`, `write_layer_view`. Review matched and missing .lyp tags. | `layers`, `layout_layers` |
+| What is in this rectangle? | `layouttk view svg … --window=…`, `write_svg_clip`. For repeated windows reuse a fresh `SvgClipIndex`. | `svg` with `window`, `layout_svg` with `svg_window`. Use two ordered DBU corners. |
+| Where did the verifier find a problem? | `layouttk query markers … --lyrdb …`, `review_markers`. Check the top and owning cell, unlocated items and report revision. | `markers`, `layout_markers`. Page by `next_offset`. |
+| Which stored vertices will change? | `layouttk query polygon`, `layout.polygon_info`. Retain the exact layer and local point order. | `polygon`, `layout_polygon`. Review all repetitions and placements. |
+| Will the result transfer? | `layouttk edit`, `check`, `convert`. Python can edit a definition or label in memory and make a separate conversion copy. | `convert`, `layout_check`. Use `polygon_edit` or `label_edit`. Review `shared_polygon`, `expansion` and `text_changes` before export. |
+
+To edit just one occurrence, use `layouttk query select` or `layout_query` at the top cell and inspect the matching record’s `path`. With `layouttk edit` choose `op="edit_polygon_at"` and supply `change` plus `occurrence`. In Flow `convert` and MCP `layout_check` and `layout_export`, supply `polygon_edit` and the same `occurrence`. Omit `confirm_shared=true` for this scope. Check the new cells and split groups under `instance`. Query again before another edit.
+
+The five Flow operations above each run alone. Keep a separate output per step. Pin `sha256` to the plan's input digest. MCP `layout_export` accepts only a new filename under an enabled output root. Supply `input_sha256`, the same options, and `lyp_sha256` when applying a layer view. Explicitly acknowledge shared changes with `confirm_shared=true` only after verifying scope. For .lyrdb pagination, pin `lyrdb_sha256` and compare the input digests. Pinning prevents a silent change between calls. It cannot prove an external verification report belongs to the layout.
 
 ## Find the source of a shape
 
@@ -58,9 +76,9 @@ for index, core, tile in store.scan(((0, 0), (100, 100)), workers=2):
 
 By default each batch of misses uses the two-pass Rust window reader and stores a flat OASIS WIN_1 in root coordinates. The SQLite index includes the full-file SHA-256, version, filters, pitch, halo and budgets. Reopen the same cache to resume. Use `fetch(i,j)` for random access. The scan returns whole aligned tiles intersecting the window. Trim halo and boundary tiles before summing. A halo needs to cover the interaction radius of the operation. Parallelism multiplies per-worker budgets. This is a cache of clipped material, without labels or hierarchy. It does not index raw source offsets. A batch shares one set of clip budgets. Set `batch_size` to 1–64 (default 8).
 
-### Reuse a source index across different windows (0.9.0)
+### Reuse a source index across different windows (0.10.0)
 
-Use the 0.9.0 CLI and wheel. The examples use mask.oas from **Calculate and check**. A SQLite cache reuses finished tiles. A separate `.lti` file lets new windows share the source decode.
+Use the 0.10.0 CLI and wheel. The examples use mask.oas from **Calculate and check**. A SQLite cache reuses finished tiles. A separate `.lti` file lets new windows share the source decode.
 
 ```python
 from layouttk import ClipIndex

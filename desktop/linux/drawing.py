@@ -1,6 +1,7 @@
 """Native GTK/Cairo presentation of placed outlines supplied by the Rust index."""
 
 import math
+import re
 from typing import NamedTuple, Tuple
 
 import cairo
@@ -8,9 +9,50 @@ import cairo
 
 PALETTE = [
     tuple(v / 255 for v in bytes.fromhex(s))
-    for s in ("54D6EF", "AC91FF", "FFCA66", "55DEAB", "FF8678", "88A7FF", "E084D6")
+    for s in ("55D9F6", "B199FF", "FFCB70", "59E2AC", "FF8789", "81A6FF",
+              "82A0BE", "E2F29D", "DE97E9", "72D0C0", "FEA07A", "95C1FF")
 ]
 MIN, MAX = -(2**63), 2**63 - 1
+
+
+def parse_area(text):
+    """Exact local DBU from a CLI --window option or an SVG data-window-dbu."""
+    if len(text.encode("utf-8")) > 512:
+        return None
+    text = text.strip().replace("，", ",")
+    if text.startswith("--window="):
+        text = text[9:]
+    parts = text.split(",") if "," in text else text.split()
+    if len(parts) != 4 or any(not re.fullmatch("[+-]?[0-9]+", p.strip()) for p in parts):
+        return None
+    box = list(map(int, parts))
+    if not all(MIN <= n <= MAX for n in box) or box[0] >= box[2] or box[1] >= box[3]:
+        return None
+    return box
+
+
+class LayerFilter:
+    """Filter sidebar rows without changing the complete visibility set."""
+
+    def __init__(self, text):
+        words = text.replace("，", " ").replace(",", " ").split()
+        self.numeric = {w for w in words if all(c in "0123456789/" for c in w)}
+        self.names = [w.lower() for w in words if w not in self.numeric]
+        self.active = bool(words)
+
+    def matches(self, pair, name):
+        if not self.active:
+            return True
+        number = str(pair[0])
+        if self.numeric.intersection((number, number + "/", "{}/{}".format(*pair))):
+            return True
+        return bool(name) and any(w in name.lower() for w in self.names)
+
+
+def layer_rgb(layer, index):
+    if layer.get("color"):
+        return tuple(v / 255 for v in bytes.fromhex(layer["color"][1:]))
+    return PALETTE[index % len(PALETTE)]
 
 
 def distance(dbu, nm):
@@ -46,6 +88,30 @@ class Camera(NamedTuple):
             self.center[0] + round((x - self.width / 2) * self.scale + self.fraction[0]),
             self.center[1] + round((self.height / 2 - y) * self.scale + self.fraction[1]),
         )
+
+    def clip_window(self, a, b):
+        """Screen rectangle to outward-rounded cell DBU, including reversed drags."""
+        x0, x1 = max(0, min(a[0], b[0])), min(self.width, max(a[0], b[0]))
+        y0, y1 = max(0, min(a[1], b[1])), min(self.height, max(a[1], b[1]))
+        if x1 - x0 < 3 or y1 - y0 < 3:
+            return None
+
+        def edge(axis, pixels, extent, rounding):
+            # Remove only round-off on grid lines, independently of the i64
+            # origin. Python 3.6 on EL8 does not have math.ulp.
+            value = pixels * self.scale + self.fraction[axis]
+            magnitude = max(1., abs(self.fraction[axis]), extent * self.scale)
+            limit = min(1e-7, 4 * 2.**-52 * magnitude)
+            integer = round(value)
+            offset = integer if abs(value - integer) <= limit else rounding(value)
+            return max(MIN, min(MAX, self.center[axis] + offset))
+
+        def corner(x, y, rounding):
+            return [edge(0, x - self.width / 2, self.width, rounding),
+                    edge(1, self.height / 2 - y, self.height, rounding)]
+
+        bounds = corner(x0, y1, math.floor) + corner(x1, y0, math.ceil)
+        return bounds if bounds[0] < bounds[2] and bounds[1] < bounds[3] else None
 
     def moved(self, dx, dy, scale=None):
         cx, cy = self.center
@@ -160,3 +226,32 @@ def draw_grid(ctx, view, nm):
     ctx.set_font_size(12)
     ctx.move_to(20, view.height - 29)
     ctx.show_text(distance(interval, nm))
+
+def draw_clip(ctx, view, window, nm):
+    if not window:
+        return
+    x0, y0, x1, y1 = window
+    left, bottom = view.screen(x0, y0)
+    right, top = view.screen(x1, y1)
+    ctx.save()
+    ctx.rectangle(0, 0, view.width, view.height)
+    ctx.rectangle(left, top, right - left, bottom - top)
+    ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+    ctx.set_source_rgba(0, 0, 0, 0.43)
+    ctx.fill()
+    ctx.rectangle(left, top, right - left, bottom - top)
+    ctx.set_dash([6, 3])
+    ctx.set_line_width(1.5)
+    ctx.set_source_rgb(1, 1, 1)
+    ctx.stroke()
+    ctx.set_font_size(13)
+    label = "{} × {}  ·  SVG".format(distance(x1 - x0, nm), distance(y1 - y0, nm))
+    width = ctx.text_extents(label)[2] + 12
+    x, y = max(0, min(left, view.width - width)), max(0, top - 24)
+    ctx.set_source_rgb(0.046, 0.078, 0.124)
+    ctx.rectangle(x, y, width, 22)
+    ctx.fill()
+    ctx.set_source_rgb(1, 1, 1)
+    ctx.move_to(x + 6, y + 16)
+    ctx.show_text(label)
+    ctx.restore()

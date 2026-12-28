@@ -6,6 +6,7 @@ import traceback
 
 import cairo
 from canvas import Camera
+from smoke_delivery import exercise_delivery
 from gi.repository import GLib
 
 
@@ -19,7 +20,12 @@ def exercise(window, path):
         window.allocate(1240, 800, -1, None)
     else:
         window.present()
-    window.open(path)
+    from engine import INVERTER
+    inverter = path.resolve() == INVERTER.resolve()
+    if inverter:
+        window.lookup_action("inverter").activate(None)
+    else:
+        window.open(path)
 
     def steps():
         for x in (2**61, -(2**61)):
@@ -27,7 +33,12 @@ def exercise(window, path):
             point = x + 7, 11
             pixel = camera.screen(*point)
             assert camera.zoom(0.5, pixel).world(*pixel) == point
+            a, b = (391, 317), (417, 291)
+            assert camera.clip_window(a, b) == camera.clip_window(b, a) == [x - 2, -3, x + 3, 2]
+            assert camera.clip_window((0, 0), (2, 100)) is None
         assert window.cell and canvas.items and canvas.scene
+        if inverter:
+            assert canvas.selected["element"] == 13 and canvas.selected["layer"] == [65, 20]
         size = len(canvas.items)
         preview = cairo.ImageSurface(cairo.FORMAT_ARGB32, canvas.view.width, canvas.view.height)
         canvas._draw(canvas, cairo.Context(preview), canvas.view.width, canvas.view.height)
@@ -61,6 +72,20 @@ def exercise(window, path):
         yield
         assert len(canvas.items) == size
         results = []
+        window.lookup_action("svg").activate(None)
+        assert canvas.clipping and not canvas.measure
+        save = canvas.export_svg
+        rectangles = []
+        canvas.export_svg = rectangles.append
+        canvas._begin(None, canvas.view.width, canvas.view.height)
+        canvas._update(None, -canvas.view.width, -canvas.view.height)
+        assert canvas.clip_box
+        canvas._draw(canvas, cairo.Context(preview), canvas.view.width, canvas.view.height)
+        canvas._end(None, -canvas.view.width, -canvas.view.height)
+        canvas.export_svg = save
+        window.cancel_svg()
+        assert not canvas.clipping and len(rectangles) == 1
+        yield from exercise_delivery(window, path, canvas.items, root, rectangles[0])
         window.engine.request(
             "check",
             lambda data, err: results.append(data),
@@ -90,7 +115,10 @@ def exercise(window, path):
             if getattr(window, "last_error", None):
                 raise RuntimeError(window.last_error)
             if time.monotonic() > limit:
-                raise TimeoutError("GTK smoke timed out")
+                raise TimeoutError(
+                    f"GTK smoke timed out at request {window.engine.serial}, "
+                    f"busy={window.busy}, running={window.engine.running}, "
+                    f"cell={window.cell}, scene={bool(canvas.scene)}")
             if not window.engine.running and not window.busy and canvas.scene:
                 next(run)
             return True

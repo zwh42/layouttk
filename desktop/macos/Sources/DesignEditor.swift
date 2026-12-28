@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum DesignAction { case fit, zoomIn, zoomOut, cancel }
+enum DesignAction { case fit, zoomIn, zoomOut, cancel, select, ruler, clip, area, polygon, vertices, deletePolygon }
 
 extension FocusedValues {
     private struct ActionKey: FocusedValueKey { typealias Value = (DesignAction) -> Void }
@@ -12,7 +12,7 @@ extension FocusedValues {
 }
 
 private enum Pencil: CaseIterable {
-    case select, ruler, polygon, box, text, path, instance, partial, ellipse, pan
+    case select, ruler, polygon, box, text, path, instance, partial, ellipse, pan, svg
     var key: String {
         switch self {
         case .select: "S"
@@ -23,7 +23,7 @@ private enum Pencil: CaseIterable {
         case .text: "T"
         case .instance: "I"
         case .ruler: "R"
-        case .ellipse, .pan: ""
+        case .ellipse, .pan, .svg: ""
         }
     }
     var title: LocalizedStringKey {
@@ -38,6 +38,7 @@ private enum Pencil: CaseIterable {
         case .box: "Rectangle"
         case .polygon: "Polygon"
         case .pan: "Pan"
+        case .svg: "SVG Clip"
         }
     }
     var icon: String {
@@ -52,6 +53,7 @@ private enum Pencil: CaseIterable {
         case .box: "rectangle"
         case .polygon: "pentagon"
         case .pan: "hand.raised"
+        case .svg: "crop"
         }
     }
     var hint: LocalizedStringKey {
@@ -66,6 +68,7 @@ private enum Pencil: CaseIterable {
         case .box: "Drag a rectangle · Shift for a square"
         case .polygon: "Click to add vertices · Click the first point to close"
         case .pan: "Drag to pan"
+        case .svg: "Drag a rectangle to export visible layers · Esc to cancel"
         }
     }
 }
@@ -114,6 +117,7 @@ struct DesignEditor: View {
     @State private var pair = ["2", "0"]
     @State private var error: String?
     @State private var exporting = false
+    @State private var lastArea: [Int]?
     @FocusState private var focused: Bool
 
     private var editing: String? { child.flatMap { document.children.contains($0) ? $0 : nil } }
@@ -143,6 +147,15 @@ struct DesignEditor: View {
             case .fit: fit()
             case .zoomIn: zoom(2)
             case .zoomOut: zoom(0.5)
+            case .clip, .area: beginClip(enterBounds: action == .area)
+            case .select, .ruler, .polygon:
+                if editingPoints == nil {
+                    tool = action == .select ? .select : (action == .ruler ? .ruler : .polygon)
+                }
+            case .vertices:
+                if editingPoints == nil, let shape = group.first { editVertices(shape) }
+            case .deletePolygon:
+                if editingPoints == nil, let shape = selection, shape.detail == nil { remove() }
             case .cancel:
                 if editingPoints != nil { closeVertices() }
                 else { cancel(); selected = nil; tool = .select }
@@ -156,6 +169,9 @@ struct DesignEditor: View {
                 Menu {
                     Button("GDSII (.gds)") { export("gds") }
                     Button("OASIS (.oas)") { export("oas") }
+                    Divider()
+                    Button("Export SVG Clip") { beginClip(enterBounds: false) }
+                    Button("Go to Area or Export SVG…") { beginClip(enterBounds: true) }
                 } label: { Label("Export", systemImage: "square.and.arrow.up") }
                 .menuStyle(.borderedButton).labelStyle(.titleAndIcon)
                 .disabled(exporting || !vertices.isEmpty || firstCorner != nil || editingPoints != nil)
@@ -186,7 +202,7 @@ struct DesignEditor: View {
         .onChange(of: tool) { cancel(); focused = true }
         .onChange(of: rulerDirection) { if let rulerStart, let cursor { updateRuler(from: rulerStart, to: screen(cursor)) } }
         .onChange(of: document.children) { if editing == nil { child = nil } }
-        .onChange(of: editing) { cancel(); ruler = nil; selected = nil; tool = .select; fit() }
+        .onChange(of: editing) { cancel(); lastArea = nil; ruler = nil; selected = nil; tool = .select; fit() }
         .sheet(isPresented: $options) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Tool Options").font(.title2)
@@ -265,7 +281,7 @@ struct DesignEditor: View {
 
     private var controls: some View {
         HStack(spacing: 10) {
-            ForEach(Pencil.allCases, id: \.self) { item in
+            ForEach(Pencil.allCases.filter { $0 != .svg }, id: \.self) { item in
                 Button {
                     tool = item
                     focused = true
@@ -297,7 +313,11 @@ struct DesignEditor: View {
         HStack {
             Circle().fill(color(layer)).frame(width: 9)
             Text(verbatim: "\(layer[0])/\(layer[1])")
-            if tool == .ruler, let ruler {
+            if tool == .svg, let marquee, let bounds = view.designClipWindow(marquee) {
+                let width = distanceString(Viewport.offset(bounds[2], bounds[0]) * grid.nm)
+                let height = distanceString(Viewport.offset(bounds[3], bounds[1]) * grid.nm)
+                Text(verbatim: "SVG   \(width) × \(height)")
+            } else if tool == .ruler, let ruler {
                 Text(distanceString(ruler.length * grid.nm))
                 Text(verbatim: "ΔX \(grid.format(Int(ruler.dx)))   ΔY \(grid.format(Int(ruler.dy))) nm")
             } else if let preview {
@@ -342,7 +362,7 @@ struct DesignEditor: View {
                             if item == layer { cancel() }
                         }
                     } label: { Image(systemName: hidden.contains(item) ? "eye.slash" : "eye") }
-                    .help("Visibility only · Export includes all layers")
+                    .help("Visibility affects SVG clips. GDSII and OASIS include all layers.")
                 }.buttonStyle(.plain).padding(9)
                     .background(layer == item ? Color.accentColor.opacity(0.16) : .clear,
                                 in: RoundedRectangle(cornerRadius: 7))
@@ -528,6 +548,59 @@ struct DesignEditor: View {
         if polygon.valid { cancel() }
     }
 
+    private func beginClip(enterBounds: Bool) {
+        guard !exporting, editingPoints == nil, startView == nil else { return }
+        guard vertices.isEmpty, firstCorner == nil else {
+            error = String(localized: "Finish or cancel the current shape before clipping.")
+            return
+        }
+        guard !document.children.contains(document.top), !document.top.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            error = String(localized: "Enter a top cell name.")
+            return
+        }
+        let visible = document.clipLayers(in: editing, hidden: hidden)
+        if enterBounds {
+            guard let choice = ClipDialogs.area(cell: editing ?? document.top, dbuNm: grid.nm,
+                viewport: view, lastArea: lastArea, canExport: !visible.isEmpty) else { return }
+            lastArea = choice.window
+            if choice.export { exportClip(choice.window) }
+            else { tool = .select; view.fit(choice.window, padding: 0.09) }
+        } else if visible.isEmpty {
+            error = String(localized: "Select at least one layer before exporting.")
+        } else {
+            selected = nil
+            tool = .svg
+            focused = true
+        }
+    }
+
+    private func exportClip(_ window: [Int]) {
+        guard !exporting else { return }
+        lastArea = window
+        let snapshot = document, cell = editing
+        let visible = snapshot.clipLayers(in: cell, hidden: hidden)
+        guard !visible.isEmpty else {
+            error = String(localized: "Select at least one layer before exporting.")
+            return
+        }
+        let destination: ClipDialogs.Destination
+        do {
+            guard let result = try ClipDialogs.destination(name: "layouttk", root: cell ?? snapshot.top,
+                dbuNm: grid.nm, window: window, layers: visible, labels: true) else { return }
+            destination = result
+        } catch { self.error = error.localizedDescription; return }
+        let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers")
+        exporting = true
+        Task {
+            defer { exporting = false }
+            do {
+                _ = try await snapshot.exportSVG(to: destination.url, child: cell, layers: visible, window: window,
+                    labels: destination.labels, transparent: destination.transparent, helpers: helpers)
+                NSWorkspace.shared.activateFileViewerSelecting([destination.url])
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func export(_ suffix: String) {
         guard !document.children.contains(document.top), !document.top.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             error = String(localized: "Enter a top cell name.")
@@ -610,12 +683,13 @@ struct DesignEditor: View {
         .onContinuousHover { phase in
             if case .active(let p) = phase {
                 if let rulerStart { updateRuler(from: rulerStart, to: p) }
-                else if startView == nil { cursor = tool == .ruler ? rulerPoint(p) : world(p) }
+                else if startView == nil { cursor = tool == .ruler ? rulerPoint(p) : location(p) }
             } else { cursor = nil }
         }
         .onModifierKeysChanged(mask: [.shift, .control]) { _, value in modifiers = value }
         .gesture(DragGesture(minimumDistance: 0).onChanged(drag).onEnded(endDrag))
         .simultaneousGesture(MagnifyGesture().onChanged { gesture in
+            guard tool != .svg || startView == nil else { return }
             zoom(gesture.magnification / pinch)
             pinch = gesture.magnification
         }.onEnded { _ in pinch = 1 })
@@ -709,6 +783,13 @@ struct DesignEditor: View {
 
     private func endDrag(_ event: DragGesture.Value) {
         drag(event)
+        if tool == .svg {
+            let area = marquee.flatMap(view.designClipWindow)
+            startView = nil
+            marquee = nil
+            if let area { tool = .select; exportClip(area) }
+            return
+        }
         let point = world(event.location)
         switch tool {
         case .ruler:
@@ -755,6 +836,12 @@ struct DesignEditor: View {
 
     private func drag(_ event: DragGesture.Value) {
         let origin = event.startLocation
+        if tool == .svg {
+            if startView == nil { startView = view; focused = true }
+            marquee = CGRect(origin: origin, size: event.translation).standardized
+            cursor = location(event.location)
+            return
+        }
         if startView == nil {
             focused = true
             startView = view
@@ -814,7 +901,7 @@ struct DesignEditor: View {
                 original.pan(dx: event.translation.width, dy: -event.translation.height)
                 view = original
             }
-        case .polygon, .path, .text, .instance: break
+        case .polygon, .path, .text, .instance, .svg: break
         }
     }
 
@@ -909,6 +996,11 @@ struct DesignEditor: View {
         view.world(CGPoint(x: p.x, y: view.size.height - p.y)).map {
             Int((Double(Int32(clamping: $0)) / Double(snap)).rounded()) * snap
         }
+    }
+
+    private func location(_ p: CGPoint) -> [Int] {
+        if tool == .svg { return view.world(CGPoint(x: p.x, y: view.size.height - p.y)) }
+        return world(p)
     }
 
     private func outline(_ shape: DesignShape) -> Path {

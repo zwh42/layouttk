@@ -56,11 +56,13 @@ PAGE_OG_IMAGES = {
 }
 
 DESCRIPTIONS = {
-    "desktop": "Open, measure and compare GDSII and OASIS files with the native macOS, Windows and Linux desktop viewers. Trace instances and check conversion to either format.",
+    "desktop": "Select layers, drag an SVG clip, edit polygon coordinates with Q and open KLayout markers on macOS, Windows and Linux.",
+    "layout-exchange": "Clip a photonic splitter to SVG, isolate one placement, edit a SKY130 vertex and check both edits with KLayout. Follow the same samples through desktop, CLI, Python and MCP.",
+    "industry-workflows": "Compare layout viewing, editing, conversion and handoff tasks using tool manuals, KLayout source code and practitioner reports.",
     "test-patterns": "Generate a line and space test matrix, alignment marks, overlay verniers and a parameter manifest in Python.",
     "photonics-design": "Place photonic components by port, check cross-sections and verify SiEPIC PinRec and DevRec information in GDSII and OASIS.",
     "handoff": "Prepare and check a SHA-256 layout manifest with process information and external verification results.",
-    "index": "Design, inspect and verify GDSII and OASIS layouts with layouttk. Explore native desktop viewers, Python, Rust, CLI and MCP tools for chip and photonic layouts.",
+    "index": "Design, inspect and verify GDSII and OASIS layouts with layouttk. Explore native desktop editors, Python, Rust, CLI and MCP tools for chip and photonic layouts.",
     "getting-started": "Create a hierarchical GDSII and OASIS file in Python, verify the placed geometry and check physical dimensions in KLayout.",
     "alternatives": "Compare layouttk with gdspy, gdstk, and KLayout for GDSII and OASIS processing, decode-time layer extraction, hierarchical clipping, and NumPy/PyTorch workflows.",
     "command-line": "Extract layers, clip windows and run offline JSONL batches with the CLI. Inspect GDSII and OASIS files, preflight conversions and compare layouts with MCP.",
@@ -82,7 +84,9 @@ DESCRIPTIONS = {
     "upstream-research-and-roadmap": "Read the initial layouttk milestones and the gdspy, gdstk, and KLayout evidence behind its file and geometry behavior.",
 }
 CHINESE_DESCRIPTIONS = {
-    "desktop": "在 macOS、Windows 和 Linux 原生桌面查看器中浏览、量测、比较 GDSII 与 OASIS 版图，追溯实例并预检格式转换。",
+    "desktop": "用 macOS、Windows 和 Linux 原生桌面工具框选多层 SVG、用 Q 修改多边形坐标、定位 KLayout 标记并另存版图。",
+    "layout-exchange": "用两份公开版图框选 SVG、单独修改一个分光器、编辑 SKY130 的顶点，并用 KLayout 逐层核对差异。",
+    "industry-workflows": "对照产业软件、工程师论坛和 KLayout 源码，了解 GDSII、OASIS 审图、改点、转换和交付的风险与验收标准。",
     "test-patterns": "用 Python 构建线宽和间距矩阵、对准标记、套刻游标与参数清单。",
     "photonics-design": "按端口放置和连接光子器件，在 GDSII 与 OASIS 中核对截面、PinRec 和 DevRec。",
     "handoff": "为版图制作带 SHA-256 的工艺交付清单，核对外部验证记录。",
@@ -109,7 +113,7 @@ ALTERNATIVES_FAQS_EN = [
     ),
     (
         "How does layouttk differ from KLayout?",
-        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.9.0 offers SVG and offline HTML exports and a separate native desktop viewer. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
+        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.10.0 offers layered SVG and offline HTML exports and a separate native desktop editor. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
     ),
     (
         "How do I convert OASIS to GDSII without silent data loss?",
@@ -136,7 +140,7 @@ ALTERNATIVES_FAQS_ZH = [
     ),
     (
         "layouttk 和 KLayout 有什么区别？可以一起用吗？",
-        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.9.0 支持导出 SVG 和离线 HTML，还提供独立的桌面查看器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
+        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.10.0 支持导出多层 SVG 和离线 HTML，还提供独立的桌面编辑器。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
     ),
     (
         "如何把 OASIS 无损转换为 GDSII，避免静默丢数据？",

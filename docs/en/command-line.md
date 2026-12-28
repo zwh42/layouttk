@@ -2,7 +2,7 @@
 
 Use `layouttk` to inspect GDSII files (`.gds`, `.gdsii`) and OASIS files (`.oas`, `.oasis`), extract layer pairs, convert formats, or clip a layout window. Run `inventory` first to find the top cell, layers, and physical grid spacing.
 
-Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.9.0. [GitHub Releases](https://github.com/zwh42/layouttk/releases)
+Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.10.0. [GitHub Releases](https://github.com/zwh42/layouttk/releases)
 
 ## Extract one layer from an existing layout
 
@@ -20,11 +20,67 @@ Run `layouttk --help` for other commands or `layouttk extract --help` for option
 
 ## Practice with a sample layout
 
-Try three complete tasks with the standalone CLI. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+Use the standalone CLI for six exercises including SVG export, marker navigation, polygon editing and selected-layer reads. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+
+## Scan and open only the needed layers
+
+For the photonics example in the desktop download, run these commands in the folder with `openebl-mzi.oas`. The first command counts stored geometry and labels. The second keeps selected layers during decoding. Repeated records count once. The SVG comes from the placed geometry in the DBU window.
+
+```sh
+layouttk view scan openebl-mzi.oas --format json
+layouttk view svg openebl-mzi.oas selected.svg --cell EBeam_LukasChrostowski_MZI --window=53000,121000,108000,151000 --layer 1/0 --layer 1/10 --layer 1/99 --read-layers --format json
+```
+
+Supply numeric `--layer` pairs with `--read-layers` and a window. Filtering during read is opt-in. `--oas-budget-bytes` controls the retained-data budget for either format in this mode (default 512 MiB). The table, parser buffers and indexes cost additional memory. Reopen the complete file for edits.
+
+With `layouttk-flow` use a single `scan` operation without a cell or output. For an SVG set `read_layers` on `svg` with explicit pairs. Both accept `budget_bytes`. Run `layouttk-flow plan job.json` to preview. A write needs a separate output path. For `layout_scan` and `layout_svg` see [Agent setup](https://layouttk.readthedocs.io/en/latest/agents.html).
+
+```json
+{"version":1,"input":"openebl-mzi.oas","operations":[{"op":"scan"}]}
+```
+
+```json
+{"version":1,"input":"openebl-mzi.oas","cell":"EBeam_LukasChrostowski_MZI","operations":[{"op":"svg","layers":[[1,0],[1,10],[1,99]],"read_layers":true,"window":[[53000,121000],[108000,151000]]}]}
+```
+
+## Draw visible layers, navigate a marker and edit one point
+
+Check that `layouttk describe --json view svg` lists `window`.
+
+Prepare `chip.oas` from the preceding example. Copy `edge.lyrdb` and `vertex.json` from the Skill assets into the same directory.
+
+```sh
+layouttk view layers chip.oas ports.lyp --layer 67/20 --layer 67/21 --format json
+layouttk view svg chip.oas port.svg --cell TOP --window=190,90,350,150 --lyp ports.lyp --format json
+layouttk query markers chip.oas --lyrdb edge.lyrdb
+layouttk query polygon chip.oas --cell WG --element 0
+layouttk edit chip.oas vertex.json changed.oas
+layouttk query polygon changed.oas --cell WG --element 0
+```
+
+A window is `x0,y0,x1,y1` in integer DBU of the selected cell. Use the equals sign for negative numbers. The window creates a new layered SVG. Without the window the old drawing fits the contents. Repeat `--layer number/datatype` for multiple layers or load numeric KLayout colors and visibility with `--lyp`. Explicit layers override visibility. Add `--transparent` for slides and `--no-labels` to omit strings. Check `report.svg` for the window, both layer pairs, one path and one label. SVG is a review drawing. For design data use `clip`.
+
+`query markers` accepts `--offset 0 --limit 128`. Use each location's own cell and padded window. The example marker belongs to WG. Check unlocated items and follow `next_offset`. `query polygon` reads a zero-based stored element. The edit changes point 3 from (200, 40) to (210, 40) in local DBU on 67/20. All placements of WG change. `layouttk edit --help` lists the add, replace and delete payloads, and `replace_label` for guarded text changes. Always carry over the current layer and ordered point list as `expected` on replace and delete.
+
+To edit just one occurrence, use `layouttk query select` or `layout_query` at the top cell and inspect the matching record’s `path`. With `layouttk edit` choose `op="edit_polygon_at"` and supply `change` plus `occurrence`. In Flow `convert` and MCP `layout_check` and `layout_export`, supply `polygon_edit` and the same `occurrence`. Omit `confirm_shared=true` for this scope. Check the new cells and split groups under `instance`. Query again before another edit.
+
+### Prepare a copy for another system
+
+The file reader accepts outer gzip by content. A `.gds.gz` or `.oas.gz` suffix selects gzip output. Decoded input is limited to 512 MiB. Raw byte-offset tools require uncompressed GDSII. Start with `layouttk check INPUT --to gds --format json` or `--to oas`. Read the encoder diagnostics.
+
+- For GDSII, repeat `--expand-repetitions N` on check and convert only if the recipient accepts explicit records. The budget counts **replacement records**, including text and references. Compatible compact arrays remain.
+- For OASIS, repeat `--oas-text-anchors` on check and convert only if local text appearance may be lost. Inspect `text_changes` before writing a new file. Preserve anchors, strings and ancestor transforms. Both conversion options are off by default.
+- [Three reproducible examples](https://github.com/zwh42/layouttk/blob/main/docs/en/layout-exchange.md) show the 88-record MZI budget, SKY130 text changes, independent KLayout checks and matching Python, Flow and MCP calls.
+
+### Run through Flow or MCP
+
+Install with `python -m pip install ".[mcp]"` from the same source. Use `layouttk-flow describe` for `svg`, `layers`, `markers`, `polygon` and `convert`. Plan first, pin `sha256`, require `passes` and verify the output. For a profile also pin `lyp_sha256`. Flow uses `window` as two DBU corners. MCP uses `svg_window` for a picture and `windows` for layout clips.
+
+Call `layout_layers`, `layout_markers`, `layout_svg`, `layout_polygon` or `layout_check` for previews under the server input root. A separate `--output-root` enables `layout_export` to new filenames only. Resend the preview options and `input_sha256`. Supply `lyp_sha256` with any profile. For shared polygons explicitly review every placement before setting `confirm_shared=true`. Pin `lyrdb_sha256` while paging through reports.
 
 ## Other ways to install
 
-After npm approval, use Node.js 18 or later to run `npx layouttk@0.9.0 --version` or install globally with `npm install -g layouttk@0.9.0`. The [npm package](https://www.npmjs.com/package/layouttk) includes native CLIs for macOS arm64, Linux x64 and Windows x64. No Python or Rust installation is required.
+With Node.js 18+, download the [npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0.tgz) and run `npm install -g ./layouttk-0.10.0.tgz`. Its five binaries need no post-install download.
 
 With Rust installed, you can run `cargo install layouttk --locked`.
 
@@ -96,11 +152,11 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.9.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.9.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.9.0/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.10.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.10.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.10.0/layouttk/guides/raster_images/).
 
 ### Convert OASIS to GDSII
 
-Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.9.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
+Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.10.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
 
 ```sh
 layouttk check mask.oas --to gds --json
@@ -197,7 +253,7 @@ layouttk clip mask.oas right.oas --top TOP --window=45,0,75,100 --index mask.lti
 
 The first call decodes once and creates a compressed material snapshot. The second reads the source bytes to check its fingerprint and decodes only candidate blocks from the index. Inspect `report.index.reused`, `blocks_read` and `blocks`. A different source, version, layer selection or read budget requires a new cache path. The index is never replaced. It can outlive a failed output operation and may be larger than the input. Use trusted local caches only. Omit `--index` for ordinary two-pass clipping.
 
-Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.9.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
+Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.10.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
 
 ```sh
 layouttk clip mask.oas roi-hier.oas --top TOP --layer 7/0 --window=1900,2900,3100,3600 --keep-hierarchy --format json

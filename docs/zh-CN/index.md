@@ -2,7 +2,13 @@
 
 layouttk 是用于处理 GDSII 和 OASIS 版图的开源工具，提供 Python 库、Rust 库和命令行。它能生成层级版图，按层筛选几何，提取顶层单元及其依赖，并预检格式转换。版图坐标以整数数据库单位（DBU）保存。
 
-可从 GitHub Releases 单独下载[原生桌面查看器](desktop.rst)预览版。试着生成一组[环形谐振器](photonics-design.rst)或[线宽与间距测试图形](test-patterns.rst)，在查看器中量测并比较，再按[交付清单](handoff.rst)核对结果。
+**试用 layouttk 0.10.0。** 在[桌面应用](desktop.rst)框出局部区域，一次导出多个图层的 SVG。打开反相器示例，按 Q 改一个点，再用 KLayout 独立验证。[实操指南](layout-exchange.md)用同一份文件演示 Python、CLI 和 MCP 操作。[行业调研](industry-workflows.md)说明这些工作流的取舍和验证边界。
+
+![在三层硅光分光器上拖框导出多层 SVG](../images/svg-clip-desktop-zh.png)
+
+大文件可按 Cmd+Shift+L 或 Ctrl+Shift+L 选层打开。按[接入指南](agents.md)连接 MCP 或安装配套 Skill。
+
+试着生成一组[环形谐振器](photonics-design.rst)或[线宽与间距测试图形](test-patterns.rst)，在查看器中量测并比较，再按[交付清单](handoff.rst)核对结果。
 
 在 [GDSII 与 OASIS 版图示例集](gallery.rst)查看 SKY130、ASAP7 和硅光版图。从[快速入门](getting-started.md)生成一份可在 KLayout 中打开的版图。处理现有文件时，可先用[命令行](command-line.md)查看顶层单元、图层和精度。从 gdspy、gdstk 或 KLayout 迁移时，先查看[工具对比与选型](alternatives.rst)和[坐标单位与互操作示例](interoperability.md)。
 
@@ -18,7 +24,9 @@ getting-started
 alternatives
 gallery
 command-line
+agents
 desktop
+layout-exchange
 python-api
 Rust API <https://docs.rs/layouttk/latest/layouttk/>
 ```
@@ -46,6 +54,7 @@ gdspy 功能对照 <https://github.com/zwh42/layouttk/blob/main/docs/gdspy-cover
 :caption: 开发与验证
 
 roadmap
+industry-workflows
 筛层基准 <https://github.com/zwh42/layouttk/blob/main/docs/benchmarks.md>
 三平台验证 <https://github.com/zwh42/layouttk/blob/main/docs/ci.md>
 发布指南 <https://github.com/zwh42/layouttk/blob/main/docs/releasing.md>

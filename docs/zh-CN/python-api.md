@@ -4,6 +4,43 @@
 
 各 API 的输入、输出和可见差异可在 [Python 真实版图示例](python-visual-workflows.rst)中对照。示例可运行，并用 KLayout 独立读回。
 
+## 按需读取 SVG 所用图层
+
+`scan_layers(path, *, budget_bytes=536870912)` 返回字典，字段为 `format`、`dbu_nm`、`cells`、`top_cells`、`references` 和 `layers`。各行包含 `number`、`datatype`、`shapes`、`texts`。重复记录按一条计算。其他层同样经过解析校验。最多统计 100,000 个不同层对。
+
+`SvgClipIndex.from_file(path, *, layers, budget_bytes=536870912)` 生成只读快照，保留指定层对和放置层级。传入非空整数层对，缺层会报错。索引和缓冲区额外占用内存。源文件变化后请重建。请用完整文件查询源记录序号或编辑。
+
+```python
+from layouttk import SvgClipIndex, scan_layers, write_svg_clip
+
+path = "openebl-mzi.oas"
+print(scan_layers(path)["layers"])
+pairs = [[1, 0], [1, 10], [1, 99]]
+index = SvgClipIndex.from_file(path, layers=pairs)
+report = write_svg_clip(index, "selected.svg", cell="EBeam_LukasChrostowski_MZI",
+                        layers=pairs, window=[[53000, 121000], [108000, 151000]])
+assert (report["paths"], report["labels"], report["hidden_labels"]) == (32, 8, 4)
+```
+
+## 0.10.0 窗口导图和改点
+
+[两份版图实例](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)给出可运行代码和独立核验方法。
+
+| API | 输入与结果 |
+| --- | --- |
+| `SvgClipIndex(layout)` | 拥有解码后的版图快照，改图后需重建。它用于内存导图，版图提取另用 `ClipIndex`。 |
+| `write_svg_clip(layout, path, *, cell, window, layers=None, labels=True, transparent=False, tolerance_dbu=0.25, limit=100_000, lyp=None, lyp_sha256=None)` | 接受 Layout 或 SvgClipIndex。窗口用所选单元中的两个有序整数 DBU 角点。输出使用新的 SVG 路径，`None` 只预演。返回单元、窗口、比例、层对、路径数、含隐藏数的标签统计、顶点数和字节数。空选区或超限报错。 |
+| `write_layer_view(layout, path=None, *, layers=None, lyp=None, lyp_sha256=None)` | 按 KLayout 数字图层解析名称、颜色与可见性。输入为路径或不超过 4 MiB 的 XML 字节。指定层对时覆盖表中可见性。传入输出路径才新建 .lyp。 |
+| `review_markers(layout, lyrdb, *, offset=0, limit=128, lyrdb_sha256=None)` | 输入为路径或不超过 8 MiB 的 KLayout XML 字节。按 `next_offset` 翻页，核对无法定位的数量。每条位置给出源单元、边界和带边距窗口。用 `[box[:2], box[2:]]` 传给 `write_svg_clip`。提供配套文件时会返回相应摘要。 |
+| `layout.polygon_info(cell, element)`、`layout.cell_is_referenced(cell)` | 从零编号读取存储记录。`points` 是局部点列的副本，另看 `layer`、`referenced`、`repeated` 和属性数量。 |
+| `layout.edit_polygon(change)` | 原地修改一个定义，返回受影响的序号。必填 `action`、`cell`、`layer`。add 或 replace 传 `points`，replace 或 delete 传 `element` 和顺序一致的 `expected` 原始点列。3 至 8,190 个有符号整数 DBU 点，自动闭合，不可自交。替换保留重复和属性，删除则一并移除。全部放置都会变化。 |
+| `layout.edit_polygon_at(change, occurrence)` | 原地替换或删除一个放置。沿用原始点列和局部 DBU。`occurrence` 来自 `spatial.select` 的记录路径，是从未被引用的顶层开始的 1 至 64 个 `[单元名, 记录序号, 重复项序号]`，序号从 0 开始。复制预算 16 MiB。返回 `cell`、`element`、`created_cells`、`split_groups`、`path`，删除时路径为 `None`。重新查询后再编辑。 |
+| `layout.replace_label(cell, element, expected, text)` | 仅在原文字仍匹配时原地改名，影响所有共享放置。 |
+| `layout.expand_for_gds(limit=100_000)` | 返回独立副本和报告，限制为不兼容重复生成的替代记录数。在副本上检查 `diagnostics("gds")`。 |
+| `layout.oas_text_anchors()` | 返回独立副本及文字外观损失报告，保留内容、锚点、属性、重复和上层变换。仅在接收方同意忽略局部外观时使用。 |
+
+`Layout.read` 识别外层 gzip。`layout.write` 支持 `.gds.gz`、`.oas.gz` 等复合后缀。解压流上限为 512 MiB。普通版图写入可替换已有文件，交付时请指定新路径。
+
 ## 测试图形、硅光器件与交付核对
 
 使用 `from layouttk import patterns, photonics, handoff` 导入模块。0.9.0 的基础 Python 包已包含这三个模块。

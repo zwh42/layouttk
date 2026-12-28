@@ -1,6 +1,6 @@
 # 用 layouttk 在内网处理版图
 
-这些练习适用于 layouttk 0.3.1 及以上版本。用合成版图演示流程，尺寸和层号仅用于练习。自行操作时复制命令即可。也可以把每段引用中的任务交给能运行本机命令的内网 Agent。
+前 3 个练习适用于 layouttk 0.3.1 及以上版本。用合成版图演示流程，尺寸和层号仅用于练习。自行操作时复制命令即可。也可以把每段引用中的任务交给能运行本机命令的内网 Agent。
 
 ## 准备练习文件
 
@@ -13,7 +13,7 @@ layouttk create sample.json chip.oas
 layouttk inventory chip.oas
 ```
 
-清单的 `top_cells` 中应有 `TOP`。图形层有 `20/0` 和 `67/20`，文字单独在 `67/21`。在这个文件中一个坐标格（DBU）是 1 nm。三个练习都从这个文件开始。也可以在 KLayout 中打开它，看看 `TOP` 如何放置子单元 `WG`。
+清单的 `top_cells` 中应有 `TOP`。图形层有 `20/0` 和 `67/20`，文字单独在 `67/21`。在这个文件中一个坐标格（DBU）是 1 nm。前四个练习从这个文件开始。也可以在 KLayout 中打开它，看看 `TOP` 如何放置子单元 `WG`。
 
 ## 1. 只交付波导层
 
@@ -57,3 +57,48 @@ layouttk verify chip.oas shifted.oas --left-top TOP --right-top TOP
 **怎样读结果。** 第一条核验的 `status` 为 `equal`，退出码为 0。第二条为 `different`，退出码为 1，`cell_differences` 报告 `TOP` 的放置变化，`layer_differences` 指向 `67/20`。如果收到 `status: error`，应报告核验未完成并查看错误，不能据此判断两份版图是否相同。
 
 使用自己的文件时，先查清文件名、顶层、图层和网格。可用 `layouttk clip --help` 查看坐标顺序，用 `layouttk describe --json query bounds` 读取单条命令的说明。
+
+## 4. 框选多层图，改一个局部顶点
+
+本节使用 0.10.0 或更高版本。先在 `layouttk describe --json view svg` 中确认有 `window`，将 [vertex.json](../assets/vertex.json) 和 [edge.lyrdb](../assets/edge.lyrdb) 复制到练习文件夹。
+
+> 只导出波导和文字两层的局部图。找到报告标出的角。另存一份 OASIS，将 WG 第 3 个点向右移 10 DBU。本练习允许改动 WG 的全部放置。
+
+```sh
+layouttk view layers chip.oas ports.lyp --layer 67/20 --layer 67/21 --format json
+layouttk view svg chip.oas port.svg --cell TOP --window=190,90,350,150 --lyp ports.lyp --format json
+layouttk query markers chip.oas --lyrdb edge.lyrdb
+layouttk query polygon chip.oas --cell WG --element 0
+layouttk edit chip.oas vertex.json changed.oas
+layouttk query polygon changed.oas --cell WG --element 0
+```
+
+核对 `report.svg.layers`、`paths` 和 `labels`。选区是 160 × 60 DBU，有一条波导路径和一个标签，不含 20/0。KLayout 标记属于 WG，局部边界为 `[190,30,210,50]`。需要再框一张图时，用 WG 和标记的 `window`。`referenced` 为真。第 3 个点应该从 `[200,40]` 变为 `[210,40]`。在桌面端可以选中多边形按 Q 修改第 3 个点，再保存副本。若目标已存在或原始点序不同，请重新核对。
+
+## 5. 只改右边的波导
+
+使用 0.10.0 或更高版本，将 [pair.json](../assets/pair.json) 和 [instance.json](../assets/instance.json) 放到新目录。
+
+> 左侧波导不变。仅将右侧波导第 3 个点的 X 增加 10 DBU。返回修改后的单元名、两边的局部坐标和本次使用的实例路径。
+
+```sh
+layouttk create pair.json pair.oas
+layouttk query select pair.oas --cell TOP --source WG --kind polygon --layer 67/20 --window=590,90,820,150
+layouttk query polygon pair.oas --cell WG --element 0
+layouttk edit pair.oas instance.json separate.oas
+layouttk query polygon separate.oas --cell WG --element 0
+layouttk query polygon separate.oas --cell WG_U1 --element 0
+```
+
+选区应该只命中 `[["TOP",1,0],["WG",0,0]]`。先核对路径和有序点列，再执行修改。读回 `separate.oas`，WG 的第 3 点仍为 [200,40]，WG_U1 的第 3 点变成 [210,40]。顶层只有右侧波导的角从 [800,140] 移到 [810,140]。在桌面上点选右侧波导，按 **Q**，保留 **仅此处**。再次修改前重新查路径。
+
+## 6. 仅加载指定层并导出局部视图
+
+使用准备步骤的 `chip.oas` 原件和 0.10.0 或更高版本。
+
+```sh
+layouttk view scan chip.oas --format json
+layouttk view svg chip.oas selected.svg --cell TOP --window=190,90,350,150 --layer 67/20 --layer 67/21 --read-layers --format json
+```
+
+应有两个单元、一个引用、两条图形记录和一条文字记录，共三组层号和类型。SVG 只含 67/20 的一条路径和 67/21 的一个标签，不含 20/0。在桌面端按 Ctrl/⌘+Shift+L 勾选这两层，按 Ctrl/⌘+J 输入相同窗口。MCP 先调用 `layout_scan`，再用 `read_layers=true`、`layers=[[67,20],[67,21]]` 和 `svg_window=[[190,90],[350,150]]` 调用 `layout_svg`。若输入摘要不一致就停止。只有启动时设置了输出目录的服务可以新建 SVG。

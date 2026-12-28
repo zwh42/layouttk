@@ -199,6 +199,12 @@ enum Command {
         /// Exact integer grid refinement. 2 halves the physical DBU and doubles all coordinates.
         #[arg(long, default_value_t = 1)]
         regrid_factor: u32,
+        /// GDSII only. Expand unsupported repetitions up to LIMIT replacement records. Keep valid AREFs.
+        #[arg(long, value_name = "LIMIT")]
+        expand_repetitions: Option<u64>,
+        /// OASIS only. Discard GDSII label styles and local text transforms, retaining strings and anchors.
+        #[arg(long)]
+        oas_text_anchors: bool,
     },
     /// Read and rewrite a layout. The output suffix selects the format.
     #[command(
@@ -212,6 +218,12 @@ enum Command {
         /// Exact grid refinement. 2 halves the physical DBU and doubles coordinates.
         #[arg(long, default_value_t = 1)]
         regrid_factor: u32,
+        /// GDSII only. Expand unsupported repetitions up to LIMIT replacement records. Keep valid AREFs.
+        #[arg(long, value_name = "LIMIT")]
+        expand_repetitions: Option<u64>,
+        /// OASIS only. Discard GDSII label styles and local text transforms, retaining strings and anchors.
+        #[arg(long)]
+        oas_text_anchors: bool,
     },
     /// Select layers during read and optionally retain one cell with its dependencies.
     #[command(
@@ -364,6 +376,14 @@ enum Command {
     /// Run a stream of layouttk commands with one JSON result per request.
     #[command(after_help = batch::HELP)]
     Batch(batch::Args),
+    /// Export the bundled Agent Skill and offline exercises to a new ZIP file.
+    #[command(
+        after_help = "Example: layouttk skill layouttk-skill.zip\nExtract under a skills directory, keeping the layouttk/ folder. Existing files are not replaced."
+    )]
+    Skill {
+        /// New output .zip path. Contains layouttk/SKILL.md, references and assets.
+        output: PathBuf,
+    },
     /// Print the built-in command-line guide in English or Simplified Chinese.
     #[command(
         after_help = "Example: layouttk guide --lang zh-CN\nStdout is a Markdown guide with examples for extracting, checking and processing layouts. It is built into the binary."
@@ -458,14 +478,14 @@ fn stdout_contract(path: &[&str]) -> serde_json::Value {
         ["model", "export"] => ("model_json", Some(("--output", "none")), "report"),
         ["inspect"] => ("json", None, "report"),
         ["guide"] => ("markdown", None, "report"),
-        ["create" | "convert" | "extract" | "resample" | "reinterpret-dbu"]
+        ["skill" | "create" | "convert" | "extract" | "resample" | "reinterpret-dbu"]
         | [
             "gds",
             "canonical" | "raw-cell" | "cell" | "element" | "timestamp" | "assemble",
         ]
         | ["model", "import"]
         | ["raster", "add-mask" | "png"]
-        | ["view", _] => ("none", None, "report"),
+        | ["view", "layers" | "svg" | "html" | "fragment"] => ("none", None, "report"),
         _ => ("report", None, "report"),
     };
     serde_json::json!({
@@ -578,6 +598,65 @@ fn selection<'a>(layers: &'a BTreeSet<Layer>, options: ReadOptions<'a>) -> ReadO
     }
 }
 
+struct PreparedConversion {
+    layout: layouttk::Layout,
+    expansion: Option<layouttk::hierarchy::GdsExpansion>,
+    text_changes: Option<layouttk::conversion::TextChanges>,
+}
+
+fn prepare_conversion(
+    mut layout: layouttk::Layout,
+    to: layouttk::Format,
+    factor: u32,
+    limit: Option<u64>,
+    anchors: bool,
+) -> Result<PreparedConversion, (&'static str, layouttk::Error)> {
+    let text_changes = if anchors {
+        if to != layouttk::Format::Oasis {
+            return Err((
+                "oas_text_anchors",
+                layouttk::Error::Invalid("--oas-text-anchors requires OASIS output".into()),
+            ));
+        }
+        Some(
+            layout
+                .project_oas_text_anchors()
+                .map_err(|e| ("oas_text_anchors", e))?,
+        )
+    } else {
+        None
+    };
+    let layout = if factor == 1 {
+        layout
+    } else {
+        layout
+            .regrid_exact(factor)
+            .map_err(|e| ("regrid_factor", e))?
+    };
+    if let Some(limit) = limit {
+        if to != layouttk::Format::Gdsii {
+            return Err((
+                "expand_repetitions",
+                layouttk::Error::Invalid("--expand-repetitions requires GDSII output".into()),
+            ));
+        }
+        let (copy, stats) = layout
+            .expand_for_gds(limit)
+            .map_err(|e| ("expand_repetitions", e))?;
+        Ok(PreparedConversion {
+            layout: copy,
+            expansion: Some(stats),
+            text_changes,
+        })
+    } else {
+        Ok(PreparedConversion {
+            layout,
+            expansion: None,
+            text_changes,
+        })
+    }
+}
+
 fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()> {
     let options = ReadOptions {
         oas_budget_bytes: cli.oas_budget_bytes,
@@ -602,28 +681,37 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
             to,
             json,
             regrid_factor,
+            expand_repetitions,
+            oas_text_anchors,
         } => {
+            let prepared = options
+                .read(&input)
+                .map_err(|e| ("input", e))
+                .and_then(|layout| {
+                    prepare_conversion(
+                        layout,
+                        to,
+                        regrid_factor,
+                        expand_repetitions,
+                        oas_text_anchors,
+                    )
+                });
             if !json && !out.json {
-                let layout = options.read(input)?;
-                layouttk::check_write(layout.with_regrid(regrid_factor)?.as_ref(), to)?;
+                layouttk::check_write(&prepared.map_err(|(_, e)| e)?.layout, to)?;
             } else {
                 use layouttk::conversion::{Diagnostic, Severity};
-                let report = options
-                    .read(&input)
-                    .map_err(|e| ("input", e))
-                    .and_then(|layout| {
-                        let target = layout
-                            .with_regrid(regrid_factor)
-                            .map_err(|e| ("regrid_factor", e))?;
-                        Ok(target.conversion_diagnostics(to))
-                    });
+                let expansion = prepared.as_ref().ok().and_then(|p| p.expansion);
+                let text_changes = prepared.as_ref().ok().and_then(|p| p.text_changes.as_ref());
+                let report = prepared
+                    .as_ref()
+                    .map(|p| p.layout.conversion_diagnostics(to));
                 let rows = report.unwrap_or_else(|(field, err)| {
                     vec![Diagnostic {
                         severity: Severity::Error,
                         cell: None,
                         element: None,
                         layer: None,
-                        field: field.into(),
+                        field: (*field).into(),
                         reason: err.to_string(),
                     }]
                 });
@@ -636,6 +724,12 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
                     "file": input.to_string_lossy(), "target_format": target, "regrid_factor": regrid_factor,
                     "can_write": can_write, "diagnostics": rows,
                 });
+                if let Some(stats) = expansion {
+                    data["expansion"] = serde_json::json!(stats);
+                }
+                if let Some(changes) = text_changes {
+                    data["text_changes"] = serde_json::json!(changes);
+                }
                 if !can_write {
                     let message = "conversion preflight failed";
                     if out.json {
@@ -772,10 +866,44 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
             input,
             output,
             regrid_factor,
+            expand_repetitions,
+            oas_text_anchors,
         } => {
+            if oas_text_anchors
+                && output.exists()
+                && input.canonicalize()? == output.canonicalize()?
+            {
+                return Err("choose a different output for lossy text conversion".into());
+            }
             let layout = options.read(input)?;
-            layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), &output)?;
-            out.file(&output)?;
+            let prepared = prepare_conversion(
+                layout,
+                layouttk::Format::from_path(&output)?,
+                regrid_factor,
+                expand_repetitions,
+                oas_text_anchors,
+            )
+            .map_err(|(_, e)| e)?;
+            layouttk::write(&prepared.layout, &output)?;
+            if let Some(expansion) = prepared.expansion
+                && out.json
+            {
+                out.report(
+                    "ok",
+                    serde_json::json!({"file": output.to_string_lossy(), "expansion": expansion}),
+                )?;
+            } else if let Some(changes) = prepared.text_changes
+                && out.json
+            {
+                out.report(
+                    "ok",
+                    serde_json::json!({
+                        "file": output.to_string_lossy(), "text_changes": changes,
+                    }),
+                )?;
+            } else {
+                out.file(&output)?;
+            }
         }
         Command::Extract {
             input,
@@ -878,6 +1006,10 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
         Command::Model { command } => command.run(options, stdin, out)?,
         Command::Describe { json, command } => describe(json, &command, out)?,
         Command::Batch(args) => batch::run(args, cli.oas_budget_bytes, stdin, out.writer)?,
+        Command::Skill { output } => {
+            layouttk::skill::save_new(&output)?;
+            out.file(&output)?;
+        }
         Command::Guide { lang } => {
             let guide = match lang {
                 Language::En => include_str!("../../docs/en/command-line.md"),

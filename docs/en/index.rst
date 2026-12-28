@@ -7,7 +7,19 @@ layer during decoding and extract a top cell with its dependencies. Coordinates
 use integer database units (DBU), and the physical grid spacing travels with
 the layout.
 
-Download the :doc:`desktop viewer <desktop>` preview separately from GitHub Releases.
+**Try layouttk 0.10.0.** In the :doc:`desktop app <desktop>`,
+drag a rectangle to export one layered SVG, or open the inverter example
+and press Q to change a vertex. :doc:`layout-exchange` repeats both tasks
+in Python, the CLI and MCP and checks the result in KLayout. Read the
+:doc:`industry study <industry-workflows>` for the workflow and limits.
+
+.. image:: ../images/svg-clip-desktop.png
+   :alt: Dragging the SVG Clip tool over the three visible splitter layers
+   :width: 100%
+
+For a large file, press Cmd+Shift+L or Ctrl+Shift+L to inspect selected layers.
+Follow :doc:`agents` to connect an MCP client or install the bundled Skill.
+
 Generate a :doc:`ring sweep <photonics-design>` or a
 :doc:`line and space matrix <test-patterns>`, inspect and compare the results,
 then check the :doc:`handoff manifest <handoff>`.
@@ -41,7 +53,9 @@ See :doc:`command-line`, :doc:`python-workflows` and
    alternatives
    gallery
    command-line
+   agents
    desktop
+   layout-exchange
 
 .. toctree::
    :maxdepth: 2
@@ -74,6 +88,7 @@ See :doc:`command-line`, :doc:`python-workflows` and
 
    roadmap
    community-needs
+   industry-workflows
    upstream-research-and-roadmap
    ci
    releasing

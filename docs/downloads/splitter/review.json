@@ -1,0 +1,32 @@
+{
+  "cell": "EBeam_LukasChrostowski_MZI",
+  "window": [
+    53000,
+    121000,
+    108000,
+    151000
+  ],
+  "dbu_nm": 1.0,
+  "layers": [
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      10
+    ],
+    [
+      1,
+      99
+    ]
+  ],
+  "paths": 32,
+  "labels": 8,
+  "hidden_labels": 4,
+  "vertices": 2042,
+  "size_bytes": 31528,
+  "lyp_sha256": "5a5330e2ec955814ac8b52edc52a0b72693d7d3362a4bb81a353bcd92f9a6d09",
+  "input_sha256": "36bc5e6a23e9fbc09bb954877cb412f35b7960de0d886365bfd3a794c5ed474c",
+  "svg_sha256": "a79f3271b4ec1805fc87de1964e7374bf7c0404200757346940687b369cf7317"
+}

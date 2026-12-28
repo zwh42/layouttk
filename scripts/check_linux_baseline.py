@@ -47,6 +47,12 @@ grep -F '"geometry_equal": true' /verification.json
 grep -F '"polygons": 1' /clip.json
 /layouttk inventory /clip.gds --top WIN_1 > /inventory.json
 grep -F '"stored_shapes": 1' /inventory.json
+if /layouttk convert --help | grep -F -- '--expand-repetitions'; then
+    /layouttk convert /selected.oas /copy.gds.gz --expand-repetitions 16 --format json
+    /layouttk view svg /copy.gds.gz /clip.svg --cell TOP --layer 7/0 --window=2,0,5,10 --format json
+    grep -F 'viewBox="0 0 3 10"' /clip.svg
+    grep -F 'id="layer-7-0"' /clip.svg
+fi
 if /layouttk --help | grep -F '  describe '; then
     /layouttk describe --json > /commands.json
     grep -F '"name": "geometry"' /commands.json

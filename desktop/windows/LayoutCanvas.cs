@@ -14,6 +14,18 @@ internal readonly record struct View(World Center, double Scale, double Width, d
     public World At(Point p) => new(Center.X + (decimal)((p.X - Width / 2) * Scale),
         Center.Y - (decimal)((p.Y - Height / 2) * Scale));
 
+    public long[]? ClipWindow(Point a, Point b)
+    {
+        var area = Rect.Intersect(new Rect(a, b), new Rect(0, 0, Width, Height));
+        if (area.IsEmpty || area.Width < 3 || area.Height < 3) return null;
+        static long Clamp(decimal n) => (long)Math.Clamp(n, long.MinValue, long.MaxValue);
+        var min = At(area.BottomLeft);
+        var max = At(area.TopRight);
+        long[] box = [Clamp(decimal.Floor(min.X)), Clamp(decimal.Floor(min.Y)),
+                      Clamp(decimal.Ceiling(max.X)), Clamp(decimal.Ceiling(max.Y))];
+        return box[0] < box[2] && box[1] < box[3] ? box : null;
+    }
+
     public long[] Window()
     {
         static long Clamp(decimal n) => (long)Math.Clamp(n, long.MinValue, long.MaxValue);
@@ -24,16 +36,18 @@ internal readonly record struct View(World Center, double Scale, double Width, d
     }
 }
 
-public sealed class LayoutCanvas : FrameworkElement
+public sealed partial class LayoutCanvas : FrameworkElement
 {
     private static readonly SolidColorBrush Backdrop = Brush("#0F1724");
     private static readonly Pen Grid = new(Brush("#263449"), 0.8);
     private static readonly Pen Ruler = new(Brush("#FFD166"), 1.6);
     private static readonly Pen Highlight = new(Brushes.White, 2);
+    private static readonly Pen Edge = new(Backdrop, 1);
+    private static readonly Pen Marker = new(Brush("#FF5C64"), 2) { DashStyle = DashStyles.Dash };
     private static readonly Typeface Face = new("Segoe UI");
     private static readonly string[] Palette = [
-        "#54D6EF", "#B598FF", "#FFCC69", "#63E1AE", "#FF867F",
-        "#609FFF", "#FCA8E4", "#C6D57F", "#7ACAE7", "#F89857"
+        "#55D9F6", "#B199FF", "#FFCB70", "#59E2AC", "#FF8789", "#81A6FF",
+        "#82A0BE", "#E2F29D", "#DE97E9", "#72D0C0", "#FEA07A", "#95C1FF"
     ];
     private static SolidColorBrush Brush(string hex)
     {
@@ -41,7 +55,7 @@ public sealed class LayoutCanvas : FrameworkElement
         brush.Freeze();
         return brush;
     }
-    internal static SolidColorBrush Swatch(int index) => Brush(Palette[index % Palette.Length]);
+    internal static SolidColorBrush Swatch(Layer layer, int index) => Brush(layer.Color ?? Palette[index % Palette.Length]);
 
     private sealed record Shape(Geometry Geometry, Item Item);
     private sealed class Ink(SolidColorBrush color)
@@ -66,7 +80,8 @@ public sealed class LayoutCanvas : FrameworkElement
     private Point? down;
     private World dragStart;
     private bool dragged;
-    private bool measuring;
+    private bool measuring, clipping;
+    internal event Action<long[]>? ClipRequested;
     private World? first, second;
     private Point cursor;
     private View Current => new(center, scale, ActualWidth, ActualHeight);
@@ -83,12 +98,20 @@ public sealed class LayoutCanvas : FrameworkElement
         SizeChanged += (_, _) => Refresh();
     }
 
+    private bool readOnly;
+
     internal void SetDocument(Document doc)
     {
-        colors.Clear();
-        for (int i = 0; i < doc.Layers.Length; i++)
-            colors[(doc.Layers[i].Number, doc.Layers[i].Datatype)] = new Ink(Swatch(i));
+        readOnly = doc.ReadOnly;
+        SetColors(doc.Layers);
         nm = doc.DbuNm;
+    }
+
+    internal void SetColors(Layer[] layers)
+    {
+        colors.Clear();
+        for (int i = 0; i < layers.Length; i++)
+            colors[(layers[i].Number, layers[i].Datatype)] = new Ink(Swatch(layers[i], i));
     }
 
     internal void Reset(long[]? newBounds)
@@ -129,8 +152,12 @@ public sealed class LayoutCanvas : FrameworkElement
             ViewChanged?.Invoke();
     }
 
-    internal void MeasureTool(bool enabled)
+    internal void MeasureTool(bool enabled, bool svg = false)
     {
+        DrawPolygon(false);
+        clipping = svg;
+        down = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
         measuring = enabled;
         first = second = null;
         Cursor = enabled ? Cursors.Pen : Cursors.Cross;
@@ -141,6 +168,8 @@ public sealed class LayoutCanvas : FrameworkElement
     {
         drawing = null;
         selected = null;
+        focus = null;
+        hits.Clear();
         shapes.Clear();
         SelectionChanged?.Invoke(null);
         InvalidateVisual();
@@ -152,11 +181,14 @@ public sealed class LayoutCanvas : FrameworkElement
     {
         var previous = selected?.Item;
         selected = null;
+        hits.Clear();
         shapes.Clear();
         rendered = view;
         drawing = new DrawingGroup();
         using var pen = drawing.Open();
-        foreach (var item in frame.Items)
+        // Paint lower layers last, then labels. Picking visits the reverse order.
+        foreach (var item in frame.Items.OrderBy(i => i.Kind == "text")
+            .ThenByDescending(i => i.Layer[0]).ThenByDescending(i => i.Layer[1]))
         {
             if (item.Points.Length == 0) continue;
             var ink = colors.GetValueOrDefault((item.Layer[0], item.Layer[1]), Unknown);
@@ -189,7 +221,17 @@ public sealed class LayoutCanvas : FrameworkElement
             if (previous != null && previous.Path == item.Path && previous.Cell == item.Cell
                 && previous.Element == item.Element && previous.Points[0].SequenceEqual(item.Points[0]))
                 selected = shape;
+            if (focus is { } target && item.Kind == "polygon" && item.Cell == target.Cell
+                && item.Element == target.Id && (target.Occurrence is { } expected
+                    ? item.Occurrence is { } actual && System.Text.Json.JsonElement.DeepEquals(expected, actual)
+                    : selected == null || target.Path == item.Path))
+                selected = shape;
             shapes.Add(shape);
+        }
+        if (focus != null)
+        {
+            focus = null;
+            SelectionChanged?.Invoke(selected?.Item);
         }
         if (previous != null && selected == null) SelectionChanged?.Invoke(null);
         InvalidateVisual();
@@ -233,12 +275,20 @@ public sealed class LayoutCanvas : FrameworkElement
             dc.DrawDrawing(drawing);
             if (selected != null) dc.DrawGeometry(null, Highlight, selected.Geometry);
             dc.Pop();
+            if (!readOnly && selected?.Item is { Kind: "polygon", Points.Length: <= 64 } item)
+            {
+                foreach (var vertex in item.Points)
+                {
+                    var p = view.Screen(new(vertex[0], vertex[1]));
+                    dc.DrawRectangle(Brushes.White, Edge, new Rect(p.X-3, p.Y-3, 6, 6));
+                }
+            }
         }
         if (bookmark is [var x1, var y1, var x2, var y2])
         {
             var rect = new Rect(view.Screen(new(x1, y1)), view.Screen(new(x2, y2)));
             rect.Inflate(4, 4);
-            dc.DrawRoundedRectangle(null, Ruler, rect, 3, 3);
+            dc.DrawRoundedRectangle(null, Marker, rect, 3, 3);
         }
         if (IsKeyboardFocused)
         {
@@ -249,6 +299,21 @@ public sealed class LayoutCanvas : FrameworkElement
         dc.DrawLine(Highlight, new Point(18, bottom), new Point(18 + pitch, bottom));
         dc.DrawText(Text(Length(step), Brushes.White), new Point(18, bottom - 20));
 
+        if (adding) PaintPolygon(dc, view);
+        if (clipping && down is Point start && view.ClipWindow(start, cursor) is long[] boxDbu)
+        {
+            var rect = new Rect(view.Screen(new(boxDbu[0], boxDbu[1])),
+                                view.Screen(new(boxDbu[2], boxDbu[3])));
+            var border = new Pen(Brushes.White, 1.5) { DashStyle = DashStyles.Dash };
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(38, 85, 217, 246)), border, rect);
+            var width = Length((double)((decimal)boxDbu[2] - boxDbu[0]));
+            var height = Length((double)((decimal)boxDbu[3] - boxDbu[1]));
+            var label = Text($"{width} × {height}  ·  SVG", Brushes.White);
+            var badge = new Rect(Math.Max(0, Math.Min(rect.Left, ActualWidth - label.Width - 12)),
+                Math.Max(0, rect.Top - label.Height - 10), label.Width + 12, label.Height + 6);
+            dc.DrawRectangle(Backdrop, null, badge);
+            dc.DrawText(label, badge.TopLeft + new Vector(6, 3));
+        }
         if (first is World a)
         {
             World b = second ?? view.At(cursor);
@@ -281,8 +346,15 @@ public sealed class LayoutCanvas : FrameworkElement
         {
             var local = inverse.Transform(point);
             var tolerance = new Pen(Brushes.White, 5 * scale / rendered.Scale);
-            selected = shapes.LastOrDefault(s => s.Geometry.FillContains(local) ||
-                s.Geometry.StrokeContains(tolerance, local));
+            hits.Clear();
+            for (int i = shapes.Count - 1; i >= 0; --i)
+            {
+                var shape = shapes[i];
+                if (shape.Geometry.FillContains(local) || shape.Geometry.StrokeContains(tolerance, local))
+                    hits.Add(shape);
+            }
+            hitIndex = 0;
+            selected = hits.FirstOrDefault();
             SelectionChanged?.Invoke(selected?.Item);
         }
         InvalidateVisual();
@@ -290,6 +362,7 @@ public sealed class LayoutCanvas : FrameworkElement
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
+        if (clipping && down != null) return;
         Zoom(Math.Pow(1.22, e.Delta / 120.0), e.GetPosition(this));
         e.Handled = true;
     }
@@ -297,7 +370,13 @@ public sealed class LayoutCanvas : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         Focus();
-        down = e.GetPosition(this);
+        if (adding)
+        {
+            AddVertex(e.GetPosition(this), e.ClickCount > 1);
+            e.Handled = true;
+            return;
+        }
+        down = cursor = e.GetPosition(this);
         dragStart = center;
         dragged = false;
         CaptureMouse();
@@ -310,24 +389,33 @@ public sealed class LayoutCanvas : FrameworkElement
         {
             Vector d = cursor - start;
             if (d.Length > 3) dragged = true;
-            if (dragged)
+            if (clipping) InvalidateVisual();
+            else if (dragged)
             {
                 center = new(dragStart.X - (decimal)(d.X * scale), dragStart.Y + (decimal)(d.Y * scale));
                 Refresh();
             }
         }
-        if (first.HasValue && !second.HasValue) InvalidateVisual();
-        World at = Current.At(cursor);
+        if (adding || (first.HasValue && !second.HasValue)) InvalidateVisual();
+        World at = adding ? GridAt(cursor) : Current.At(cursor);
         StatusChanged?.Invoke($"X  {at.X:0}    Y  {at.Y:0}  DBU");
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        if (down != null && !dragged) Pick(e.GetPosition(this));
+        var end = e.GetPosition(this);
+        var box = clipping && down is Point start ? Current.ClipWindow(start, end) : null;
+        if (!clipping && down != null && !dragged) Pick(end);
         ReleaseMouseCapture();
+        InvalidateVisual();
+        if (box != null) ClipRequested?.Invoke(box);
     }
 
-    protected override void OnLostMouseCapture(MouseEventArgs e) => down = null;
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        down = null;
+        InvalidateVisual();
+    }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -337,7 +425,18 @@ public sealed class LayoutCanvas : FrameworkElement
             case Key.Right: center = Current.At(Middle + new Vector(48, 0)); break;
             case Key.Down: center = Current.At(Middle + new Vector(0, 48)); break;
             case Key.Up: center = Current.At(Middle - new Vector(0, 48)); break;
-            case Key.Enter: Pick(Middle); e.Handled = true; return;
+            case Key.Space when hits.Count > 1:
+                hitIndex = (hitIndex + 1) % hits.Count;
+                selected = hits[hitIndex];
+                SelectionChanged?.Invoke(selected.Item);
+                InvalidateVisual();
+                e.Handled = true;
+                return;
+            case Key.Enter:
+                if (adding) FinishPolygon();
+                else if (!clipping) Pick(Middle);
+                e.Handled = true;
+                return;
             default: base.OnKeyDown(e); return;
         }
         e.Handled = true;

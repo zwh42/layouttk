@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-properties>
+ <properties><frame-color>#55D9F6</frame-color><fill-color>#55D9F6</fill-color><visible>true</visible><name></name><source>1/0@1</source></properties>
+ <properties><frame-color>#B199FF</frame-color><fill-color>#B199FF</fill-color><visible>true</visible><name></name><source>1/10@1</source></properties>
+ <properties><frame-color>#FFCB70</frame-color><fill-color>#FFCB70</fill-color><visible>true</visible><name></name><source>1/99@1</source></properties>
+ <properties><frame-color>#59E2AC</frame-color><fill-color>#59E2AC</fill-color><visible>false</visible><name></name><source>10/0@1</source></properties>
+ <properties><frame-color>#FF8789</frame-color><fill-color>#FF8789</fill-color><visible>false</visible><name></name><source>68/0@1</source></properties>
+ <properties><frame-color>#81A6FF</frame-color><fill-color>#81A6FF</fill-color><visible>false</visible><name></name><source>81/0@1</source></properties>
+ <properties><frame-color>#82A0BE</frame-color><fill-color>#82A0BE</fill-color><visible>false</visible><name></name><source>99/0@1</source></properties>
+ <properties><frame-color>#E2F29D</frame-color><fill-color>#E2F29D</fill-color><visible>false</visible><name></name><source>998/0@1</source></properties>
+</layer-properties>

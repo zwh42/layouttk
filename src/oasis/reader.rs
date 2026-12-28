@@ -987,7 +987,7 @@ pub(crate) fn read_filtered_cells<R: Read>(
         if file.string(false)? != "1.0" {
             return Err(Error::unsupported("OASIS version other than 1.0"));
         }
-        let dbu_meters = 1e-6 / file.real()?;
+        let dbu_meters = super::metres_per_dbu(file.real()?);
         if !dbu_meters.is_finite() || dbu_meters <= 0.0 {
             return Err(Error::invalid("invalid OASIS database unit"));
         }

@@ -1,6 +1,6 @@
 [package]
 name = "layouttk"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Generate, inspect and verify GDSII and OASIS layouts with integer-grid geometry, indexed viewports and hierarchical clipping"
@@ -10,7 +10,7 @@ homepage = "https://layouttk.readthedocs.io/"
 readme = "README.md"
 keywords = ["gdsii", "oasis", "eda", "layout", "semiconductor"]
 categories = ["science", "command-line-utilities", "parser-implementations"]
-include = ["/src/**", "/tests/*.rs", "/.agents/skills/layouttk/assets/*.json", "/.agents/skills/layouttk/references/workflows.*.md", "/python/layouttk/_font.json", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/docs/zh-CN/command-line.md", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.md"]
+include = ["/src/**", "/tests/*.rs", "/tests/fixtures/public_layouts/README.md", "/tests/fixtures/public_layouts/sky130-inv.gds", "/tests/fixtures/public_layouts/openebl-mzi.oas", "/tests/fixtures/public_layouts/licenses/SKY130-Apache-2.0.txt", "/tests/fixtures/public_layouts/licenses/SiEPIC-MIT.txt", "/.agents/skills/layouttk/assets/*.json", "/.agents/skills/layouttk/assets/*.lyrdb", "/.agents/skills/layouttk/references/workflows.*.md", "/python/layouttk/_font.json", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/docs/zh-CN/command-line.md", "/docs/downloads/layouttk-agent-examples.zip", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.md"]
 
 [lib]
 crate-type = ["lib", "cdylib"]
@@ -34,8 +34,9 @@ sha1 = "0.11"
 clipper2-rust = "2.0"
 clap = { version = "4.6", features = ["derive"], optional = true }
 flate2 = "1.1"
+roxmltree = "0.21"
 pyo3 = { version = "0.30", features = ["abi3-py311"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value", "float_roundtrip"], optional = true }
-tempfile = "3"
+tempfile = "3.27"
 thiserror = "2"

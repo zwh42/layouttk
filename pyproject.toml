@@ -29,18 +29,19 @@ torch = ["numpy>=1.24", "torch>=2.0"]
 [project.scripts]
 layouttk-flow = "layouttk.flow:main"
 layouttk-mcp = "layouttk.mcp:main"
+layouttk-skill = "layouttk.skill:main"
 
 [project.urls]
-"Desktop downloads" = "https://github.com/zwh42/layouttk/releases/tag/v0.9.0"
+"Desktop downloads" = "https://github.com/zwh42/layouttk/releases"
 "Chinese manual" = "https://layouttk.readthedocs.io/en/latest/zh-CN/"
 "Silicon photonics" = "https://layouttk.readthedocs.io/en/latest/photonics-design.html"
 Homepage = "https://layouttk.readthedocs.io/"
 Documentation = "https://layouttk.readthedocs.io/"
 Repository = "https://github.com/zwh42/layouttk"
 Issues = "https://github.com/zwh42/layouttk/issues"
-"Versioned guides" = "https://docs.rs/layouttk/0.9.0/layouttk/guides/"
-"Rust source" = "https://docs.rs/crate/layouttk/0.9.0/source/"
-"Python source distribution" = "https://pypi.org/project/layouttk/0.9.0/#files"
+"Versioned guides" = "https://docs.rs/layouttk/0.10.0/layouttk/guides/"
+"Rust source" = "https://docs.rs/crate/layouttk/0.10.0/source/"
+"Python source distribution" = "https://pypi.org/project/layouttk/#files"
 
 [tool.maturin]
 features = ["python"]
@@ -64,6 +65,12 @@ include = [
     { path = ".agents/skills/layouttk/assets/mona-lisa/*", format = "sdist" },
     { path = "docs/en/*.md", format = "sdist" },
     { path = "docs/zh-CN/engineering.md", format = "sdist" },
+    { path = "docs/zh-CN/layout-exchange.md", format = "sdist" },
+    { path = "docs/zh-CN/industry-workflows.md", format = "sdist" },
+    { path = "docs/downloads/layouttk-agent-examples.zip", format = "sdist" },
+    { path = "docs/downloads/vertex/*", format = "sdist" },
+    { path = "docs/downloads/instance/*", format = "sdist" },
+    { path = "docs/downloads/splitter/*", format = "sdist" },
     { path = "docs/zh-CN/command-line.md", format = "sdist" },
     { path = "docs/zh-CN/public-layouts.md", format = "sdist" },
     { path = "docs/zh-CN/python-api.md", format = "sdist" },

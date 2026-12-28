@@ -11,6 +11,7 @@ Peak RSS is for the worker alone on macOS and Linux.
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections import Counter
@@ -19,8 +20,9 @@ from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from xml.etree import ElementTree as ET
 
-from layouttk import Layer, Layout, Region
+from layouttk import Layer, Layout, Region, SvgClipIndex, write_svg_clip
 
 ENGINE = Path(__file__).resolve().parent / "engine/target/release/layouttk-engine"
 if os.name == "nt":
@@ -69,6 +71,8 @@ def benchmark(path):
     counts = Counter()
     frames = []
     latencies = []
+    svg_times = []
+    index = SvgClipIndex(Layout.read(path))
 
     def request(op, **fields):
         counts[op] += 1
@@ -104,6 +108,21 @@ def benchmark(path):
             frame = request("frame", cell="TOP", window=low + high, dbu_per_pixel=0.25)
             latencies.append((perf_counter() - start) * 1000)
             frames.append(frame)
+        for i, (low, high) in enumerate(windows, 1):
+            svg = path.with_name(f"{path.suffix[1:]}-{i}.svg")
+            start = perf_counter()
+            request("export_svg", cell="TOP", path=str(svg), window=low + high, layers=[LAYER])
+            svg_times.append((perf_counter() - start) * 1000)
+            reference = path.with_name("python.svg")
+            write_svg_clip(index, reference, cell="TOP", window=(low, high), layers=[LAYER])
+            if svg.read_bytes() != reference.read_bytes():
+                raise RuntimeError(f"Python SVG differs at {low}")
+            reference.unlink()
+            paths = ET.parse(svg).findall(".//{http://www.w3.org/2000/svg}path")
+            rings = [[(low[0] + int(x), high[1] - int(y)) for x, y in
+                      re.findall(r"[ML](-?\d+),(-?\d+)", item.attrib["d"])] for item in paths]
+            if not rings or Region(rings) ^ clips.cell(f"WIN_{i}").region(LAYER):
+                raise RuntimeError(f"SVG material mismatch at {low}")
         peak_mib = finish(worker)
 
     # The worker sends complete outlines. Clip them as the GUI would before XOR.
@@ -130,6 +149,9 @@ def benchmark(path):
         "first_overview_ms": round(first * 1000, 3),
         "detail_p50_ms": round(median(latencies), 3),
         "detail_p95_ms": round(sorted(latencies)[ceil(len(latencies) * 0.95) - 1], 3),
+        "svg_clips_verified": counts["export_svg"],
+        "svg_p50_ms": round(median(svg_times), 3),
+        "svg_p95_ms": round(sorted(svg_times)[ceil(len(svg_times) * 0.95) - 1], 3),
         "worker_peak_mib": peak_mib,
     }
 

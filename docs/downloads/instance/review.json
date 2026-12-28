@@ -1,0 +1,75 @@
+{
+  "input_sha256": "36bc5e6a23e9fbc09bb954877cb412f35b7960de0d886365bfd3a794c5ed474c",
+  "occurrence": [
+    [
+      "EBeam_LukasChrostowski_MZI",
+      4,
+      1
+    ],
+    [
+      "ebeam_y_1550",
+      5,
+      0
+    ]
+  ],
+  "instance": {
+    "cell": "ebeam_y_1550_U1",
+    "element": 5,
+    "created_cells": [
+      "ebeam_y_1550_U1"
+    ],
+    "split_groups": 1,
+    "path": [
+      [
+        "EBeam_LukasChrostowski_MZI",
+        4,
+        0
+      ],
+      [
+        "ebeam_y_1550_U1",
+        5,
+        0
+      ]
+    ]
+  },
+  "python": {
+    "sha256": "bd548f42f54dbf37bc7d809266b39d01c3fc10737d33a142c0823c8c3d75a265",
+    "layers": 8,
+    "labels": 159,
+    "xor_dbu2": 740000,
+    "cells_before": 20,
+    "cells_after": 21
+  },
+  "cli": {
+    "sha256": "bd548f42f54dbf37bc7d809266b39d01c3fc10737d33a142c0823c8c3d75a265",
+    "layers": 8,
+    "labels": 159,
+    "xor_dbu2": 740000,
+    "cells_before": 20,
+    "cells_after": 21
+  },
+  "flow": {
+    "sha256": "bd548f42f54dbf37bc7d809266b39d01c3fc10737d33a142c0823c8c3d75a265",
+    "layers": 8,
+    "labels": 159,
+    "xor_dbu2": 740000,
+    "cells_before": 20,
+    "cells_after": 21
+  },
+  "desktop": {
+    "sha256": "bd548f42f54dbf37bc7d809266b39d01c3fc10737d33a142c0823c8c3d75a265",
+    "layers": 8,
+    "labels": 159,
+    "xor_dbu2": 740000,
+    "cells_before": 20,
+    "cells_after": 21
+  },
+  "mcp": {
+    "sha256": "bd548f42f54dbf37bc7d809266b39d01c3fc10737d33a142c0823c8c3d75a265",
+    "layers": 8,
+    "labels": 159,
+    "xor_dbu2": 740000,
+    "cells_before": 20,
+    "cells_after": 21
+  }
+}

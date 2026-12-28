@@ -1,13 +1,13 @@
 """GTK4 canvas and input handling."""
 import math
-
 import cairo
+
 from gi.repository import Gdk, Gtk
-from drawing import Camera, PALETTE as PALETTE, distance, draw_grid, draw_items, outline
+from drawing import Camera, PALETTE as PALETTE, distance, draw_clip, draw_grid, draw_items, outline
 
 
 class Canvas(Gtk.DrawingArea):
-    def __init__(self, refresh, details, cursor):
+    def __init__(self, refresh, details, cursor, export_svg, cancel_svg):
         super().__init__(hexpand=True, vexpand=True, focusable=True)
         self.refresh, self.details, self.cursor = refresh, details, cursor
         self.view = Camera(1, 1)
@@ -17,6 +17,10 @@ class Canvas(Gtk.DrawingArea):
         self.items = []
         self.bounds = None
         self.measure = False
+        self.clipping = False
+        self.clip_box = None
+        self.export_svg, self.cancel_svg = export_svg, cancel_svg
+        self.press = None
         self.start = self.end = self.pointer = self.selected = None
         self.fitted = True
         self.connect("resize", self._resize)
@@ -40,8 +44,12 @@ class Canvas(Gtk.DrawingArea):
         self.add_controller(keys)
 
     def clear(self):
+        self.clip_box = self.press = None
         self.end = self.start = self.selected = None
-        self.details("Click two points to measure" if self.measure else "")
+        self.editor.candidates = []
+        self.editor.update()
+        self.details("Drag to export visible layers · Esc to cancel" if self.clipping else
+                     "Click two points to measure" if self.measure else "")
         self.queue_draw()
 
     def clear_scene(self):
@@ -76,6 +84,8 @@ class Canvas(Gtk.DrawingArea):
         self.pointer = x, y
         wx, wy = self.view.world(x, y)
         self.cursor(f"{wx:,}   {wy:,}  DBU")
+        if self.editor.active:
+            self.editor.hover(x, y, controller.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
         if self.start and not self.end:
             self.queue_draw()
 
@@ -91,23 +101,53 @@ class Canvas(Gtk.DrawingArea):
         self.dragging = False
 
     def _update(self, drag, dx, dy):
+        if self.press is None:
+            return
+        if self.editor.active:
+            return
+        if self.clipping:
+            x, y = self.press
+            self.clip_box = self.origin.clip_window(self.press, (x + dx, y + dy))
+            self.queue_draw()
+            return
         if self.dragging or math.hypot(dx, dy) >= 3:
             self.dragging = True
             self.set_cursor_from_name("grabbing")
             self.move(self.origin.moved(-dx * self.origin.scale, dy * self.origin.scale))
 
     def _end(self, drag, dx, dy):
+        if self.press is None:
+            return
+        if self.editor.active:
+            x, y = self.press
+            self.press = None
+            shift = drag and drag.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK
+            self.editor.clicked(x+dx, y+dy, shift)
+            return
+        if self.clipping:
+            self._update(drag, dx, dy)
+            window = self.clip_box
+            self.clip_box = self.press = None
+            self.queue_draw()
+            if window:
+                self.export_svg(window)
+            return
         if self.dragging:
             self._update(drag, dx, dy)
         else:
             self.click(*self.press)
+        self.press = None
         self.set_cursor_from_name("crosshair" if self.measure else "default")
 
     def _wheel(self, controller, dx, dy):
+        if self.clipping and self.press is not None:
+            return True
         self.zoom(math.exp(max(-1.5, min(1.5, dy * 0.23))), self.pointer)
         return True
 
     def _key(self, controller, key, keycode, modifiers):
+        if self.editor.key(key, modifiers):
+            return True
         steps = {
             Gdk.KEY_Left: (-1, 0),
             Gdk.KEY_Right: (1, 0),
@@ -118,6 +158,8 @@ class Canvas(Gtk.DrawingArea):
             x, y = steps[key]
             self.move(self.view.moved(x * 64 * self.view.scale, y * 64 * self.view.scale))
         elif key == Gdk.KEY_Escape:
+            if self.clipping:
+                self.cancel_svg()
             self.clear()
         else:
             return False
@@ -137,21 +179,7 @@ class Canvas(Gtk.DrawingArea):
                 )
         else:
             self.clear()
-            ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_A8, 1, 1))
-            ctx.set_line_width(6)
-            for item in reversed(self.items):
-                outline(ctx, self.view, item)
-                if ctx.in_fill(x, y) or ctx.in_stroke(x, y):
-                    self.selected = item
-                    n, d = item["layer"]
-                    kind = item["kind"].title()
-                    label = "  " + item["text"] if item["text"] else ""
-                    self.details(
-                        f"{kind}{label}   ·   {n}/{d}   ·   {item['path']}   ·   "
-                        f"{item['cell']} #{item['element']}   ·   Local {item['local_bounds']} DBU"
-                    )
-                    break
-                ctx.new_path()
+            self.editor.clicked(x, y)
         self.queue_draw()
 
     def display(self, items):
@@ -171,6 +199,7 @@ class Canvas(Gtk.DrawingArea):
         surface.set_device_scale(ratio, ratio)
         draw_items(cairo.Context(surface), self.view, self.items, self.colors)
         self.scene = self.view, surface
+        self.editor.displayed(self.items)
         self.queue_draw()
 
     def _draw(self, area, ctx, width, height):
@@ -209,3 +238,5 @@ class Canvas(Gtk.DrawingArea):
             ctx.set_font_size(13)
             ctx.move_to((a[0] + b[0]) / 2 + 8, (a[1] + b[1]) / 2 - 10)
             ctx.show_text(text)
+        self.editor.draw(ctx)
+        draw_clip(ctx, self.view, self.clip_box, self.nm)

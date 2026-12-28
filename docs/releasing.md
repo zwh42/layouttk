@@ -1,21 +1,23 @@
 # 发布 layouttk
 
-Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。推送与该版本完全匹配的标签，例如 `v0.1.0`，会启动两个注册表的正式发布。Python 发行物包含一个 sdist，以及以下三个常规 CPython 3.11+ 的 `abi3` wheel。
+Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。推送与该版本完全匹配的标签，例如 `v0.1.0`，会启动两个注册表的正式发布。Python 发行物包含一个 sdist，以及以下五个常规 CPython 3.11+ 的 `abi3` wheel。
 
 | 平台 | 架构 | CI 安装测试 |
 | --- | --- | --- |
 | Linux，glibc 2.28 及以上 | x86_64 | CPython 3.11 |
+| Linux，glibc 2.28 及以上 | arm64 | CPython 3.11 |
+| macOS | x86_64 | CPython 3.11 |
 | macOS | arm64 | CPython 3.13 |
 | Windows | x64 | CPython 3.13 |
 
-独立桌面查看器按平台构建。Desktop 工作流对共享引擎运行 Rust 测试，分别解压 macOS arm64、Windows x64 和 Linux x86_64 归档，检查应用签名或运行示例。macOS 采用本地临时签名，Windows 包未签名。Linux 还需安装 GTK 4 和系统 Python 依赖。桌面产物与 CLI、Python 包各自分发。
+独立桌面查看器按平台构建。Desktop 工作流对共享引擎运行 Rust 测试，分别解压 macOS 通用与 arm64、Windows x64、Linux x86_64 与 arm64 归档，检查应用签名或运行示例。macOS 采用本地临时签名，Windows 包未签名。Linux 还需安装 GTK 4 和系统 Python 依赖。桌面产物与 CLI、Python 包各自分发。
 
 每个平台都会执行 gdstk、KLayout、NumPy 和 PyTorch 测试。测试范围、运行摘要和下载步骤见[三平台 wheel 验证](ci.md)。
 
 ## 发布前验证
 
 1. 更新 `Cargo.toml`、`Cargo.lock` 和英文文档中指向本版本的链接。运行 `cargo doc --locked --no-deps` 和 `python3 scripts/check_docs.py` 验证这些链接。依赖有变化时运行 `python scripts/license_notices.py`，将更新后的许可证汇编一起提交。
-2. 在准备发布的提交上运行 GitHub Actions 的 **CI**。`main` 分支推送和拉取请求会自动运行，也可在 Actions 中点 **Run workflow**。CI 使用 Rust 1.100.1 构建发行包，并在最低支持版本 Rust 1.95 上独立运行测试。检查项还包括格式、Clippy、Rust 与 CLI 测试、RustSec 依赖公告、许可证汇编以及 `cargo publish --locked --dry-run`。它还会从 sdist 构建并导入扩展，在三个目标平台安装各自产出的 wheel，用 gdstk 和 KLayout 做双向互读，并检查 Python 元数据、平台标签及发行包内的许可证文件。运行产物可从 Actions 下载。[Cargo 发布检查](https://doc.rust-lang.org/cargo/commands/cargo-publish.html)
+2. 在准备发布的提交上运行 GitHub Actions 的 **CI**。`main` 分支推送和拉取请求会自动运行，也可在 Actions 中点 **Run workflow**。CI 使用 Rust 1.100.1 构建发行包，并在最低支持版本 Rust 1.95 上独立运行测试。检查项还包括格式、Clippy、Rust 与 CLI 测试、RustSec 依赖公告、许可证汇编以及 `cargo publish --locked --dry-run`。它还会从 sdist 构建并导入扩展，在五个目标平台安装各自产出的 wheel，用 gdstk 和 KLayout 做双向互读，并检查 Python 元数据、平台标签及发行包内的许可证文件。运行产物可从 Actions 下载。[Cargo 发布检查](https://doc.rust-lang.org/cargo/commands/cargo-publish.html)
 3. 本地可用 `python3 scripts/release.py tag v0.1.0` 核对标签。将示例版本替换为待发布版本。Python 需要 3.11 或以上。
 
 打标签前核对中英文 README 和手册中受版本影响的接口、安装说明和示例。CI 会构建两种语言的 HTML 手册，并用构建出的 wheel 运行中英文 Python 入门示例。项目主页和 `llms.txt` 由独立的站点仓库部署，按版本更新两者的介绍和文档链接，首页的 Python 和 CLI 示例以[中文快速入门](quick-start.zh-CN.md)为准。[项目主页](https://zwh42.github.io/layouttk/) · [站点仓库](https://github.com/zwh42/zwh42.github.io)
@@ -65,13 +67,19 @@ Release 工作流会在标签提交上重新运行完整 CI。独立 CLI 和桌�
 
 某一端失败时，修复环境或注册表配置，然后在**原运行**选择 **Re-run failed jobs**。这样会使用同一标签提交和已成功构建的文件。crates.io 已有相同版本时，工作流要求已发布归档与本地 SHA-256 相同。PyPI 支持补传缺失文件，随后逐一比对发布件的 SHA-256。任何已撤回的同名文件或校验和冲突都会报错。调查确认需要更换公开内容时，递增版本并创建新标签。[GitHub 重跑语义](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) · [PyPI 文件摘要 API](https://docs.pypi.org/api/json/)
 
-GitHub Release 由 `github-release` 作业创建，并附上 Python wheel、Python 与 Rust 源码包、三平台独立 CLI、三个桌面查看器归档和 SHA-256 校验清单。重跑时复用摘要相同的附件。若提供 `docs/release-notes/v<VERSION>.md`，则使用该文件中的双语更新说明。
+GitHub Release 由 `github-release` 作业创建，并附上 Python wheel、Python 与 Rust 源码包、五个独立 CLI、桌面应用和安装包、离线包、Skill、MCPB、server.json、npm 压缩包和 SHA-256 校验清单。重跑时复用摘要相同的附件。若提供 `docs/release-notes/v<VERSION>.md`，则使用该文件中的双语更新说明。
 
 独立 CLI 上线后，用已发布的归档摘要更新默认分支的 Homebrew formula，验证 tap 安装的版本。为现有 Release 补发独立 CLI 时，运行 **Attach CLI to an existing release** 并指定已发布的版本标签。
 
+## 校验离线包和 MCP 发布
+
+用 `python scripts/package_skill.py --check` 检查 CLI 与 wheel 内置的 Skill。把 CI 通过的桌面、CLI、wheel、sdist 与 crate 产物下载到空的 dist 目录。安装对应 wheel 的 MCP 依赖以及 Git、npm 和 uv，构建双语手册后运行 `python scripts/stage_release.py dist --docs target/sphinx`。脚本核对文件集合，离线安装 npm 包，验证 CLI 内置的 Skill，启动只读 MCPB 并生成完整离线 ZIP。最终 30 份附件用 `python scripts/stage_release.py dist --check` 检查，另核对 `SHA256SUMS`。
+
+GitHub Release 公开后，`mcp-registry` 作业先比对公开扩展的指纹，再通过 GitHub OIDC 注册 `io.github.zwh42/layouttk`。重试时只接受内容一致的已生效版本。PyPI 公开后再用 `python -I scripts/check_mcp.py dist/*.mcpb` 从空环境运行，不加 `--wheels`，核对服务发现、版本和权限。下节的 npm 仓库审批与提供下载的 tgz 是两个步骤。
+
 ## 发布 npm 命令行包
 
-将 GitHub Release 的三个 CLI 压缩包和已核验的 `SHA256SUMS` 放在 `dist/cli`。从仓库根目录执行以下命令，输出目录须为新目录。版本号由脚本读取 Cargo.toml。
+将 GitHub Release 的五个 CLI 压缩包和已核验的 `SHA256SUMS` 放在 `dist/cli`。从仓库根目录执行以下命令，输出目录须为新目录。版本号由脚本读取 Cargo.toml。
 
 ```sh
 python3 scripts/package_npm.py dist/cli dist/npm
