@@ -18,6 +18,8 @@ layouttk-mcp --root review --print-config
 
 向工具传入相对于审图目录的路径，例如 `openebl-mzi.oas`，目录内的绝对路径也可以。文件不存在和路径超出该目录时，工具返回相同提示。先核对文件名，确认文件获准使用后再把副本放入审图目录。
 
+**几何规则检查需要单独安装后端。** [MCP Registry 收录的扩展](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.zwh42%2Flayouttk/versions/0.10.0)和 `mcp` 依赖提供 15 个只读工具。未安装 KLayout 时，14 个可以直接使用，`layout_drc` 会返回安装提示。要检查宽度、间距或包围关系，请使用上面的 Python 连接方式，在同一环境中运行 `python -m pip install "layouttk[mcp,drc]==0.10.0"`，然后重启服务。离线主机还需准备 KLayout 的 wheel。裁剪 SVG、查询顶点和读取 `.lyrdb` 标记只需 `mcp` 依赖。
+
 ## 安装配套 Skill
 
 ```sh

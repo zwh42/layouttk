@@ -250,9 +250,11 @@ fn extract() -> layouttk::Result<()> {
 
 运行 `layouttk-skill install .agents/skills` 安装新项目的 Skill。装好 MCP 依赖后，用 `layouttk-mcp --root review --print-config` 为已有目录生成只读客户端配置。先读 `layouttk://session`，再用 `layout_scan` 扫描。 使用 `layout_svg` 预演导图，`layout_clip` 预演版图裁片，`layout_markers` 定位 KLayout 标记，`layout_polygon` 读取改动前的顶点。写入需启用输出目录，向 `layout_export` 提供核对过的输入摘要和新文件名。[仓库 Skill](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk) · [带独立读回的 MCP 示例](https://github.com/zwh42/layouttk/blob/main/examples/public_layouts/polygon_edit.py)
 
+需要用 `layout_drc` 检查几何规则时，在服务所在环境运行 `python -m pip install "layouttk[mcp,drc]==0.10.0"`，再重启 Python 服务。[MCPB 0.10.0 扩展](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.zwh42%2Flayouttk/versions/0.10.0)使用基础 MCP 依赖，预演裁图与读取 KLayout 标记均可直接使用。
+
 用 `--format json` 获取结构化 CLI 结果，或用 `layouttk batch job.jsonl` 按顺序执行多个任务。运行 `layouttk describe --json query bounds` 和 `layouttk guide --lang zh-CN` 离线查看参数和指南。
 
-在 MCP 客户端中将 `layouttk-mcp --root /path/to/layouts` 注册为本地 stdio 服务。0.7.0 在 `layout_metadata`、`layout_check` 和 `layout_verify` 之外新增只读工具 `layout_audit`。也可用 `layouttk query audit mask.oas --cell TOP --require-layer 7/0 --format json` 或 `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)])` 统计器件和检查缺层。预检后读取 `report.can_write`，比较后分别读取 `geometry_equal` 和 `stored_equal`。可用 `layout_doctor` 或三平台桌面应用预演修复和优化。设置 `--output-root` 后，才可用 `layout_export` [导出新文件](https://layouttk.readthedocs.io/en/latest/zh-CN/engineering.html)。`layout_query` 默认展开上限现为 10 万。
+在 MCP 客户端中将 `layouttk-mcp --root /path/to/layouts` 注册为本地 stdio 服务。用 `layout_audit` 检查必需图层和网格。也可用 `layouttk query audit mask.oas --cell TOP --require-layer 7/0 --format json` 或 `hierarchy.audit(layout, "TOP", required_layers=[(7, 0)])` 统计器件和检查缺层。预检后读取 `report.can_write`，比较后分别读取 `geometry_equal` 和 `stored_equal`。可用 `layout_doctor` 或三平台桌面应用预演修复和优化。设置 `--output-root` 后，才可用 `layout_export` [导出新文件](https://layouttk.readthedocs.io/en/latest/zh-CN/engineering.html)。`layout_query` 默认展开上限现为 10 万。
 
 **工程工作流** · [空间查询、修复、优化、DRC、分块、布线、曲线和 JSON 任务](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/engineering.md) · [开发计划](https://github.com/zwh42/layouttk/blob/main/docs/development-plan.zh-CN.md)。
 

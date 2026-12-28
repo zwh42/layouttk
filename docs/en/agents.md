@@ -18,6 +18,8 @@ Copy just the `layouttk` entry into your client's `mcpServers` object. If the cl
 
 Give tools a path relative to the review folder, such as `openebl-mzi.oas`. An absolute path within the folder also works. Missing paths and paths outside that folder receive the same error. Check the name and copy authorized inputs into the review folder before trying again.
 
+**Geometric rules require a separate backend.** The [registered MCPB extension](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.zwh42%2Flayouttk/versions/0.10.0) and the `mcp` extra expose 15 read-only tools. Without KLayout, 14 run directly and `layout_drc` returns installation guidance. For width, spacing or enclosure checks, use the Python connection above and run `python -m pip install "layouttk[mcp,drc]==0.10.0"` in that environment. Restart the server. On an offline host, mirror the KLayout wheel too. SVG clipping, polygon inspection and reading `.lyrdb` markers work with the `mcp` extra alone.
+
 ## Install the matching Skill
 
 ```sh
