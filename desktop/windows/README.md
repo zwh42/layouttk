@@ -24,7 +24,7 @@ Press Ctrl+Shift+L for a stored layer count and read-only selection. Choose one 
 
 ## Install and edit with layouttk 0.10.0
 
-The per-user setup program installs the self-contained application under LocalAppData. Choose an empty directory, or extract the portable ZIP and run `Layouttk.exe`. The preview has no publisher signature. Remove the installer build using the Start menu or Windows Settings. The uninstaller deletes the packaged files. Save layouts in a separate folder. Use Python 3.11+ and NSIS 3 (with `makensis` on PATH) to package the output of the build above.
+The per-user setup program installs the self-contained application under LocalAppData. Uninstall an existing copy of this version first, or extract the portable ZIP and run `Layouttk.exe`. The installer has no publisher signature. Remove the installer build using the Start menu or Windows Settings. The uninstaller deletes the packaged files. Save layouts in a separate folder. Use Python 3.11+ and NSIS 3 (with `makensis` on PATH) to package the output of the build above.
 
 ```powershell
 python desktop/windows/package.py

@@ -84,7 +84,10 @@ Section
         suffix = "" if str(parent) == "." else "\\" + str(parent.as_posix()).replace("/", "\\")
         yield f'  SetOutPath "$INSTDIR{suffix}"'
         for path in paths:
-            yield f'  File "payload/{path.as_posix()}"'
+            # File reads a build-host path. Windows makensis treats a forward
+            # slash in the filespec as part of the file name.
+            source = Path("payload") / path
+            yield f'  File "{source}"'
     yield rf'''  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\{label}.lnk" "$INSTDIR\Layouttk.exe"
