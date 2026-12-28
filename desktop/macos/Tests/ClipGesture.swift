@@ -42,7 +42,13 @@ import SwiftUI
         model.viewport = view
         model.scene = try await engine.frame(cell: model.cell, window: view.window,
                                               layers: Array(model.visible), scale: view.dbuPerPoint)
-        model.tool = .svg
+        let picker = Bindable(model).projectedValue.toolbarTool
+        model.loading = "Checking"
+        picker.wrappedValue = .svg
+        precondition(model.tool == .inspect)
+        model.loading = nil
+        picker.wrappedValue = .svg
+        precondition(model.tool == .svg && picker.wrappedValue == .svg)
         var clips = [[Int]]()
         let canvas = DrawingView(model) { clips.append($0) }
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
@@ -115,7 +121,8 @@ import SwiftUI
         let exactFile = try Data(contentsOf: file), filtered = try Data(contentsOf: selected)
         precondition(exactFile == filtered)
         model.metadata = partial
-        model.switchTool(.polygon)
+        picker.wrappedValue = .polygon
+        precondition(picker.wrappedValue == .inspect)
         model.beginCopy()
         precondition(model.readOnly && model.tool == .inspect && model.delivery == nil)
         print("Selected layers · \(scan.layers.count) pairs · read-only SVG matches the full file")

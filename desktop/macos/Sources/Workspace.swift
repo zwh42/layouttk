@@ -87,6 +87,13 @@ final class Workspace {
         return prompt.runModal() == .alertSecondButtonReturn
     }
 
+    // Bind the picker through the same guards as keyboard commands. A method
+    // reference passed to Binding.init crashes Swift 6.3.3 during IR generation.
+    var toolbarTool: Tool {
+        get { tool }
+        set { switchTool(newValue) }
+    }
+
     func switchTool(_ next: Tool) {
         guard next != tool, loading == nil, next != .polygon || !readOnly, mayLeaveDrawing() else { return }
         tool = next

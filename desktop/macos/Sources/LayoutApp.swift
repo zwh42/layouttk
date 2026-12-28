@@ -221,7 +221,7 @@ struct WorkspaceView: View {
             Button("Open…", systemImage: "folder") { model.chooseFile() }.help("Open Layout")
         }
         ToolbarItem(placement: .principal) {
-            Picker("Tool", selection: Binding(get: { model.tool }, set: model.switchTool)) {
+            Picker("Tool", selection: $model.toolbarTool) {
                 ForEach(Tool.allCases.filter { !model.readOnly || $0 != .polygon }, id: \.self) { tool in
                     if model.viewport.size.width >= 630 {
                         Text(tool.title).tag(tool).help(tool.title)
