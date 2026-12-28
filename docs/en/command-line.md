@@ -84,7 +84,7 @@ With Node.js 18+, download the [npm CLI](https://github.com/zwh42/layouttk/relea
 
 With Rust installed, you can run `cargo install layouttk --locked`.
 
-On Apple Silicon macOS or Linux x86_64, the project Homebrew tap installs the prebuilt CLI and checks its SHA-256 digest.
+On macOS and Linux (ARM64 and x86_64), the project Homebrew tap installs the prebuilt CLI and checks its SHA-256 digest.
 
 ```sh
 brew tap zwh42/layouttk https://github.com/zwh42/layouttk

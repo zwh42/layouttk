@@ -21,7 +21,7 @@ python -m pip install layouttk
 python -c "import layouttk; print(layouttk.__version__)"
 ```
 
-Installation packages are available for Linux x86-64 (glibc 2.28+), Apple Silicon macOS and 64-bit x86 Windows. The test uses the standard, GIL-enabled build of CPython. For NumPy and PyTorch examples, see the [Python workflows](https://docs.rs/layouttk/0.10.0/layouttk/guides/python_workflows/).
+Prebuilt wheels support Linux (x86_64 and ARM64, glibc 2.28+), macOS (Intel and Apple silicon) and Windows x64. The test uses the standard, GIL-enabled build of CPython. For NumPy and PyTorch examples, see the [Python workflows](https://docs.rs/layouttk/0.10.0/layouttk/guides/python_workflows/).
 
 ## Create your first layout
 

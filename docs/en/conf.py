@@ -129,7 +129,7 @@ ALTERNATIVES_FAQS_EN = [
     ),
     (
         "Can AI coding agents run layouttk reliably in offline or CI environments?",
-        "Yes. The standalone CLI supports machine-readable --format json envelopes, ordered JSONL layouttk batch execution, offline command schema discovery via layouttk describe --json, built-in bilingual manuals via layouttk guide, and a bundled Agent Skill (.agents/skills/layouttk/SKILL.md). Static Linux x86_64 musl, macOS arm64, and Windows x64 archives run without Python, Rust, or network access.",
+        "Yes. The standalone CLI supports machine-readable --format json envelopes, ordered JSONL layouttk batch execution, offline command schema discovery via layouttk describe --json, built-in bilingual manuals via layouttk guide, and a bundled Agent Skill (.agents/skills/layouttk/SKILL.md). The CLI runs on Linux (static musl builds for x86_64 and ARM64), macOS (Intel and Apple silicon) and Windows x64 without Python, Rust or network access.",
     ),
 ]
 
@@ -156,7 +156,7 @@ ALTERNATIVES_FAQS_ZH = [
     ),
     (
         "AI Coding Agent 如何在离线或内网环境中稳定调用 layouttk？",
-        "独立 CLI 支持结构化 --format json 输出、JSONL 顺序批处理 layouttk batch、离线参数自省 layouttk describe --json、内置中英文手册 layouttk guide 以及随包附带的 Agent Skill（.agents/skills/layouttk/SKILL.md）。Linux x86_64 静态 musl、macOS arm64 与 Windows x64 发行包均无需 Python、Rust 或联网即可运行。",
+        "独立 CLI 支持结构化 --format json 输出、JSONL 顺序批处理 layouttk batch、离线参数自省 layouttk describe --json、内置中英文手册 layouttk guide 以及随包附带的 Agent Skill（.agents/skills/layouttk/SKILL.md）。Linux（x86_64 和 ARM64，静态链接 musl）、macOS（Intel 和 Apple 芯片）与 Windows x64 发行包均无需 Python、Rust 或联网即可运行。",
     ),
 ]
 

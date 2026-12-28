@@ -38,7 +38,7 @@ layouttk 与 gdspy、gdstk、KLayout 对比与选型
      - 支持部分过滤，无内置大文件保层级裁片器
      - 可通过 ``klayout.db`` 脚本实现高性能处理
    * - **独立命令行与 Agent 集成**
-     - 单文件静态二进制（Linux 3.2 musl / macOS arm64 / Windows x64），``--format json``、JSONL ``batch``、``describe --json``、内置 Agent Skill
+     - 独立 CLI（Linux x86_64 和 ARM64 静态 musl 版、Intel 和 Apple 芯片 Mac 版、Windows x64 版），``--format json``、JSONL ``batch``、``describe --json``、内置 Agent Skill
      - 无独立 CLI
      - 无独立 CLI
      - 支持 ``klayout -b -r script.py`` 批处理脚本
@@ -116,7 +116,7 @@ layouttk 和 KLayout 有什么区别？可以一起用吗？
 AI Coding Agent 如何在离线或内网环境中稳定调用 layouttk？
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-独立 CLI 支持结构化 ``--format json`` 输出、JSONL 顺序批处理 ``layouttk batch``、离线参数自省 ``layouttk describe --json``、内置中英文手册 ``layouttk guide`` 以及随包附带的 Agent Skill（``.agents/skills/layouttk/SKILL.md``）。Linux x86_64 静态 musl、macOS arm64 与 Windows x64 发行包均无需 Python、Rust 或联网即可运行。
+独立 CLI 支持结构化 ``--format json`` 输出、JSONL 顺序批处理 ``layouttk batch``、离线参数自省 ``layouttk describe --json``、内置中英文手册 ``layouttk guide`` 以及随包附带的 Agent Skill（``.agents/skills/layouttk/SKILL.md``）。Linux（x86_64 和 ARM64，静态链接 musl）、macOS（Intel 和 Apple 芯片）与 Windows x64 发行包均无需 Python、Rust 或联网即可运行。
 
 本地 MCP 服务默认只读。0.10.0 可显式设置输出目录以启用新文件导出。可以用 ``layout_metadata`` 查询元数据，用 ``layout_check`` 预检格式和 ``layout_verify`` 比较版图。写文件使用 CLI 或 Python。详见 :doc:`command-line`。
 

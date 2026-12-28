@@ -30,7 +30,7 @@ Generate a read-only client entry with `layouttk-mcp --root review --print-confi
 | Formats | GDSII + OASIS 1.0 with field-level `check --json` conversion preflight | GDSII only | GDSII + OASIS | GDSII, OASIS, DXF, CIF, DEF/LEF, etc. |
 | Coordinates | Exact signed 64-bit integer DBU (`dbu_nm` / `dbu_meters`); explicit `resample` / `--regrid-factor` | Float user units | Float user units | Integer DBU (`Box`) + micron `dbu` |
 | Large-file ops | Decode-time layer filter (`extract`), zero-materialization `inventory`, two-pass `clip --keep-hierarchy` with recursive array pruning | Full load | Full / partial read; no hierarchical file clipper | Fast C++ scripting via `klayout.db` |
-| Headless CLI & AI agents | Single static binary (Linux 3.2 musl, macOS arm64, Windows x64), `--format json`, JSONL `batch`, `describe --json`, bundled Agent Skill | None | None | `klayout -b -r script.py` |
+| Headless CLI & AI agents | Standalone CLI (Linux x86_64 and ARM64 with static musl, macOS Intel and Apple silicon, Windows x64), `--format json`, JSONL `batch`, `describe --json`, bundled Agent Skill | None | None | `klayout -b -r script.py` |
 | NumPy / PyTorch / images | Packed `PolygonBatch` (NumPy, PyTorch, DLPack) and pixel-aligned `raster.add_mask` / `to_mask` / PNG | Manual loops | Manual loops | Manual loops |
 | Interactive GUI / DRC / LVS | Native application with local polygon editing, layered SVG clips, report navigation and offline HTML. External DRC and LVS. | Tkinter viewer | SVG export | Full GUI viewer, editor, DRC, and LVS |
 
@@ -177,7 +177,7 @@ layout.write("die_mask.oas")
 
 - **Public PDK & photonics fixtures tested against KLayout (`klayout.db`) on every release**: SKY130 (`sky130_fd_sc_hd__inv_1`), ASAP7 (`INVx1_ASAP7_75t_R`), IHP SG13G2 (`sg13g2_inv_1`), Caravel `user_project_wrapper`, and SiEPIC openEBL MZI (`EBeam_LukasChrostowski_MZI`).
 - **Decode-time memory reduction**: On a 64-cell OASIS benchmark retaining 2,560 of 256,000 rectangles (Apple M4, 5 runs), median peak RSS dropped from **46.97 MiB** (full rewrite) to **3.20 MiB** (decode-time layer filter), with empty KLayout XOR on every cell.
-- **Cross-tool validation**: Every release runs Linux x86_64, macOS arm64, and Windows x64 wheel verification against `klayout.db`, `gdstk`, `gdspy` (Linux), `numpy`, `torch`, and `Pillow`.
+- **Cross-tool validation**: Every release runs wheel verification on Linux and macOS (x86_64 and ARM64) and Windows x64 against `klayout.db`, `gdstk`, `gdspy` (Linux), `numpy`, `torch`, and `Pillow`.
 
 ## 7. Frequently Asked Questions
 

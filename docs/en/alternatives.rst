@@ -44,7 +44,7 @@ Side-by-side comparison
      - Full read / cell-level filtering; no built-in hierarchical file clipper
      - Fast C++ engine via ``klayout.db`` scripting
    * - **Standalone CLI & AI automation**
-     - Single static binary (Linux 3.2 musl, macOS arm64, Windows x64), ``--format json``, JSONL ``batch``, ``describe --json``, bundled Agent Skill
+     - Standalone CLI (Linux x86_64 and ARM64 with static musl, macOS Intel and Apple silicon, Windows x64), ``--format json``, JSONL ``batch``, ``describe --json``, bundled Agent Skill
      - None (Python library only)
      - None (Python library only)
      - Batch scripts via ``klayout -b -r script.py``
@@ -170,9 +170,9 @@ Can AI coding agents run layouttk reliably in offline or CI environments?
 Yes. The standalone CLI supports machine-readable ``--format json`` envelopes,
 ordered JSONL ``layouttk batch`` execution, offline command schema discovery via
 ``layouttk describe --json``, built-in bilingual manuals via ``layouttk guide``,
-and a bundled Agent Skill (``.agents/skills/layouttk/SKILL.md``). Static Linux
-x86_64 musl, macOS arm64, and Windows x64 archives run without Python, Rust, or
-network access.
+and a bundled Agent Skill (``.agents/skills/layouttk/SKILL.md``). The CLI runs on Linux
+(static musl builds for x86_64 and ARM64), macOS (Intel and Apple silicon)
+and Windows x64 without Python, Rust or network access.
 
 The MCP server defaults to read-only access. It offers ``layout_metadata`` for summaries,
 ``layout_check`` for format preflight and

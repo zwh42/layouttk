@@ -69,7 +69,7 @@ Extract the full desktop archive to keep the local engine with the app. The CLI 
 
 - Install `layouttk[numpy]` for arrays, `layouttk[torch]` for tensors or `layouttk[image]` for NumPy and Pillow. For example, run `python -m pip install "layouttk[image]"`.
 - For Homebrew on macOS or Linux (x86_64 and ARM64), run `brew tap zwh42/layouttk https://github.com/zwh42/layouttk` followed by `brew install zwh42/layouttk/layouttk`.
-- Download a [wheel](https://pypi.org/project/layouttk/0.10.0/#files) for macOS or Linux (ARM64 and x86_64), or Windows x64 (glibc 2.28+). Install offline with `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl`.
+- Download a [wheel](https://pypi.org/project/layouttk/0.10.0/#files) for macOS (ARM64 or x86_64), Linux (ARM64 or x86_64, glibc 2.28+) or Windows x64. Install offline with `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl`.
 - The static Linux x86_64 CLI targets Linux 3.2+ without AVX or AVX2. CLI archives include both language guides, a command schema and the Agent Skill.
 - From the repository root, build the CLI with `cargo install --locked --path .` and the Python library with `python -m pip install .`.
 

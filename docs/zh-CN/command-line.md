@@ -92,7 +92,7 @@ layouttk query polygon changed.oas --cell WG --element 0
 
 可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 
-在 Apple Silicon macOS 和 Linux x86_64 上，项目 Homebrew tap 会校验 SHA-256 摘要并安装预编译的 CLI。
+在 macOS 和 Linux（均支持 ARM64 和 x86_64）上，项目 Homebrew tap 会校验 SHA-256 摘要并安装预编译的 CLI。
 
 ```sh
 brew tap zwh42/layouttk https://github.com/zwh42/layouttk

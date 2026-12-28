@@ -68,8 +68,8 @@
 <summary>Python 可选依赖、Homebrew、离线安装与源码构建</summary>
 
 - 数组运算可安装 `layouttk[numpy]`，张量运算可安装 `layouttk[torch]`。图像工作流用 `python -m pip install "layouttk[image]"` 安装 NumPy 和 Pillow。
-- 在 macOS 或 Linux（x86_64 和 ARM64） 上使用 Homebrew 时，先运行 `brew tap zwh42/layouttk https://github.com/zwh42/layouttk`，再运行 `brew install zwh42/layouttk/layouttk`。
-- 从 [PyPI](https://pypi.org/project/layouttk/0.10.0/#files) 下载 macOS 和 Linux（ARM64 与 x86_64）或 Windows x64（glibc 2.28+）的 wheel。用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。
+- 在 macOS 或 Linux（x86_64 和 ARM64）上使用 Homebrew 时，先运行 `brew tap zwh42/layouttk https://github.com/zwh42/layouttk`，再运行 `brew install zwh42/layouttk/layouttk`。
+- 从 [PyPI](https://pypi.org/project/layouttk/0.10.0/#files) 下载 macOS（ARM64 或 x86_64）、Linux（ARM64 或 x86_64，glibc 2.28+）或 Windows x64 的 wheel。用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。
 - Linux x86_64 静态 CLI 面向 Linux 3.2 及以上版本，无需 AVX 或 AVX2。CLI 压缩包内含中英文指南、命令参数说明和 Agent Skill。
 - 在仓库根目录运行 `cargo install --locked --path .` 构建 CLI，运行 `python -m pip install .` 构建 Python 库。
 

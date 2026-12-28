@@ -6,7 +6,7 @@
 
 - **Maintained alternative to `gdspy`**: Prebuilt CPython 3.11+ `abi3` wheels with zero required Python dependencies, covering gdspy's core drawing, path, cell, Boolean, and GDSII record workflows while adding native OASIS 1.0 and exact integer DBU coordinates.
 - **Large-file & conversion counterpart to `gdstk`**: Decode-time layer filtering (`extract`), zero-materialization `inventory`, two-pass hierarchy-preserving window clipping (`clip --keep-hierarchy` / `Layout.clip_file(..., keep_hierarchy=True)`), and field-level OASIS-to-GDSII preflight diagnostics (`check --json`).
-- **Headless companion to `KLayout`**: Single static CLI binary (Linux 3.2 musl, macOS arm64, Windows x64) and lightweight Python library for CI pipelines, containers, air-gapped servers, NumPy/PyTorch/DLPack polygon arrays, binary image-to-OASIS masks, and AI coding agents. Use KLayout for interactive GUI editing, DRC, and LVS.
+- **Headless companion to `KLayout`**: Standalone CLI (Linux x86_64 and ARM64 with static musl, macOS Intel and Apple silicon, Windows x64) and lightweight Python library for CI pipelines, containers, air-gapped servers, NumPy/PyTorch/DLPack polygon arrays, binary image-to-OASIS masks, and AI coding agents. Use KLayout for interactive GUI editing, DRC, and LVS.
 
 Core model invariants: coordinates are signed 64-bit integer database units (`i64` DBU), `dbu_nm` is one DBU in nanometres, and layers are explicit `(layer, datatype)` pairs. `Cell.region()` returns merged placed material; `PolygonBatch.from_layout()` returns local stored polygons.
 
