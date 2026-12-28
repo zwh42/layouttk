@@ -307,7 +307,9 @@ class _Drawing:
             if name not in known:
                 raise ValueError(f"unresolved cell reference {name!r}")
             elements[name] = layout.elements(name)
-            deps[name] = {t for e in elements[name] for t in _uses(e)}
+            # Keep the first occurrence of each dependency. Set iteration can
+            # reorder SVG definitions across processes with different hash seeds.
+            deps[name] = tuple(dict.fromkeys(t for e in elements[name] for t in _uses(e)))
             stack.extend(deps[name])
         try:
             order = list(TopologicalSorter(deps).static_order())
@@ -349,7 +351,7 @@ class _Drawing:
                 for e in elements[name]
                 if shape_of(e)["kind"] == "reference"
             ]
-            for scale in by_name[name]:
+            for scale in sorted(by_name[name]):
                 for ref in refs:
                     key = target_key(ref, scale)
                     if key not in variants:
@@ -732,7 +734,7 @@ def write_svg_clip(layout, path, *, cell, window, layers=None, labels=True,
 
 def write_svg(layout, path, *, cell=None, **options):
     """Write a UTF-8 drawing to path."""
-    Path(path).write_text(to_svg(layout, cell, **options), encoding="utf-8")
+    Path(path).write_text(to_svg(layout, cell, **options), encoding="utf-8", newline="\n")
 
 
 # Numbered presets follow the fill families in gdspy's layout viewer.
@@ -977,4 +979,4 @@ def write_viewer(
         .replace("<!--@layers-->", "".join(layers))
     )
     document = shell.replace("<!--@drawing-->", tostring(drawing.svg, encoding="unicode"))
-    Path(path).write_text(document, encoding="utf-8")
+    Path(path).write_text(document, encoding="utf-8", newline="\n")

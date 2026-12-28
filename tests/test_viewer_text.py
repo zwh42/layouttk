@@ -1,5 +1,8 @@
 """Polygon font and portable SVG/HTML rendering on an integer layout grid."""
 
+import os
+import subprocess
+import sys
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -302,3 +305,34 @@ def test_html_viewer_keeps_far_cells_local_and_preserves_array_vectors(tmp_path)
     assert 'data-view="-145 -1345 3190 1490"' in html
     assert [layout.elements(c) for c in layout.cell_names] == before
     assert f'points="{o},{-o} ' in to_svg(layout, cell="FAR")
+
+
+def test_export_order_is_independent_of_python_hash_seed(tmp_path):
+    layout = Layout()
+    layout.add_cell("TOP")
+    for x, name in enumerate(("pad", "wire", "port", "via", "pin", "label")):
+        layout.add_cell(name)
+        layout.add_polygon(name, (x, 0), [(0, 0), (8, 0), (8, 8)])
+        layout.add_reference("TOP", name, (10 * x, 0))
+    source = tmp_path / "input.oas"
+    layout.write(source)
+    script = """
+from layouttk import Layout, write_svg, write_viewer
+import sys
+layout = Layout.read(sys.argv[1])
+write_svg(layout, sys.argv[2], cell="TOP")
+write_viewer(layout, sys.argv[3], cell="TOP")
+"""
+
+    def render(seed):
+        files = [tmp_path / f"{seed}.{ext}" for ext in ("svg", "html")]
+        subprocess.run(
+            [sys.executable, "-c", script, source, *files],
+            env={**os.environ, "PYTHONHASHSEED": str(seed)},
+            check=True,
+        )
+        return [p.read_bytes() for p in files]
+
+    svg, html = render(1)
+    assert [svg, html] == render(2)
+    assert b"\r\n" not in html
