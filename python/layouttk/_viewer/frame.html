@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title><!--@cell--> · layouttk</title>
+<style>/*@styles*/</style>
+</head>
+<body>
+<header>
+  <button id="panel" aria-label="Layers" aria-controls="sidebar" aria-expanded="true" data-tip="Layers">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M8 3v14"/></svg>
+  </button>
+  <div class="brand"><!--@brand--></div>
+  <h1 dir="auto" id="cell-title"><!--@cell--></h1>
+  <label id="language-label">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/></svg>
+    <select id="language" aria-label="Language" data-tip="Language">
+      <option value="system" data-i18n="System">System</option>
+      <option value="en" lang="en">English</option>
+      <option value="zh-CN" lang="zh-CN">简体中文</option>
+    </select>
+  </label>
+</header>
+<aside id="sidebar">
+  <!--@navigator-->
+  <div class="layers-top">
+    <h2 data-i18n="Layers">Layers</h2><span id="layer-count"></span>
+    <button id="show" data-i18n="All">All</button>
+    <button id="hide" data-i18n="None">None</button>
+  </div>
+  <div class="filter">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="m13 13 4 4"/></svg>
+    <input id="find" type="search" placeholder="Find layers" aria-label="Find layers" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="layer-list">
+    <div id="no-layers" hidden data-i18n="No matching layers">No matching layers</div>
+    <!--@layers-->
+  </div>
+  <div class="appearance">
+    <label for="opacity" data-i18n="Fill">Fill</label>
+    <input id="opacity" type="range" min="5" max="100" step="5" value="35" data-tip="Fill opacity">
+    <output id="amount" for="opacity">35%</output>
+    <div class="overlays">
+      <label><input id="edges" type="checkbox" checked><span data-i18n="Edges">Edges</span></label>
+      <label><input id="labels" type="checkbox" checked><span data-i18n="Labels">Labels</span></label>
+    </div>
+  </div>
+  <div class="grid-step"><span data-i18n="Grid step">Grid step</span><span id="dbu"></span></div>
+</aside>
+<main>
+  <div class="tools" role="group" aria-label="View tools" data-tip="View tools">
+    <button id="pan" aria-pressed="true" data-tip="Drag to pan">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3"/></svg>
+      <span data-i18n="Pan">Pan</span>
+    </button>
+    <button id="measure" aria-pressed="false" data-tip="Measure two points (M)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m2 13 11-11 5 5L7 18zM5 10l2 2m1-5 2 2m1-5 2 2"/></svg>
+      <span data-i18n="Measure">Measure</span>
+    </button>
+    <button id="box-zoom" aria-pressed="false" data-tip="Zoom to a rectangle (Shift-drag)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="12" height="12" rx="2" stroke-dasharray="3 3"/><path d="m14 14 4 4M5.5 8.5h6M8.5 5.5v6"/></svg>
+      <span data-i18n="Box zoom">Box zoom</span>
+    </button>
+    <button id="region" aria-pressed="false" data-tip="Select DBU bounds (R)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 1.75V15h13.25M1.75 5H15v13.25M8 11h3V8"/></svg>
+      <span data-i18n="Select area">Select area</span>
+    </button>
+    <div class="zoom">
+      <button id="out" data-tip="Zoom out" aria-label="Zoom out">−</button>
+      <button id="fit" data-tip="Fit cell (F)" data-i18n="Fit">Fit</button>
+      <button id="in" data-tip="Zoom in" aria-label="Zoom in">+</button>
+    </div>
+  </div>
+  <div id="stage">
+    <!--@drawing-->
+    <div id="scale" aria-hidden="true"></div>
+  </div>
+  <section id="bounds" hidden>
+    <label for="window" data-i18n="Area · DBU">Area · DBU</label>
+    <input id="window" placeholder="x0, y0, x1, y1" readonly spellcheck="false">
+    <button id="copy" data-i18n="Copy bounds">Copy bounds</button>
+    <button id="agent" data-i18n="Copy MCP" data-tip="Copy arguments for layout_svg without the file path">Copy MCP</button>
+    <button id="clear" data-tip="Clear area" aria-label="Clear area">×</button>
+    <textarea id="fallback" aria-label="Copy with Ctrl+C or Cmd+C" readonly hidden></textarea>
+  </section>
+  <footer><output id="status" aria-live="polite">Ready</output><span id="point"></span></footer>
+</main>
+<script>/*@script*/</script>
+</body>
+</html>

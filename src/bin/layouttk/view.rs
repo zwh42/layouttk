@@ -79,7 +79,7 @@ pub(super) enum Command {
     },
     /// Export a self-contained HTML preview with layer controls for a browser.
     #[command(
-        after_help = "Example: layouttk view html chip.oas chip.html --cell TOP\nOpen the file locally. Styles and layer toggles are included in the file."
+        after_help = "Example: layouttk view html chip.oas chip.html --cell TOP\nOpen the file locally. Filter layers, measure distances and press R to select DBU bounds for SVG export."
     )]
     Html(Drawing),
     /// Export an embeddable SVG group, optionally for one stored element.
@@ -121,6 +121,40 @@ fn xml(text: &str) -> String {
 enum Draw {
     Polygon(Vec<Point>),
     Label(Point, String),
+}
+
+const PALETTE: [&str; 6] = [
+    "#58abe8", "#f49a51", "#91c567", "#e890c6", "#e5d36b", "#62d3c8",
+];
+
+/// Share the offline UI with Python, but stream the flat drawing directly to
+/// the atomic output file instead of retaining another copy of every polygon.
+fn viewer_controls(
+    out: &mut impl Write,
+    escaped_cell: &str,
+    layers: &BTreeMap<Layer, Vec<Draw>>,
+) -> std::io::Result<&'static str> {
+    const FRAME: &str = include_str!("../../../python/layouttk/_viewer/frame.html");
+    const STYLES: &str = include_str!("../../../python/layouttk/_viewer/style.css");
+    const BRAND: &str = include_str!("../../../python/layouttk/_viewer/brand.svg");
+    let (head, rest) = FRAME.split_once("<!--@layers-->").expect("layer list slot");
+    let (stage, footer) = rest.split_once("<!--@drawing-->").expect("drawing slot");
+    let header = head
+        .replace("/*@styles*/", STYLES)
+        .replace("<!--@brand-->", BRAND)
+        .replace("<!--@navigator-->", "")
+        .replace("<!--@cell-->", escaped_cell);
+    out.write_all(header.as_bytes())?;
+    for (i, tag) in layers.keys().enumerate() {
+        let (n, d) = (tag.number, tag.datatype);
+        let color = PALETTE[i % PALETTE.len()];
+        writeln!(
+            out,
+            r#"<div class="layer" data-layer="{n}-{d}"><label><input type="checkbox" checked value="{n}-{d}"> {n}/{d}</label><input type="color" aria-label="Color {n}/{d}" value="{color}"></div>"#
+        )?;
+    }
+    out.write_all(stage.as_bytes())?;
+    Ok(footer)
 }
 
 fn render(
@@ -184,34 +218,28 @@ fn render(
     let cell = xml(&drawing.cell);
     write_file(&drawing.output, |file| {
         let mut out = BufWriter::new(file);
-        if matches!(format, Format::Html) {
-            writeln!(
-                out,
-                "<!doctype html><html lang=en><meta charset=utf-8><title>{cell} · layouttk</title>"
-            )?;
-            writeln!(
-                out,
-                "<style>body{{font:16px system-ui;background:#101923;color:#e7eef3;margin:1rem}}svg{{display:block;width:100%;height:80vh;background:#18242f;border:1px solid #435260}}label{{margin-right:1em}}</style><h1>{cell}</h1><p>Grid step: {} nm</p><fieldset><legend>Visible layers</legend>",
-                layout.dbu_meters * 1e9
-            )?;
-            for tag in by_layer.keys() {
-                writeln!(
-                    out,
-                    "<label><input type=checkbox checked value=\"{}-{}\"> {}/{}</label>",
-                    tag.number, tag.datatype, tag.number, tag.datatype
-                )?;
-            }
-            writeln!(out, "</fieldset>")?;
-        }
+        let html = matches!(format, Format::Html);
+        let footer = if html {
+            Some(viewer_controls(&mut out, &cell, &by_layer)?)
+        } else {
+            None
+        };
         if matches!(format, Format::Fragment) {
             writeln!(
                 out,
                 "<g xmlns=\"http://www.w3.org/2000/svg\" data-cell-name=\"{cell}\">"
             )?;
         } else {
+            let mut attrs = String::new();
+            if html {
+                attrs = format!(
+                    r#" id="drawing" tabindex="0" aria-label="{cell}" data-dbu-meters="{}" data-origin-x="{}" data-origin-y="{}""#,
+                    layout.dbu_meters, lo.x, hi.y
+                );
+            }
             writeln!(
                 out,
-                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{} {} {} {}\" role=\"img\"><title>{cell}</title>",
+                "<svg{attrs} xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{} {} {} {}\" role=\"img\"><title>{cell}</title>",
                 -margin,
                 -margin,
                 width + 2 * margin,
@@ -228,11 +256,8 @@ fn render(
                 )
             }
         };
-        let palette = [
-            "#58abe8", "#f49a51", "#91c567", "#e890c6", "#e5d36b", "#62d3c8",
-        ];
         for (i, (tag, shapes)) in by_layer.into_iter().enumerate() {
-            let color = palette[i % palette.len()];
+            let color = PALETTE[i % PALETTE.len()];
             writeln!(
                 out,
                 "<g data-layer=\"{}-{}\" fill=\"{color}\"><title>{}/{}</title>",
@@ -266,12 +291,23 @@ fn render(
         if matches!(format, Format::Fragment) {
             writeln!(out, "</g>")?;
         } else {
+            if html {
+                writeln!(
+                    out,
+                    r##"<line id="ruler" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke" visibility="hidden" pointer-events="none"/>
+<rect id="zoom-selection" fill="#67d1de" fill-opacity=".15" stroke="#67d1de" stroke-dasharray="4 2" vector-effect="non-scaling-stroke" visibility="hidden" pointer-events="none"/>"##
+                )?;
+            }
             writeln!(out, "</svg>")?;
         }
-        if matches!(format, Format::Html) {
-            writeln!(
-                out,
-                "<script>for(const input of document.querySelectorAll('input[type=checkbox]'))input.addEventListener('change',()=>{{for(const layer of document.querySelectorAll('g[data-layer]'))if(layer.dataset.layer===input.value)layer.style.display=input.checked?'':'none';}});</script></html>"
+        if let Some(footer) = footer {
+            out.write_all(
+                footer
+                    .replace(
+                        "/*@script*/",
+                        include_str!("../../../python/layouttk/_viewer/viewer.js"),
+                    )
+                    .as_bytes(),
             )?;
         }
         out.flush()?;

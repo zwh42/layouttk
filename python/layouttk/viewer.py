@@ -677,192 +677,6 @@ def write_svg(layout, path, *, cell=None, **options):
     Path(path).write_text(to_svg(layout, cell, **options), encoding="utf-8")
 
 
-_VIEWER_CSS = """
-:root {color-scheme:dark;font:15px/1.45 system-ui,sans-serif;color:#ecf2f6;background:#161c20}
-* {box-sizing:border-box}
-body {margin:0;display:grid;grid-template-columns:minmax(14rem,19rem) 1fr;height:100dvh}
-aside {overflow:auto;padding:1rem;border-right:1px solid #41494d}
-h1 {font-size:1.2rem;margin:0 0 1rem} h2 {font-size:1rem;margin:1.5rem 0 .5rem}
-button,select,input {font:inherit;accent-color:#67d1de}
-button,select {padding:.3rem .5rem;background:#283237;color:inherit;border:1px solid #657176;border-radius:4px}
-button {cursor:pointer} button[aria-pressed=true] {background:#29606a}
-.controls {display:flex;gap:.4rem;flex-wrap:wrap;margin:.6rem 0}
-.field {display:grid;grid-template-columns:4rem 1fr;gap:.5rem;margin:.4rem 0;align-items:center}
-select {min-width:0} .layer {display:grid;grid-template-columns:1fr 2.2rem 5.6rem;gap:.3rem;margin:.3rem 0;align-items:center}
-input[type=color] {width:2rem;height:2rem;padding:0} small {color:#b6c6cb}
-main {min-width:0;min-height:0;display:flex;flex-direction:column}
-#drawing {width:100%;height:100%;flex:1;min-height:0;touch-action:none;background:#10171b;cursor:grab}
-#drawing.crosshair {cursor:crosshair}
-output {padding:.5rem 1rem;background:#20282d;font-variant-numeric:tabular-nums}
-@media(max-width:650px) {body{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{max-height:35dvh;border-bottom:1px solid #41494d}.layer{max-width:24rem}}
-"""
-
-_VIEWER_SCRIPT = """
-const byId = id => document.getElementById(id);
-const svg = byId('drawing'), ns = svg.namespaceURI;
-const cell = byId('cell'), depth = byId('depth'), root = byId('root-cell');
-const line = byId('ruler'), status = byId('status');
-const dbu = Number(svg.dataset.dbuMeters), cache = byId('depth-cache');
-const point = (x, y) => new DOMPoint(x, y);
-const scenePoint = e => point(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-const viewBox = () => ['x','y','width','height'].map(k => svg.viewBox.baseVal[k]);
-const setView = v => svg.setAttribute('viewBox', v.join(' '));
-const fmt = n => Number(n.toPrecision(7)).toString();
-function fit() { setView(cell.selectedOptions[0].dataset.view.split(' ').map(Number)); }
-function limited(id, n) {
-  const key = id + '-depth-' + n;
-  if (byId(key)) return key;
-  const group = byId(id).cloneNode(true);
-  group.id = key;
-  for (const ref of group.querySelectorAll('use[data-cell]')) {
-    const child = ref.dataset.cell;
-    ref.setAttribute('href', '#' + (n === 0 ? 'box-' + child : limited(child, n - 1)));
-  }
-  cache.append(group);
-  return key;
-}
-let start = null, drag = null, mode = 'pan';
-const selection = byId('zoom-selection');
-function resetRuler() { start = null; line.setAttribute('visibility','hidden'); status.textContent = 'Ready'; }
-function selectCell() {
-  cache.replaceChildren();
-  const id = cell.value, n = depth.value;
-  root.setAttribute('href','#' + (n === '' ? id : limited(id, Number(n))));
-  svg.setAttribute('aria-label',cell.selectedOptions[0].textContent);
-  resetRuler();
-}
-cell.onchange = () => { selectCell(); fit(); };
-depth.onchange = selectCell;
-byId('fit').onclick = fit;
-function zoom(factor, at) {
-  const [x,y,w,h] = viewBox();
-  at ??= point(x + w/2, y + h/2);
-  setView([at.x + (x-at.x)*factor, at.y + (y-at.y)*factor, w*factor, h*factor]);
-}
-byId('in').onclick = () => zoom(0.8);
-byId('out').onclick = () => zoom(1.25);
-svg.addEventListener('wheel', e => {
-  e.preventDefault(); zoom(Math.exp(Math.sign(e.deltaY) * 0.15),scenePoint(e));
-}, {passive:false});
-function setMode(next) {
-  mode = next; resetRuler();
-  byId('measure').setAttribute('aria-pressed',String(mode === 'measure'));
-  byId('box-zoom').setAttribute('aria-pressed',String(mode === 'box'));
-  svg.classList.toggle('crosshair',mode !== 'pan');
-  if (mode === 'measure') status.textContent = 'Select the first point';
-  if (mode === 'box') status.textContent = 'Drag a rectangle to zoom';
-}
-byId('measure').onclick = () => setMode(mode === 'measure' ? 'pan' : 'measure');
-byId('box-zoom').onclick = () => setMode(mode === 'box' ? 'pan' : 'box');
-function ruler(p) {
-  line.setAttribute('x1',start.x); line.setAttribute('y1',start.y);
-  line.setAttribute('x2',p.x); line.setAttribute('y2',p.y);
-  line.setAttribute('visibility','visible');
-  const dx = p.x-start.x, dy = start.y-p.y, distance = Math.hypot(dx,dy);
-  status.textContent = fmt(distance) + ' DBU · ' + fmt(distance*dbu*1e6) +
-    ' µm · Δx ' + fmt(dx) + ' · Δy ' + fmt(dy);
-}
-svg.addEventListener('pointerdown',e => {
-  if (e.button !== 0) return;
-  if (mode === 'measure') {
-    const p = scenePoint(e);
-    if (start) { ruler(p); start=null; } else { start=p; ruler(p); }
-  } else {
-    drag = {x:e.clientX,y:e.clientY,box:viewBox(),matrix:svg.getScreenCTM().inverse(),
-            select:mode === 'box' || e.shiftKey};
-    svg.setPointerCapture(e.pointerId);
-  }
-});
-svg.addEventListener('pointermove',e => {
-  if (drag) {
-    const a = point(drag.x,drag.y).matrixTransform(drag.matrix);
-    const b = point(e.clientX,e.clientY).matrixTransform(drag.matrix);
-    if (drag.select) {
-      selection.setAttribute('x',Math.min(a.x,b.x)); selection.setAttribute('y',Math.min(a.y,b.y));
-      selection.setAttribute('width',Math.abs(b.x-a.x)); selection.setAttribute('height',Math.abs(b.y-a.y));
-      selection.setAttribute('visibility','visible');
-    } else {
-      const [x,y,w,h] = drag.box; setView([x+a.x-b.x,y+a.y-b.y,w,h]);
-    }
-  } else if (mode === 'measure' && start) ruler(scenePoint(e));
-});
-function endDrag() { drag=null; selection.setAttribute('visibility','hidden'); }
-svg.addEventListener('pointerup',e => {
-  if (drag?.select && Math.abs(e.clientX-drag.x) >= 4 && Math.abs(e.clientY-drag.y) >= 4) {
-    const a = point(drag.x,drag.y).matrixTransform(drag.matrix), b = scenePoint(e);
-    setView([Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(a.x-b.x),Math.abs(a.y-b.y)]);
-  }
-  endDrag();
-});
-svg.addEventListener('lostpointercapture',endDrag);
-svg.addEventListener('pointercancel',endDrag);
-// A browser retargets events on SVG use instances to their outermost use.
-// Walk their source definitions in reverse paint order to identify a hit.
-function inspect(node, p, cellName) {
-  const transform = node.transform?.baseVal.consolidate()?.matrix;
-  if (transform) p = p.matrixTransform(transform.inverse());
-  if (node.tagName === 'use') {
-    const id = node.getAttribute('href').slice(1);
-    return inspect(byId(id),point(p.x - node.x.baseVal.value, p.y - node.y.baseVal.value),cellName);
-  }
-  if (node.tagName === 'g') {
-    cellName = node.dataset.cellName || cellName;
-    for (let i=node.children.length-1; i>=0; --i) {
-      const hit = inspect(node.children[i],p,cellName);
-      if (hit) return hit;
-    }
-    return;
-  }
-  const tag = node.dataset.layer;
-  if (!tag || svg.style.getPropertyValue('--'+node.getAttribute('class')+'-display') === 'none') return;
-  let hit;
-  if (node.tagName === 'text') {
-    const b = node.getBBox();
-    hit = p.x >= b.x && p.y >= b.y && p.x <= b.x+b.width && p.y <= b.y+b.height;
-  } else if (node.tagName === 'polyline') hit = node.isPointInStroke(p);
-  else hit = node.isPointInFill(p);
-  if (!hit) return;
-  const detail = node.points ? ' · '+node.points.numberOfItems+' vertices' :
-    node.tagName === 'text' ? ' · '+node.textContent : '';
-  return cellName+' · '+node.tagName+' · layer '+tag+detail;
-}
-svg.addEventListener('dblclick', e => {
-  if (mode !== 'pan') return;
-  const p = scenePoint(e);
-  status.textContent = inspect(root,point(p.x,-p.y),'') || 'No shape at this point';
-});
-svg.addEventListener('keydown',e => {
-  if (e.key === 'Escape') { endDrag(); setMode('pan'); return; }
-  if (e.key === '+' || e.key === '=') zoom(0.8);
-  else if (e.key === '-') zoom(1.25);
-  else if (e.key === 'Home') fit();
-  else {
-    const shifts = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
-    if (!(e.key in shifts)) return;
-    const [x,y,w,h] = viewBox(), [dx,dy] = shifts[e.key];
-    setView([x+dx*w/10,y+dy*h/10,w,h]);
-  }
-  e.preventDefault();
-});
-for (const row of document.querySelectorAll('.layer')) {
-  const layer = row.dataset.layer, [show,color,pattern] = row.querySelectorAll('input, select');
-  function update() {
-    svg.style.setProperty('--'+layer+'-display',show.checked ? 'inline' : 'none');
-    svg.style.setProperty('--'+layer+'-color',color.value);
-    const outline = pattern.value === 'outline';
-    const fill = pattern.value === 'solid' ? color.value : outline ? 'none' : 'url(#'+layer+'-'+pattern.value.replaceAll(' ','-')+')';
-    svg.style.setProperty('--'+layer+'-fill',fill);
-    svg.style.setProperty('--'+layer+'-edge',outline ? color.value : 'none');
-    svg.style.setProperty('--'+layer+'-wire',outline ? color.value : fill);
-    if (outline) svg.style.removeProperty('--'+layer+'-wire-filter');
-    else svg.style.setProperty('--'+layer+'-wire-filter','none');
-  }
-  row.addEventListener('input',update); row.addEventListener('change',update); update();
-}
-selectCell();
-"""
-
-
 # Numbered presets follow the fill families in gdspy's layout viewer.
 _PATTERNS = (
     "dense dots",
@@ -916,7 +730,12 @@ def _pattern_tiles(defs, lid, pitch, color):
 
 def _viewer_outlines(drawing, pitch):
     for shape in drawing.defs.iter():
+        # Browser SVG <use> instances inherit variables, while descendant
+        # selectors may stop at the reference boundary.
+        if shape.tag == "text" and "data-layer" in shape.attrib:
+            shape.set("display", f"var(--labels-display, {shape.get('display')})")
         if shape.tag in ("polygon", "circle") and "data-layer" in shape.attrib:
+            shape.set("fill-opacity", "var(--opacity, .35)")
             shape.set("stroke", f"var(--{shape.get('class')}-edge, none)")
             shape.set("vector-effect", "non-scaling-stroke")
     # For a PATH, its fabrication width is already the SVG stroke. Subtract
@@ -975,6 +794,9 @@ def write_viewer(
     patterns accepts names or gdspy indices 0 through 9. The 'default' key
     supplies a fallback color or pattern. max_instances bounds each cell's
     rendered instance count. The viewer names distances in DBU and micrometres.
+    Press R to copy bounds for desktop SVG export. MCP arguments use two
+    DBU corners and the visible pairs, without a path. Layer visibility and
+    hierarchy depth are display controls, not a way to redact the HTML.
     """
     drawing = _Drawing(
         layout,
@@ -1026,7 +848,7 @@ def write_viewer(
     cells = "".join(options)
     # A traversal may descend at most once through each cell in the DAG.
     count = len(drawing.ids)
-    depth_options = ['<option value="">All</option>']
+    depth_options = ['<option value="" data-i18n="All levels">All levels</option>']
     for i in range(count):
         selected = (
             " selected" if depth is not None and i == min(depth, count - 1) else ""
@@ -1069,17 +891,30 @@ def write_viewer(
             f'<input type="color" aria-label="Color {label}" value="{color}">'
             f'<select aria-label="Pattern {label}">{pattern_options}</select></div>'
         )
-    svg = tostring(drawing.svg, encoding="unicode")
-    document = f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(_xml_text(drawing.cell))} · Layout viewer</title><style>{_VIEWER_CSS}</style></head><body>
-<aside><h1>Layout viewer</h1>
-<label class="field">Cell <select id="cell" aria-label="Cell">{cells}</select></label>
-<label class="field">Depth <select id="depth" aria-label="Depth">{"".join(depth_options)}</select></label>
-<div class="controls"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button>
-<button id="fit">Fit</button><button id="box-zoom" aria-pressed="false">Box zoom</button><button id="measure" aria-pressed="false">Measure</button></div>
-<small>Drag to pan. Scroll to zoom or Shift-drag a rectangle. Double-click a shape to inspect it. Measure between two points.</small>
-<h2>Layers</h2>{"".join(layers)}</aside>
-<main>{svg}<output id="status" aria-live="polite">Ready</output></main>
-<script>{_VIEWER_SCRIPT}</script></body></html>"""
+    navigator = (
+        '<div class="navigator">'
+        '<label class="field"><span data-i18n="Cell">Cell</span>'
+        f'<select id="cell" aria-label="Cell" data-tip="Cell">{cells}</select></label>'
+        '<label class="field"><span data-i18n="Depth">Depth</span>'
+        f'<select id="depth" aria-label="Depth" data-tip="Depth">{"".join(depth_options)}</select></label>'
+        '</div>'
+    )
+    # Both renderers use this offline shell. All markup outside the fixed
+    # placeholders is trusted code. Substitute the escaped drawing last so
+    # large layouts are copied only once when assembling the HTML.
+    assets = Path(__file__).with_name("_viewer")
+
+    def asset(name):
+        return (assets / name).read_text(encoding="utf-8")
+
+    shell = (
+        asset("frame.html")
+        .replace("/*@styles*/", asset("style.css"))
+        .replace("/*@script*/", asset("viewer.js"))
+        .replace("<!--@brand-->", asset("brand.svg"))
+        .replace("<!--@cell-->", escape(_xml_text(drawing.cell)))
+        .replace("<!--@navigator-->", navigator)
+        .replace("<!--@layers-->", "".join(layers))
+    )
+    document = shell.replace("<!--@drawing-->", tostring(drawing.svg, encoding="unicode"))
     Path(path).write_text(document, encoding="utf-8")

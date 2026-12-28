@@ -187,6 +187,10 @@ public sealed partial class LayoutCanvas : FrameworkElement
         rendered = view;
         drawing = new DrawingGroup();
         using var pen = drawing.Open();
+        // Keep large floorplan fills faint regardless of zoom, like the AppKit canvas.
+        double wide = bounds is { Length: 4 } b ? (double)((decimal)b[2] - b[0]) * 0.65 / view.Scale : double.PositiveInfinity;
+        double tall = bounds is { Length: 4 } h ? (double)((decimal)h[3] - h[1]) * 0.65 / view.Scale : double.PositiveInfinity;
+        var occupied = new HashSet<(int, int)>();
         // Paint lower layers last, then labels. Picking visits the reverse order.
         foreach (var item in frame.Items.OrderBy(i => i.Kind == "text")
             .ThenByDescending(i => i.Layer[0]).ThenByDescending(i => i.Layer[1]))
@@ -198,11 +202,7 @@ public sealed partial class LayoutCanvas : FrameworkElement
             Geometry geometry;
             if (item.Kind == "text")
             {
-                var label = Text(item.Text is { Length: > 120 } value ? value[..120] + "…" : item.Text ?? "", ink.Label);
-                var rect = new Rect(start.X + 2, start.Y - label.Height, label.Width + 5, label.Height);
-                pen.DrawRectangle(Backdrop, null, rect);
-                pen.DrawText(label, rect.TopLeft);
-                geometry = new RectangleGeometry(rect);
+                geometry = DrawLabel(pen, view, start, item.Text ?? "", ink, occupied);
             }
             else
             {
@@ -216,7 +216,9 @@ public sealed partial class LayoutCanvas : FrameworkElement
                 polygon.Freeze();
                 geometry = polygon;
                 var proxy = item.Kind == "proxy";
-                pen.DrawGeometry(proxy ? ink.Proxy : ink.Fill, proxy ? ink.Dashed : ink.Outline, geometry);
+                var box = geometry.Bounds;
+                bool floorplan = box.Width > wide && box.Height > tall;
+                pen.DrawGeometry(proxy || floorplan ? ink.Proxy : ink.Fill, proxy ? ink.Dashed : ink.Outline, geometry);
             }
             var shape = new Shape(geometry, item);
             if (previous != null && previous.Path == item.Path && previous.Cell == item.Cell
@@ -236,6 +238,38 @@ public sealed partial class LayoutCanvas : FrameworkElement
         }
         if (previous != null && selected == null) SelectionChanged?.Invoke(null);
         InvalidateVisual();
+    }
+
+    private Geometry DrawLabel(DrawingContext pen, View view, Point anchor, string text, Ink ink,
+                               HashSet<(int, int)> occupied)
+    {
+        // Keep every anchor selectable, even when two labels would overlap.
+        pen.DrawEllipse(ink.Label, null, anchor, 1.75, 1.75);
+        var hit = new Rect(anchor.X - 3, anchor.Y - 3, 6, 6);
+        if (text.Length == 0 || anchor.X < 0 || anchor.Y < 19 || anchor.X > view.Width || anchor.Y > view.Height)
+            return new RectangleGeometry(hit);
+
+        int limit = view.Scale * nm > 150 ? 14 : 36;
+        if (text.Length > limit)
+        {
+            int end = char.IsHighSurrogate(text[limit - 2]) ? limit - 2 : limit - 1;
+            text = text[..end] + "…";
+        }
+        var label = Text(text.ReplaceLineEndings(" "), ink.Label);
+        var box = new Rect(anchor.X + 3, anchor.Y - label.Height - 4, label.Width + 6, label.Height + 2);
+        if (box.Right > view.Width) return new RectangleGeometry(hit);
+        int x0 = (int)(box.Left / 20), x1 = (int)((box.Right + 4) / 20);
+        int y0 = (int)(box.Top / 18), y1 = (int)((box.Bottom + 3) / 18);
+        for (int x = x0; x <= x1; ++x)
+            for (int y = y0; y <= y1; ++y)
+                if (occupied.Contains((x, y))) return new RectangleGeometry(hit);
+        for (int x = x0; x <= x1; ++x)
+            for (int y = y0; y <= y1; ++y) occupied.Add((x, y));
+
+        pen.DrawRectangle(Backdrop, null, box);
+        pen.DrawText(label, box.TopLeft + new Vector(3, 1));
+        return new GeometryGroup { FillRule = FillRule.Nonzero,
+            Children = { new RectangleGeometry(hit), new RectangleGeometry(box) } };
     }
 
     private MatrixTransform DrawingTransform()
@@ -306,7 +340,11 @@ public sealed partial class LayoutCanvas : FrameworkElement
             var rect = new Rect(view.Screen(new(boxDbu[0], boxDbu[1])),
                                 view.Screen(new(boxDbu[2], boxDbu[3])));
             var border = new Pen(Brushes.White, 1.5) { DashStyle = DashStyles.Dash };
-            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(38, 85, 217, 246)), border, rect);
+            var mask = new GeometryGroup { FillRule = FillRule.EvenOdd,
+                Children = { new RectangleGeometry(new Rect(RenderSize)), new RectangleGeometry(rect) } };
+            dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), null, mask);
+            dc.DrawRectangle(null, new Pen(Backdrop, 3), rect);
+            dc.DrawRectangle(null, border, rect);
             var width = Length((double)((decimal)boxDbu[2] - boxDbu[0]));
             var height = Length((double)((decimal)boxDbu[3] - boxDbu[1]));
             var label = Text($"{width} × {height}  ·  SVG", Brushes.White);

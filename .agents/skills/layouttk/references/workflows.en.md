@@ -102,3 +102,7 @@ layouttk view svg chip.oas selected.svg --cell TOP --window=190,90,350,150 --lay
 ```
 
 Expect two cells, one reference, two stored shapes and one text across three pairs. The SVG contains one path on 67/20 and one label on 67/21. It excludes 20/0. In the desktop app use Ctrl/⌘+Shift+L, select both pairs, then Ctrl/⌘+J with the same bounds. To plan with MCP, call `layout_scan` and `layout_svg` with `read_layers=true`, `layers=[[67,20],[67,21]]` and `svg_window=[[190,90],[350,150]]`. Reject differing input hashes. Only a server launched with an output root can create a new SVG.
+
+### From a local HTML selection
+
+In the source preview, run `layouttk view html chip.oas review.html --cell TOP`. Open it locally, enter `67/20 67/21` in the layer filter and press Enter. Press R and drag across the port. **Copy bounds** gives four DBU integers for the same desktop cell. **Copy MCP** gives two corners, visible pairs, the cell and, if text is hidden, `labels=false`. Confirm the approved input and its digest before adding `path` and calling `layout_svg`. To share only that region, export a new SVG. Hidden data stays in the HTML.

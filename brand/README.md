@@ -9,6 +9,7 @@ it visible down to 16 px. The wordmark is drawn as paths and needs no font.
 | Light background | [Lockup](lockup-light.svg) · [Mark](mark-light.svg) |
 | Dark background | [Lockup](lockup-dark.svg) · [Mark](mark-dark.svg) |
 | Desktop | [Square source](app.svg) · PNG for macOS, rounded PNG and ICO for Linux and Windows |
+| Offline viewer | [Adaptive lockup](../python/layouttk/_viewer/brand.svg) using the surrounding text color |
 | Documentation and links | [Favicon](favicon.png) · [Banner](banner.jpg) · [Social card](social.svg) |
 
 To regenerate with Node.js 18+, ImageMagick 7 and the release CLI, run from

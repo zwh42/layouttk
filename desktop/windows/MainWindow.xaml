@@ -7,6 +7,7 @@
         AllowDrop="True" Drop="OnDrop" Loaded="OnLoaded"
         PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource Action}"/>
         <BooleanToVisibilityConverter x:Key="BoolVisibility"/>
         <Style x:Key="Heading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14"/>
@@ -25,10 +26,14 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <WrapPanel Margin="12,6" Visibility="{Binding ElementName=Workspace, Path=Visibility}">
-            <Button x:Name="NewButton" Content="{local:Tr '_New'}" Click="NewClicked" ToolTip="{local:Tr 'Blank TOP cell, 1 nm per DBU (Ctrl+N)'}" Margin="0,2,6,2"/>
-            <Button x:Name="OpenButton" Content="{local:Tr '_Open…'}" Click="OpenClicked" ToolTip="{local:Tr 'Open a layout (Ctrl+O)'}"/>
-            <Button x:Name="Example" Margin="6,0,0,0" Content="{local:Tr 'More ▾'}" Click="ShowExamples"
+        <WrapPanel Margin="8,6" Visibility="{Binding ElementName=Workspace, Path=Visibility}">
+            <WrapPanel.Resources>
+                <Style TargetType="Button" BasedOn="{StaticResource ToolbarAction}"/>
+                <Style TargetType="ToggleButton" BasedOn="{StaticResource Mode}"/>
+            </WrapPanel.Resources>
+            <Button x:Name="NewButton" Content="{local:Tr '_New'}" Click="NewClicked" ToolTip="{local:Tr 'Blank TOP cell, 1 nm per DBU (Ctrl+N)'}" Margin="0,2"/>
+            <Button x:Name="OpenButton" Margin="0,2" Content="{local:Tr '_Open…'}" Click="OpenClicked" ToolTip="{local:Tr 'Open a layout (Ctrl+O)'}"/>
+            <Button x:Name="Example" Margin="0,2" Content="{local:Tr 'More ▾'}" Click="ShowExamples"
                     ToolTip="{local:Tr 'Open selected layers or try an example'}">
                 <Button.ContextMenu>
                     <ContextMenu Placement="Bottom">
@@ -39,9 +44,10 @@
                     </ContextMenu>
                 </Button.ContextMenu>
             </Button>
-            <StackPanel x:Name="Analysis" Orientation="Horizontal" Margin="15,2,0,2" IsEnabled="False">
+            <StackPanel x:Name="Analysis" Orientation="Horizontal" Margin="8,2,0,2" IsEnabled="False">
+                <Border Width="1" Background="#60758390" Margin="0,6,8,6"/>
                 <Button Content="{local:Tr '_Compare…'}" Click="CompareClicked" ToolTip="{local:Tr 'Compare the selected cell with another file'}"/>
-                <ComboBox x:Name="Target" SelectedIndex="0" Margin="12,0,5,0" MinWidth="92"
+                <ComboBox x:Name="Target" SelectedIndex="0" Margin="5,0,3,0" MinWidth="92" VerticalContentAlignment="Center"
                           AutomationProperties.Name="{local:Tr 'Document check'}">
                     <ComboBoxItem Content="GDSII"/>
                     <ComboBoxItem Content="OASIS"/>
@@ -51,15 +57,17 @@
                 </ComboBox>
                 <Button Content="{local:Tr '_Check'}" Click="PreflightClicked" ToolTip="{local:Tr 'Preflight a format or preview maintenance across all cells'}"/>
             </StackPanel>
-            <StackPanel x:Name="Tools" Orientation="Horizontal" Margin="15,2,0,2" IsEnabled="False">
-                <Button Content="−" MinWidth="36" Click="ZoomOut" ToolTip="{local:Tr 'Zoom out (−)'}" AutomationProperties.Name="{local:Tr 'Zoom out'}"/>
-                <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn" ToolTip="{local:Tr 'Zoom in (+)'}" AutomationProperties.Name="{local:Tr 'Zoom in'}"/>
+            <StackPanel x:Name="Tools" Orientation="Horizontal" Margin="8,2,0,2" IsEnabled="False">
+                <Border Width="1" Background="#60758390" Margin="0,6,8,6"/>
+                <Button Content="−" MinWidth="32" FontSize="17" Padding="4,0" Click="ZoomOut" ToolTip="{local:Tr 'Zoom out (−)'}" AutomationProperties.Name="{local:Tr 'Zoom out'}"/>
+                <Button Content="+" MinWidth="32" FontSize="17" Padding="4,0" Click="ZoomIn" ToolTip="{local:Tr 'Zoom in (+)'}" AutomationProperties.Name="{local:Tr 'Zoom in'}"/>
                 <Button Content="{local:Tr 'Fit'}" Click="FitClicked" ToolTip="{local:Tr 'Fit selected cell (F)'}"/>
-                <ToggleButton Margin="12,0,0,0" Content="{local:Tr 'Polygon'}" x:Name="PolygonButton" Click="TogglePolygon"
+                <Border Width="1" Background="#60758390" Margin="8,6,8,6"/>
+                <ToggleButton Content="{local:Tr 'Polygon'}" x:Name="PolygonButton" Click="TogglePolygon"
                               ToolTip="{local:Tr 'Draw a polygon (P)'}"/>
-                <ToggleButton Margin="5,0,0,0" Content="{local:Tr 'Measure'}" x:Name="MeasureButton" Click="ToggleMeasure"
+                <ToggleButton Margin="2,0,0,0" Content="{local:Tr 'Measure'}" x:Name="MeasureButton" Click="ToggleMeasure"
                               ToolTip="{local:Tr 'Mark two points to measure distance (M). Press Escape to clear.'}"/>
-                <ToggleButton Margin="5,0,0,0" Content="{local:Tr 'SVG Clip'}" x:Name="SvgButton" Click="ToggleSvg"
+                <ToggleButton Margin="2,0,0,0" Content="{local:Tr 'SVG Clip'}" x:Name="SvgButton" Click="ToggleSvg"
                               ToolTip="{local:Tr 'Drag a rectangle to export visible layers (Ctrl+3). Esc cancels.'}"/>
             </StackPanel>
         </WrapPanel>
@@ -88,14 +96,14 @@
                           SelectedItemChanged="TreeSelection" VirtualizingPanel.IsVirtualizing="True"/>
                 <DockPanel Grid.Row="2" Margin="4,15,0,10" LastChildFill="False">
                     <Menu VerticalAlignment="Center" Background="Transparent">
-                        <MenuItem Header="{local:Tr 'Layers ▾'}" ToolTip="{local:Tr 'KLayout layer views (.lyp)'}">
+                        <MenuItem Header="{local:Tr 'Layers ▾'}" FontWeight="SemiBold" ToolTip="{local:Tr 'KLayout layer views (.lyp)'}">
                             <MenuItem Header="{local:Tr 'Load view (.lyp)…'}" Click="LoadLayers"/>
                             <MenuItem Header="{local:Tr 'Save view (.lyp)…'}" Click="SaveLayers"/>
                             <MenuItem Header="{local:Tr 'Reset view'}" Click="ResetLayers"/>
                         </MenuItem>
                     </Menu>
-                    <Button x:Name="HideLayers" DockPanel.Dock="Right" Content="{local:Tr 'None'}" Click="ShowNone" Padding="8,3"/>
-                    <Button x:Name="OnlyLayers" DockPanel.Dock="Right" Content="{local:Tr 'All'}" Click="ShowAll" Padding="8,3" Margin="0,0,6,0"/>
+                    <Button x:Name="HideLayers" Style="{StaticResource ToolbarAction}" DockPanel.Dock="Right" Content="{local:Tr 'None'}" Click="ShowNone" Padding="8,3"/>
+                    <Button x:Name="OnlyLayers" Style="{StaticResource ToolbarAction}" DockPanel.Dock="Right" Content="{local:Tr 'All'}" Click="ShowAll" Padding="8,3" Margin="0,0,6,0"/>
                     <TextBlock x:Name="LayerCount" VerticalAlignment="Center" Margin="6,0"
                                Opacity="0.78" ToolTip="{local:Tr 'Visible layers / total'}"/>
                 </DockPanel>
@@ -115,7 +123,7 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged"
+                            <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged" MinHeight="24" VerticalContentAlignment="Center"
                                       AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
                                 <StackPanel Orientation="Horizontal">
                                     <Border Width="13" Height="13" BorderBrush="{Binding Color}" BorderThickness="1"
@@ -239,7 +247,7 @@
                     </Canvas>
                 </Viewbox>
                 <TextBlock Margin="0,12,0,24" Text="{local:Tr 'Drop a GDSII or OASIS file here'}" Opacity="0.8"/>
-                <Button Content="{local:Tr 'Open File…'}" Click="OpenClicked" Padding="16,10" IsDefault="True"
+                <Button Content="{local:Tr 'Open File…'}" Style="{StaticResource Primary}" Click="OpenClicked" Padding="16,10" IsDefault="True"
                         HorizontalAlignment="Stretch" ToolTip="{local:Tr 'Open layout (Ctrl+O)'}"/>
                 <Button Content="{local:Tr 'New Layout'}" Click="NewClicked" Margin="0,8,0,0" Padding="16,10"
                         HorizontalAlignment="Stretch" ToolTip="{local:Tr 'Blank TOP cell, 1 nm/DBU (Ctrl+N)'}"/>
@@ -274,7 +282,8 @@
                 </Button>
             </StackPanel>
         </Grid>
-        <DockPanel Grid.Row="2" Margin="16,6">
+        <Border Grid.Row="2" BorderBrush="#40758390" BorderThickness="0,1,0,0"/>
+        <DockPanel Grid.Row="2" Margin="16,7">
             <Menu DockPanel.Dock="Right" x:Name="LocaleMenu" Background="Transparent" Margin="12,0,0,0">
                 <MenuItem Header="English / 中文" AutomationProperties.Name="{local:Tr 'Language'}">
                     <MenuItem x:Name="UseSystem" Header="{local:Tr 'System default'}" Tag="system" IsCheckable="True" Click="LanguageClicked"/>

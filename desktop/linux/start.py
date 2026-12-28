@@ -36,10 +36,13 @@ def _label(labels, source, dim=False, bold=False):
     if dim:
         label.set_opacity(0.78)
     if bold:
-        from gi.repository import Pango
-        attrs = Pango.AttrList()
-        attrs.insert(Pango.attr_weight_new(Pango.Weight.BOLD))
-        label.set_attributes(attrs)
+        if GTK4:
+            label.add_css_class("heading")
+        else:
+            # EL8's Pango bindings predate attr_weight_new.
+            style = Gtk.CssProvider()
+            style.load_from_data(b"label { font-weight: bold; }")
+            label.get_style_context().add_provider(style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     return label
 
 

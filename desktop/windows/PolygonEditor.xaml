@@ -1,9 +1,12 @@
 <Window x:Class="Layouttk.PolygonEditor"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:local="clr-namespace:Layouttk"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="{local:Tr 'Polygon vertices'}" Width="768" Height="500" MinWidth="640" MinHeight="378"
     WindowStartupLocation="CenterOwner" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource Action}"/>
+    </Window.Resources>
     <Grid Margin="18,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -34,8 +37,17 @@
                 <DataGrid x:Name="Table" AutoGenerateColumns="False" HeadersVisibility="Column"
                     CanUserReorderColumns="False" CanUserSortColumns="False" CanUserAddRows="False"
                     CanUserDeleteRows="False" SelectionMode="Single" SelectionChanged="SelectRow"
-                    GridLinesVisibility="Horizontal" EnableRowVirtualization="True" RowHeight="29"
+                    GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#40758390" BorderBrush="#70758390"
+                    EnableRowVirtualization="True" RowHeight="30" ColumnHeaderHeight="30"
                     AutomationProperties.Name="{local:Tr 'Local vertex coordinates'}">
+                    <DataGrid.Resources>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="Padding" Value="7,0"/>
+                            <Setter Property="FontFamily" Value="Consolas"/>
+                            <Setter Property="FontSize" Value="14"/>
+                        </Style>
+                    </DataGrid.Resources>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="#" Binding="{Binding Id}" IsReadOnly="True" Width="52"/>
                         <DataGridTextColumn Header="X (DBU)" Width="*" Binding="{Binding X, UpdateSourceTrigger=PropertyChanged}"/>
@@ -59,7 +71,7 @@
         </StackPanel>
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="{local:Tr 'Cancel'}" MinWidth="88" IsCancel="True"/>
-            <Button Content="{local:Tr 'Apply'}" MinWidth="88" IsDefault="True" x:Name="Apply" Click="Commit" Margin="8,0,0,0"/>
+            <Button Content="{local:Tr 'Apply'}" Style="{StaticResource Primary}" MinWidth="88" IsDefault="True" x:Name="Apply" Click="Commit" Margin="8,0,0,0"/>
         </StackPanel>
     </Grid>
 </Window>

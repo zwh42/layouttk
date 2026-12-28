@@ -60,6 +60,9 @@ def check_preferences():
         assert ui.language() == "system" and ui.tr("Polygon") == "多边形"
         assert labels.switch("en") and ui._initial() == "en"
         assert ui.tr("Polygon") == "Polygon"
+        with patch.object(os, "replace", side_effect=OSError("read-only")):
+            assert not labels.switch("zh-CN") and ui._initial() == "en"
+            assert [p.name for p in (Path(config) / "layouttk").iterdir()] == ["language"]
         assert labels.switch("zh-CN", save=False) and ui._initial() == "en"
         assert ui.tr("unmatched.engine.key") == "unmatched.engine.key"
         assert ui.tr("Compare with {}").format("Open") == "与 Open 比较"

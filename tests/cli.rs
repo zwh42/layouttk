@@ -1065,6 +1065,25 @@ fn raster_and_preview_outputs_are_local_and_have_expected_orientation() {
         let text = std::fs::read_to_string(root.join(path)).unwrap();
         assert!(text.contains("&lt;tag&gt;&amp;"));
         assert!(!text.contains("<tag>"));
+        if path == "chip.html" {
+            assert_eq!(text.matches("</script>").count(), 1);
+            assert!(text.contains("default-src 'none'") && !text.contains("script src="));
+            assert!(!text.contains("<!--@") && !text.contains("/*@"));
+            for id in ["language", "region", "agent", "drawing", "opacity", "ruler"] {
+                assert!(text.contains(&format!("id=\"{id}\"")), "{id}");
+            }
+            for field in [
+                "data-origin-x",
+                "data-origin-y",
+                "data-dbu-meters",
+                "svg_window",
+            ] {
+                assert!(text.contains(field), "{field}");
+            }
+            assert!(text.contains("zh-CN"));
+        } else {
+            assert!(!text.contains("<script>") && !text.contains("data-origin-"));
+        }
     }
 }
 

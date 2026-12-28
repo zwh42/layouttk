@@ -238,7 +238,9 @@ SKY130 高密度反相器的 ``67/20`` 层有六个直接存储的多边形。�
 
 **入口** ``write_viewer()``, ``write_svg()``, ``svg_fragment()`` · **案例名** ``viewer``
 
-打开输出的 ``viewer.html``，在 ``Depth: All`` 和深度 0 之间切换。可分别打开波导 ``1/0`` 层和端口 ``1/10`` 层。完整深度显示 SiEPIC 波导与端口文字，深度 0 显示顶层引用轮廓。脚本还写出独立 SVG 和一个存储引用的 SVG 分组。
+打开输出的 ``viewer.html``。源码预览版右上角可切换简体中文和英文。在“层级”中选择“全部”或“0”。可分别打开波导 ``1/0`` 层和端口 ``1/10`` 层。完整深度显示 SiEPIC 波导与端口文字，深度 0 显示顶层引用轮廓。脚本还写出独立 SVG 和一个存储引用的 SVG 分组。
+
+按 **R** 拖动框住分光器。复制向外取整后的 DBU 坐标，粘贴到桌面端。显示全部层级且至少勾选一层后，点“复制 MCP 参数”可得到 ``layout_svg`` 的选区参数。原文件路径需另行指定。页面完全离线运行，隐藏的数据仍保留在 HTML 中。
 
 .. code-block:: python
 
@@ -250,12 +252,12 @@ SKY130 高密度反相器的 ``67/20`` 层有六个直接存储的多边形。�
 
 .. container:: layout-gallery
 
-   .. figure:: ../images/python-workflows/viewer-full.png
+   .. figure:: ../images/python-workflows/viewer-full-zh-CN.png
       :alt: Chrome 中的 layouttk 离线查看器以完整层级显示 SiEPIC 波导及端口
 
       Chrome 打开脚本生成的完整层级查看器。
 
-   .. figure:: ../images/python-workflows/viewer-depth-zero.png
+   .. figure:: ../images/python-workflows/viewer-depth-zero-zh-CN.png
       :alt: Chrome 中的 layouttk 离线查看器在深度 0 以虚线显示引用轮廓
 
       另一份 HTML 输出以深度 0 显示同一版图的引用轮廓。

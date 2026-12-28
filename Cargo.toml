@@ -10,7 +10,7 @@ homepage = "https://layouttk.readthedocs.io/"
 readme = "README.md"
 keywords = ["gdsii", "oasis", "eda", "layout", "semiconductor"]
 categories = ["science", "command-line-utilities", "parser-implementations"]
-include = ["/src/**", "/tests/*.rs", "/tests/fixtures/public_layouts/README.md", "/tests/fixtures/public_layouts/sky130-inv.gds", "/tests/fixtures/public_layouts/openebl-mzi.oas", "/tests/fixtures/public_layouts/licenses/SKY130-Apache-2.0.txt", "/tests/fixtures/public_layouts/licenses/SiEPIC-MIT.txt", "/.agents/skills/layouttk/assets/*.json", "/.agents/skills/layouttk/assets/*.lyrdb", "/.agents/skills/layouttk/references/workflows.*.md", "/python/layouttk/_font.json", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/docs/zh-CN/command-line.md", "/docs/downloads/layouttk-agent-examples.zip", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.md"]
+include = ["/src/**", "/tests/*.rs", "/tests/fixtures/public_layouts/README.md", "/tests/fixtures/public_layouts/sky130-inv.gds", "/tests/fixtures/public_layouts/openebl-mzi.oas", "/tests/fixtures/public_layouts/licenses/SKY130-Apache-2.0.txt", "/tests/fixtures/public_layouts/licenses/SiEPIC-MIT.txt", "/.agents/skills/layouttk/assets/*.json", "/.agents/skills/layouttk/assets/*.lyrdb", "/.agents/skills/layouttk/references/workflows.*.md", "/python/layouttk/_font.json", "/python/layouttk/_viewer/**", "/Cargo.toml", "/Cargo.lock", "/docs/en/*.md", "/docs/zh-CN/command-line.md", "/docs/downloads/layouttk-agent-examples.zip", "/LICENSE", "/licenses/**", "/NOTICE", "/THIRD-PARTY-LICENSES.txt", "/README.md"]
 
 [lib]
 crate-type = ["lib", "cdylib"]

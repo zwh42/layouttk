@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="510" height="116" viewBox="0 0 510 116" role="img" aria-label="layouttk">
+  <title>layouttk</title>
+  <g transform="translate(8 8)">
+  <g transform="scale(6.25)">
+  <rect width="16" height="16" rx="3.5" fill="#102633"/>
+  <rect x=".12" y=".12" width="15.76" height="15.76" rx="3.38" fill="none" stroke="#5F7884" stroke-width=".24"/>
+  <path fill="#F9FBFC" d="M3 3h2.5v6L7 10.5h6V13H6l-3-3Z"/>
+  <path fill="#FF6B38" d="M7 3h6v6h-2.5V5.5H7ZM7 7h2v2H7Z" /></g>
+
+  <g transform="translate(123 12)" fill="currentColor" fill-rule="evenodd">
+    <path d="M0 2h13v70H0Z"/>
+    <path d="M24 19h34l9 9v44H34L22 60V50l11-11h21v-5l-4-4H24ZM40 49l-5 5v3l4 4h15V49Z"/>
+    <path d="M73 19h14l11 34 11-34h14l-23 64-10 9H76V80h9l5-5 2-5Z"/>
+    <path d="M139 19h23l12 12v29l-12 12h-23l-12-12V31Zm5 12-4 4v21l4 4h13l4-4V35l-4-4Z"/>
+    <path d="M184 19h13v36l5 5h14V19h13v53h-33l-12-12Z"/>
+    <path id="t" d="M244 5h13v14h15v12h-15v24l5 5h10v12h-16l-12-12V31h-8V19h8Z"/>
+    <path d="M286 5h13v14h15v12h-15v24l5 5h10v12h-16l-12-12V31h-8V19h8Z"/>
+    <path d="M324 2h13v39l17-22h16l-19 24 20 29h-16l-14-20-4 5v15h-13Z"/>
+  </g>
+</g>
+</svg>

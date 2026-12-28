@@ -1,28 +1,28 @@
-/* Shared by both languages. Keep the layout viewer's circuit palette in navigation. */
+/* The English and Chinese manuals share colors with the offline viewer. */
 :root {
   color-scheme: light dark;
   --page: #fff;
-  --panel: #f5f8fd;
-  --ink: #101d36;
-  --body: #283850;
-  --muted: #50617b;
-  --rule: #d6dfec;
-  --accent: #244ee5;
-  --selected: #e0e9ff;
-  --code: #164a81;
+  --panel: #f5f7f8;
+  --ink: #102633;
+  --body: #293d49;
+  --muted: #556873;
+  --rule: #d8dfe3;
+  --accent: #075b73;
+  --selected: #dceff4;
+  --code: #08546b;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #0e1728;
-    --panel: #141f34;
-    --ink: #f2f7ff;
-    --body: #d4dff0;
-    --muted: #a3b6d1;
-    --rule: #30425f;
-    --accent: #50ceef;
-    --selected: #1c3753;
-    --code: #a5dfff;
+    --page: #141e27;
+    --panel: #192630;
+    --ink: #f5f8f9;
+    --body: #d9e4e8;
+    --muted: #adbfca;
+    --rule: #354651;
+    --accent: #8dddeb;
+    --selected: #214450;
+    --code: #ade3ec;
   }
 }
 
@@ -67,11 +67,20 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 
 /* RTD scrolls the selected chapter into view on page load. Keep it below search. */
 @media screen and (min-width: 769px) and (min-height: 40rem) {
-  .wy-side-nav-search { position: sticky; top: 0; }
+  .wy-side-nav-search { position: sticky; top: 0; z-index: 2; }
   .wy-side-scroll { scroll-padding-top: 12rem; }
 }
 
-.wy-side-nav-search > .layouttk-home img.logo { width: 40px; padding: 0; vertical-align: middle; }
+.wy-side-nav-search > .layouttk-home img.logo, .wy-nav-top img.logo {
+  width: 166px;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  vertical-align: middle;
+}
 .wy-side-nav-search input[type=text] {
   background: var(--page);
   color: var(--ink);
@@ -144,10 +153,10 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   }
   .rst-content .admonition .admonition-title,
   .rst-content .admonition .admonition-title a { background: var(--selected); color: var(--ink); }
-  .rst-content :is(.highlighted,.highlight .hll) { color: #101d36; background: #ffe2a4; }
-  .rst-content .highlight, .rst-content .highlight pre { background: #101d36; color: #e3eaff; }
+  .rst-content :is(.highlighted,.highlight .hll) { color: #102633; background: #ffe2a4; }
+  .rst-content .highlight, .rst-content .highlight pre { background: #102633; color: #e3eaff; }
   .rst-content .highlight span { color: inherit; }
-  .rst-content .highlight :is(.c,.c1,.cm,.cp,.cs) { color: #a3b6d1; }
+  .rst-content .highlight :is(.c,.c1,.cm,.cp,.cs) { color: #adbfca; }
   .rst-content .highlight :is(.k,.kn,.kd,.kc,.ow,.o) { color: #cab4ff; }
   .rst-content .highlight :is(.m,.mi,.mf,.nb,.nf,.nc,.nn) { color: #6cdcff; }
   .rst-content .highlight :is(.s,.s1,.s2,.sd,.se,.sa,.si,.sh,.sb) { color: #83e9c7; }
@@ -162,7 +171,7 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   }
   .wy-nav-top .layouttk-home { display: block; margin: 0 auto; width: 126px; }
   .wy-nav-top img.logo {
-    width: 32px;
+    width: 126px;
     height: auto;
     padding: 0;
     background: transparent;

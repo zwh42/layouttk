@@ -71,12 +71,19 @@ class Labels:
         for widget, name, key in self.fields:
             widget.set_property(name, tr(key))
         if save:
+            temporary = None
             try:
                 path = _preference()
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with tempfile.NamedTemporaryFile(dir=str(path.parent), delete=False) as f:
+                    temporary = f.name
                     f.write(tag.encode("ascii"))
-                os.replace(f.name, str(path))
+                os.replace(temporary, str(path))
             except (OSError, RuntimeError):
+                if temporary:
+                    try:
+                        os.unlink(temporary)
+                    except OSError:
+                        pass
                 return False
         return True

@@ -288,7 +288,7 @@ layouttk inventory roi-hier.oas --top WIN_1 --format json
 | 导出或恢复完整的存储记录 | `model export` 和 `model import` 用带版本号的 JSON 交换数据，包括属性类型和紧凑重复。 |
 | 改变坐标网格 | `resample` 保持实际尺寸，`reinterpret-dbu` 保持坐标数字并改变实际尺寸。两者都用 `--dbu-nm`。 |
 | 把黑白图变成版图，或把版图窗口变成图片 | `raster add-mask`、`raster to-mask` 或 `raster png`。图片第 0 行在最上面。 |
-| 生成可在浏览器打开的预览 | `view svg`、`view html` 或 `view fragment`。HTML 可开关图层。 |
+| 生成可在浏览器打开的预览 | `view svg`、`view html` 或 `view fragment`。源码预览版的 HTML 可按 R 框选 DBU 区域。 |
 | 读取 GDSII 单位或核对文件内容 | `gds units`、`gds index`、`gds hash` 和 `gds timestamp`。用 `gds --help` 查看原始单元和记录操作。 |
 
 ### 从一层中挖去另一层
@@ -302,6 +302,16 @@ layouttk view html result.gds result.html --cell TOP
 ```
 
 用 KLayout 打开 `result.gds`，或在浏览器里打开 `result.html`。如果两层相减后没有图形，`TOP` 仍然存在，多边形数量为零。
+
+### 在离线网页中框选区域
+
+**源码预览版。** 用浏览器打开 `result.html`。右上角可选跟随系统、简体中文或 English。CLI 输出指定单元中已经放置的图形。Python 的 `write_viewer` 还可以切换单元和层级。
+
+1. 按 **/**，输入 `1/0 1/10` 等层号和类型，回车后只显示这些层。图形重叠时，调低填充不透明度或打开轮廓。按 **M** 测距，按住 Shift 拖动放大，按 **F** 显示整个单元。
+2. 按 **R** 拖出矩形。点“复制坐标”得到从左下到右上的 `x0,y0,x1,y1`。边界向外取整到整数 DBU。在桌面端打开同一单元，按 Ctrl+J 或 ⌘J 粘贴。也可以把坐标填在 `view svg` 的 `--window=` 后面，每个可见层用一个 `--layer` 指定。要隐藏文字就加 `--no-labels`。
+3. “复制 MCP 参数”可将选区[交给 Agent](agents.md)。实际裁图时要读回同一份原文件。隐藏的几何仍在 HTML 里。若对方只应看到选区，请分享导出的 SVG。
+
+页面可断网使用。浏览器允许本地存储时会记住语言。若无法访问剪贴板，页面会选中待复制的内容，按 Ctrl+C 或 ⌘C 即可。
 
 ### 自动化参考
 

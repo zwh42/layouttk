@@ -280,7 +280,7 @@ On an internal network, run `layouttk guide --lang en` for this guide or `layout
 | Save or restore the full set of stored records | `model export` and `model import` exchange versioned JSON, including typed properties and compact repetitions. |
 | Change grid spacing | `resample` keeps physical size. `reinterpret-dbu` changes physical size and keeps the coordinate numbers. Both take `--dbu-nm`. |
 | Build a layout from a black-and-white mask or view a layout window as pixels | `raster add-mask`, `raster to-mask`, or `raster png`. Row 0 is the top of the image. |
-| Share a drawing that opens in a browser | `view svg`, `view html`, or `view fragment`. The HTML preview includes layer toggles. |
+| Share a drawing that opens in a browser | `view svg`, `view html`, or `view fragment`. In the source preview, press R in the HTML file to select DBU bounds. |
 | Check GDSII units or compare content across timestamp changes | `gds units`, `gds index`, `gds hash`, and `gds timestamp`. Use `gds --help` for binary cell and record operations. |
 
 ### Combine two layers and open the result
@@ -294,6 +294,16 @@ layouttk view html result.gds result.html --cell TOP
 ```
 
 Open `result.gds` in KLayout or `result.html` in a browser. If the subtraction leaves no material, `TOP` still exists and the result has zero polygons.
+
+### Select a region in an offline HTML file
+
+**Source preview.** Open `result.html` locally. The top right menu switches between the browser language, English and Simplified Chinese. The CLI includes the placed geometry of the requested cell. Python's `write_viewer` also lets you switch cells and hierarchy depth.
+
+1. Press **/**, type layer pairs such as `1/0 1/10` and press Enter to show just those pairs. Use **Fill** and **Edges** to see overlaps. Use **M** to measure, Shift-drag to zoom, and **F** to fit.
+2. Press **R** and drag across the region. **Copy bounds** gives `x0,y0,x1,y1` in integer DBU, from bottom left to top right. The viewer rounds outwards. Use Ctrl+J or Cmd+J in the same desktop cell, or paste the values after `--window=` in `view svg`. Pass each selected pair with `--layer` and add `--no-labels` if needed.
+3. **Copy MCP** prepares [arguments for the agent](https://layouttk.readthedocs.io/en/latest/agents.html). Use the original, unchanged source for the actual clip. The HTML contains hidden geometry. Share the exported SVG if the recipient should only see the window.
+
+The page runs locally without network access. It remembers the language when the browser allows local storage. If clipboard access is unavailable, the page selects the text for manual copying.
 
 ### Automation reference
 

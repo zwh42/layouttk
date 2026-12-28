@@ -28,6 +28,8 @@
 
 **源码预览版** · 启动页可切换简体中文和英文。选干涉仪试用框选导出，选反相器后按 Q 修改顶点。[从源码构建桌面版](docs/zh-CN/desktop.rst)即可试用新界面。0.10.0 安装包仍使用原来的界面。
 
+**离线审图。** 用源码版运行 `layouttk view html chip.oas review.html --cell TOP`，在浏览器中打开网页。按 **R** 框选后可复制 DBU 坐标或 [MCP 参数](docs/zh-CN/agents.md)。隐藏的图层仍保留在 HTML 中。
+
 **layouttk 0.10.0** · [安装与使用](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/desktop.rst) · [复现三个操作](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)
 
 ![打开三个图层，在硅光分光器上框选 55 乘 30 微米的 SVG](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/svg-clip-desktop-zh.png)

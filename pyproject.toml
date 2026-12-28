@@ -50,6 +50,7 @@ module-name = "layouttk._native"
 python-source = "python"
 include = [
     { path = "python/layouttk/_font.json", format = ["sdist", "wheel"] },
+    { path = "python/layouttk/_viewer/*", format = ["sdist", "wheel"] },
     { path = "tests/test_*.py", format = "sdist" },
     { path = "tests/fixtures/public_layouts/**/*", format = "sdist" },
     { path = "examples/public_layouts/*.py", format = "sdist" },

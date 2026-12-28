@@ -4,6 +4,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{local:Tr 'Open selected layers'}" WindowStartupLocation="CenterOwner"
         Width="558" Height="488" MinWidth="494" MinHeight="346" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource Action}"/>
+    </Window.Resources>
     <DockPanel Margin="18">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Name="FileLabel" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -20,7 +23,7 @@
             <TextBlock Margin="0,0,0,8" Text="{local:Tr 'Filter by layer or pair, e.g. 1/0 1/10 1/99.'}"/>
         </StackPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
-            <Button DockPanel.Dock="Right" Name="Submit" Content="{local:Tr 'Open read-only'}" IsDefault="True"
+            <Button DockPanel.Dock="Right" Name="Submit" Style="{StaticResource Primary}" Content="{local:Tr 'Open read-only'}" IsDefault="True"
                     Padding="12,5" Click="Accept"/>
             <Button DockPanel.Dock="Right" Content="{local:Tr 'Cancel'}" IsCancel="True" Padding="12,5" Margin="8,0"/>
             <TextBlock Name="Summary" VerticalAlignment="Center" TextWrapping="Wrap"

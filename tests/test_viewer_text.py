@@ -155,6 +155,14 @@ def test_viewer_contains_safe_cell_and_layer_controls(tmp_path):
     assert '<option value="0" selected>' in html
     assert 'id="measure"' in html and 'id="ruler"' in html
     assert "script src=" not in html
+    assert "<!--@" not in html and "/*@" not in html
+    assert 'id="language"' in html and 'value="zh-CN"' in html
+    assert 'id="region"' in html and 'id="agent"' in html
+    assert 'data-dbu-meters="1e-09"' in html
+    assert 'id="labels"' in html and 'id="edges"' in html
+    assert 'display="var(--labels-display, var(--l1-display, inline))"' in html
+    assert 'fill-opacity="var(--opacity, .35)"' in html
+    assert "default-src 'none'" in html and "svg_window" in html
 
 
 def test_irregular_array_includes_origin_and_respects_budget():

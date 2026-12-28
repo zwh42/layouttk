@@ -892,7 +892,12 @@ public partial class MainWindow : Window
         if (inverter && (polygon?.Element != 13 || polygon.Layer is not [65, 20]))
             throw new InvalidDataException("Inverter example failed to select the active polygon.");
         previousFrame = (active.Name, frame.Items.Length, frame.Truncated, false);
+        // This path bypasses Run, which normally restores the command bar.
+        Analysis.IsEnabled = !readOnly;
+        Tools.IsEnabled = true;
         SmokeLanguage("document");
+        if (inverter)
+            CaptureVertices(await engine.Polygon(active.Name, 13), false);
         await SmokePolygons(view);
         if (active.Name == "EBeam_LukasChrostowski_MZI") await SmokeOccurrence(view);
         LayerQuery.Text = "4294967296/4";

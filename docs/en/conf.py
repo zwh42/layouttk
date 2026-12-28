@@ -21,8 +21,8 @@ html_baseurl = os.environ.get(
     "READTHEDOCS_CANONICAL_URL", "https://layouttk.readthedocs.io/en/latest/"
 ).rstrip("/") + "/"
 html_extra_path = ["_extra"]
-html_static_path = ["_static", "../../brand/banner.jpg"]
-html_logo = "../../brand/favicon.png"
+html_static_path = ["_static", "../../brand/banner.jpg", "../../brand/lockup-dark.svg"]
+html_logo = "../../brand/lockup-light.svg"
 html_favicon = "../../brand/favicon.png"
 html_css_files = ["gallery.css", "layouttk.css"]
 templates_path = ["_templates"]

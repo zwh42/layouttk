@@ -67,6 +67,7 @@ artwork("lockup-light", 510, 116, lockup(ink), 1020);
 artwork("lockup-dark", 510, 116, lockup(paper, true), 1020);
 artwork("lockup", 510, 116, lockup(ink), 1020);
 artwork("app", 16, 16, tile(0), 1024);
+write("../python/layouttk/_viewer/brand.svg", svg(510, 116, lockup("currentColor", true)));
 raster("favicon.png", mark, 64);
 raster("../desktop/linux/layouttk.png", mark, 512);
 

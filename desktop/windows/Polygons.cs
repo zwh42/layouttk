@@ -273,6 +273,7 @@ public partial class MainWindow
         var hit = (await Request(view)).Items.Single(i => i.Cell == "ebeam_y_1550" && i.Element == 5
             && i.Occurrence is { } path && path[0][2].GetInt32() == 1);
         var info = await engine.Polygon(hit.Cell, hit.Element);
+        CaptureVertices(info, true);
         var editor = new PolygonEditor(info, dbuNm, dbuPm, (_, _) => Task.CompletedTask, true);
         var points = editor.SmokeIsolate();
         editor.Close();

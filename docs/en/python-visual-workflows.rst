@@ -238,7 +238,9 @@ Inspect SiEPIC hierarchy in the offline viewer
 
 **APIs** ``write_viewer()``, ``write_svg()``, ``svg_fragment()`` · **Case** ``viewer``
 
-Open the generated ``viewer.html`` and switch between ``Depth: All`` and depth 0. The source layer ``1/0`` and port layer ``1/10`` can be toggled independently. The full view resolves the SiEPIC waveguides and port labels. Depth 0 shows reference outlines around the top-level placements. The script also writes a standalone SVG and an SVG group for a stored reference.
+Open the generated ``viewer.html``. In the source preview, use the top right menu to switch languages. Set **Depth** to **All levels** or **0**. The source layer ``1/0`` and port layer ``1/10`` can be toggled independently. The full view resolves the SiEPIC waveguides and port labels. Depth 0 shows reference outlines around the top-level placements. The script also writes a standalone SVG and an SVG group for a stored reference.
+
+Press **R** and drag around the splitter. Copy the outward-rounded DBU bounds for the desktop app. With all levels shown and at least one visible layer, **Copy MCP** prepares the selection for ``layout_svg``. Supply the original source path separately. The page runs offline. Hidden data remains in the HTML.
 
 .. code-block:: python
 

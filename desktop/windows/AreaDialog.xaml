@@ -4,6 +4,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{local:Tr 'Go to area or export SVG'}" WindowStartupLocation="CenterOwner"
         Width="520" MinWidth="442" SizeToContent="Height" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource Action}"/>
+    </Window.Resources>
     <StackPanel Margin="20">
         <TextBlock Name="CellInfo" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock Margin="0,12,0,6" Text="{local:Tr 'Lower-left and upper-right in DBU (x₀, y₀, x₁, y₁)'}" TextWrapping="Wrap"/>
@@ -13,7 +16,7 @@
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button IsCancel="True" Content="{local:Tr 'Cancel'}" Padding="14,5"/>
             <Button Name="Export" Content="{local:Tr 'Export SVG…'}" Click="Accept" Margin="10,0" Padding="14,5"/>
-            <Button Name="Zoom" IsDefault="True" Content="{local:Tr 'Zoom to area'}" Click="Accept" Padding="14,5"/>
+            <Button Name="Zoom" Style="{StaticResource Primary}" IsDefault="True" Content="{local:Tr 'Zoom to area'}" Click="Accept" Padding="14,5"/>
         </StackPanel>
     </StackPanel>
 </Window>

@@ -102,3 +102,7 @@ layouttk view svg chip.oas selected.svg --cell TOP --window=190,90,350,150 --lay
 ```
 
 应有两个单元、一个引用、两条图形记录和一条文字记录，共三组层号和类型。SVG 只含 67/20 的一条路径和 67/21 的一个标签，不含 20/0。在桌面端按 Ctrl/⌘+Shift+L 勾选这两层，按 Ctrl/⌘+J 输入相同窗口。MCP 先调用 `layout_scan`，再用 `read_layers=true`、`layers=[[67,20],[67,21]]` 和 `svg_window=[[190,90],[350,150]]` 调用 `layout_svg`。若输入摘要不一致就停止。只有启动时设置了输出目录的服务可以新建 SVG。
+
+### 从离线网页复制选区
+
+用源码预览版运行 `layouttk view html chip.oas review.html --cell TOP`。在本地打开网页，在图层筛选框输入 `67/20 67/21` 并回车。按 R，拖动鼠标框住端口。点“复制坐标”得到四个 DBU 整数，可以粘贴到桌面端的同一单元。点“复制 MCP 参数”得到单元、两个角点和可见层。若隐藏了文字，还会带上 `labels=false`。核对获准读取的源文件及其摘要，补上 `path` 后调用 `layout_svg`。隐藏的数据仍在 HTML 中，只分享局部时请另存 SVG。
