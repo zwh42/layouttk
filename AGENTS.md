@@ -4,7 +4,7 @@
 
 layouttk 面向芯片、掩模与光子版图的设计、审阅和交付。目标是承接 gdspy、gdstk 的常用生成脚本和 KLayout 的部分处理与审图工作，覆盖参数化测试图形、光子器件、流片文件准备和未来的 MULTIGON 交换。
 
-Rust 内核共享文件读写、版图模型和校验逻辑。工程师从 PyPI 安装 Python 库，与 NumPy、PyTorch 等组合使用。Coding agent 可通过 CLI 和 Skill 完成文件任务。MCP 默认提供只读查询、测量、诊断、规则检查、格式预检和比较，显式指定 `--output-root` 后可导出新文件。独立桌面应用复用同一内核，三平台支持审图，macOS 还支持新建设计和导出。现有 SVG 和离线 HTML 可用于预览，库、CLI 和 MCP 保持无 GUI 依赖。
+Rust 内核共享文件读写、版图模型和校验逻辑。工程师从 PyPI 安装 Python 库，与 NumPy、PyTorch 等组合使用。Coding agent 可通过 CLI 和 Skill 完成文件任务。MCP 默认提供只读查询、测量、诊断、规则检查、格式预检和比较，显式指定 `--output-root` 后可导出新文件。独立桌面应用复用同一内核，三平台支持选层只读审图、框选导出多层 SVG、新建版图、编辑多边形和另存副本。macOS 还支持可继续编辑的设计工程。库、CLI 和 MCP 保持无 GUI 依赖。[Agent 接入指南](docs/zh-CN/agents.md)涵盖只读 MCPB、Python 服务和内置 Skill。
 
 ## 新功能的跨入口同步
 

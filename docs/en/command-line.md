@@ -74,7 +74,7 @@ The file reader accepts outer gzip by content. A `.gds.gz` or `.oas.gz` suffix s
 
 ### Run through Flow or MCP
 
-Install with `python -m pip install ".[mcp]"` from the same source. Use `layouttk-flow describe` for `svg`, `layers`, `markers`, `polygon` and `convert`. Plan first, pin `sha256`, require `passes` and verify the output. For a profile also pin `lyp_sha256`. Flow uses `window` as two DBU corners. MCP uses `svg_window` for a picture and `windows` for layout clips.
+Install `python -m pip install "layouttk[mcp]==0.10.0"`. Use `layouttk-flow describe` for `scan`, `svg`, `layers`, `markers`, `polygon` and `convert`. Plan first, pin `sha256`, require `passes` and verify the output. For a profile also pin `lyp_sha256`. Flow uses `window` as two DBU corners. MCP uses `svg_window` for a picture and `windows` for layout clips.
 
 Call `layout_layers`, `layout_markers`, `layout_svg`, `layout_polygon` or `layout_check` for previews under the server input root. A separate `--output-root` enables `layout_export` to new filenames only. Resend the preview options and `input_sha256`. Supply `lyp_sha256` with any profile. For shared polygons explicitly review every placement before setting `confirm_shared=true`. Pin `lyrdb_sha256` while paging through reports.
 

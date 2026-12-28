@@ -55,6 +55,7 @@
 3. **交给旧 GDSII 系统。** 对 MZI 先做严格预检，得到 26 处图形重复和 3 处引用重复问题。显式上限为 87 时拒绝，88 时通过，生成 88 条替代记录。由 KLayout 独立读回，对各单元逐层 XOR，另查网格、单元、引用、文字和属性。此例 `geometry_equal=true` 且 `stored_equal=false`。调用方必须审核差异，不能仅把非零退出码改写成成功。[测试源码](https://github.com/zwh42/layouttk/blob/main/tests/test_exchange.py)
 4. **评估有限资源。** [阵列基准](https://github.com/zwh42/layouttk/blob/main/desktop/benchmark.md)分别测冷打开、可交互首帧、热窗口、真实 SVG 和峰值内存。高重复阵列适合界定跳过无关放置的收益。扁平全芯片、深层次多边形和网络盘另测。旧内核静态 CLI、GTK 3、GTK 4 分开验收。仅在虚拟 CPU 上跑通不能证明产线机台兼容。另一项基准用实际存储的 262,144 个多边形，在扁平和分单元两种布局中各改一个点、再撤销。时间计入引擎回复，未计原生绘制。
 5. **明确格式语义。** 常规 [SEMI P39 OASIS](https://store-us.semi.org/products/p03900-semi-p39-specification-for-oasis%C2%AE-open-artwork-system-interchange-standard)、[P44 掩模工具专用 OASIS](https://store-us.semi.org/products/p04400-semi-p44-specification-for-open-artwork-system-interchange-standard-oasis-%C2%AE-specific-to-mask-tools)和 [P49 实验性 MULTIGON](https://store-us.semi.org/products/p04900-semi-p49-specification-for-experimental-curvilinear-multigon-extension-to-semi-p39)需要分别定义覆盖。这里的 `.oas` 指支持的常规 OASIS 记录。`.oa` 常用于 OpenAccess 语境，`.oss` 不是本项目新增的文件类型。
+6. **[独立对照 512 个 SVG 窗口](https://github.com/zwh42/layouttk/blob/v0.10.0/tests/test_svg_windows.py)。** 用 KLayout 生成含镜像、直角旋转、孔洞、路径和隐藏层的嵌套阵列。GDSII 和 OASIS 各有 209 个非空窗口和 47 个空窗口。完整读取和选层读取导出的 SVG 逐字节一致。反算回 DBU 后，1,254 次逐层 XOR 均为空。该测试针对所用网格上的正交几何。安装 wheel、pytest 和 KLayout 0.30.14 后运行 `python -I tests/test_svg_windows.py`。
 
 ## 仍要补齐的能力
 

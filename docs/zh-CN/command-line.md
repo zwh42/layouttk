@@ -79,7 +79,7 @@ layouttk query polygon changed.oas --cell WG --element 0
 
 ### 使用 Flow 或 MCP
 
-在相同源码目录中用 `python -m pip install ".[mcp]"` 安装。`layouttk-flow describe` 列出 `svg`、`layers`、`markers`、`polygon` 及 `convert`。
+用 `python -m pip install "layouttk[mcp]==0.10.0"` 安装。`layouttk-flow describe` 列出 `scan`、`svg`、`layers`、`markers`、`polygon` 及 `convert`。
 先 plan，固定 `sha256`，确认 `passes` 并检查输出。有图层表时再固定 `lyp_sha256`。Flow 使用两个 DBU 角点组成的 `window`。MCP 导图用 `svg_window`，版图裁片用 `windows`。
 
 在服务输入根目录下用 `layout_layers`、`layout_markers`、`layout_svg`、`layout_polygon` 或 `layout_check` 预览。
