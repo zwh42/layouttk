@@ -22,10 +22,11 @@ follow the build instructions for your platform below.
 The default follows the system. Choose **English**, **简体中文** or
 **System** from the start window. With a layout open, use **layouttk →
 Language** on Mac, the bottom-right menu on Windows and Enterprise
-Linux 8, or **Layout actions → Language** on GTK 4.
+Linux 8, or **More → Language** on GTK 4.
 
 Switching language keeps your cell, selected polygon, layer visibility
-and undo history. The app remembers the choice per user. Cell and layer
+and undo history. The app remembers the choice per user. With a single
+cell, the cell list shrinks to leave more room for layers. Cell and layer
 names, labels, DBU values and file contents stay as supplied. System
 dialogs follow the operating system. Reports can contain original engine
 diagnostics and KLayout descriptions.
@@ -260,7 +261,15 @@ together when launching ``Layouttk.exe`` again.
 
 Use Ctrl+O to open a file and the wheel to zoom. With the canvas focused
 press F to fit or M to measure between two points. Use **Compare** for
-differences and **Preflight** to check encoding.
+differences. Select GDSII or OASIS and choose **Check** to test whether
+the document can be saved in that format.
+
+.. figure:: ../images/desktop-windows-vertices.png
+   :alt: X and Y in DBU alongside a numbered polygon and edit scope on Windows
+   :width: 90%
+
+   Windows · Double-click a coordinate to change it. **Only here**
+   separates this placement. **All placements** edits the shared cell.
 
 **Linux** uses system Python 3.11+, GTK 4.10+, PyGObject and Cairo.
 The viewer runs independently of the layouttk wheel. On Ubuntu 24.04 run
@@ -271,11 +280,22 @@ The viewer runs independently of the layouttk wheel. On Ubuntu 24.04 run
    cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
    desktop/linux/layouttk-viewer tests/fixtures/public_layouts/openebl-mzi.oas
 
+If Chinese characters appear as squares, install a CJK font with
+``sudo apt install fonts-noto-cjk`` and reopen the viewer. Sidebar, zoom
+and fit controls work without an SVG icon theme.
+
 To make a portable Linux archive for the build machine’s architecture, run
 ``bash desktop/linux/build.sh``. The script prints the archive path.
 
 Use Ctrl+O to open, Ctrl+F to find a cell, Ctrl+0 to fit, Ctrl+M to toggle
-the ruler and Ctrl+Shift+O to compare. The header menu offers conversion checks.
+the ruler and Ctrl+Shift+O to compare. Use **More** for conversion checks.
+
+.. figure:: ../images/desktop-gtk.png
+   :alt: A single SKY130 cell and the layer list on Ubuntu in English
+   :width: 100%
+
+   Ubuntu · The inverter opens with a polygon on 65/20 selected.
+   Use **Vertices (Q)** to inspect its four corners.
 
 Inspect a photonic circuit
 --------------------------
@@ -343,4 +363,4 @@ Inspect stored records
 
 Use **Doctor** in the desktop app to scan all stored cells. **Preview repair** simulates ``layouttk repair mask.oas --simplify --deduplicate`` and **Preview optimization** simulates ``layouttk optimize mask.oas``. Both leave the open snapshot unchanged.
 
-Use Layout Diagnostics on macOS, the check selector on Windows or the layout actions menu on Linux (Maintenance on EL8). Reports include up to 100 examples with zero-based record indices.
+Use Layout Diagnostics on macOS, the check selector on Windows or **More** on GTK 4 (**Maintenance** on EL8). Reports include up to 100 examples with zero-based record indices.

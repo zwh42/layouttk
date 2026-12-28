@@ -8,11 +8,13 @@ cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
 desktop/linux/layouttk-viewer tests/fixtures/public_layouts/openebl-mzi.oas
 ```
 
+On minimal Ubuntu systems, install `fonts-noto-cjk` if Chinese labels appear as squares. The GTK 4 toolbar uses native text buttons so it works without an SVG icon loader.
+
 The launcher also accepts no arguments. Drop a local file into the window or choose **Mach–Zehnder interferometer** to inspect the [SiEPIC MZI](../../tests/fixtures/public_layouts/README.md). To use a different engine, set `LAYOUTTK_ENGINE` to its absolute path. The launcher looks next for `layouttk-engine` beside the scripts, then in the release build directory.
 
-Choose **English / 中文** at startup. With a file open, use **Layout actions → Language** on GTK 4 or the bottom-right language menu on GTK 3. The shells share `$XDG_CONFIG_HOME/layouttk/language` (default `~/.config/layouttk/language`). Set `LAYOUTTK_LANGUAGE=en`, `zh-CN` or `system` to override the initial choice for a launch.
+Choose **English / 中文** at startup. With a file open, use **More → Language** on GTK 4 or the bottom-right language menu on GTK 3. The shells share `$XDG_CONFIG_HOME/layouttk/language` (default `~/.config/layouttk/language`). Set `LAYOUTTK_LANGUAGE=en`, `zh-CN` or `system` to override the initial choice for a launch.
 
-启动页可切换简体中文和英文。打开文件后，GTK 4 使用右上角 **版图操作 → 语言**，GTK 3 使用右下角菜单。
+启动页可切换简体中文和英文。如果 Ubuntu 上中文显示为方框，请安装 `fonts-noto-cjk`，再重新打开应用。打开文件后，GTK 4 使用右上角 **更多 → 语言**，GTK 3 使用右下角菜单。
 
 | Task | Interaction |
 | --- | --- |

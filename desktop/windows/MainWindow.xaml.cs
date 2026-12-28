@@ -301,6 +301,8 @@ public partial class MainWindow : Window
         LayerQuery.Clear();
         FilterLayers();
         cells = doc.Cells.ToDictionary(c => c.Name);
+        // A single definition needs only one row. Give the rest to the layers.
+        CellTreeRow.Height = cells.Count == 1 ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
         DocumentSummary();
         previousFrame = null;
         ResetTree(doc.TopCells);
@@ -481,8 +483,10 @@ public partial class MainWindow : Window
             "polygon" => T("Polygon"), "box" => T("Box"), "path" => T("Path"),
             "proxy" => T("Proxy"), "text" => T("Text"), _ => item.Kind
         };
-        Selection.Text = $"{kind}   {item.Layer[0]}/{item.Layer[1]}{text}\n" +
-            (readOnly ? item.Cell : F($"{item.Cell} · element {item.Element}\n{item.Path}")) + $"{local}\n\n" +
+        string source = readOnly ? item.Cell : F($"{item.Cell} · element {item.Element}");
+        if (!readOnly && !string.IsNullOrEmpty(item.Path) && item.Path != item.Cell)
+            source += "\n" + item.Path;
+        Selection.Text = $"{kind}   {item.Layer[0]}/{item.Layer[1]}{text}\n{source}{local}\n\n" +
             F($"Placed bounds · DBU\n({item.Points.Min(p => p[0])}, {item.Points.Min(p => p[1])}) → ") +
             $"({item.Points.Max(p => p[0])}, {item.Points.Max(p => p[1])})";
         if (Canvas.Overlap > 1) Selection.Text += F($"\n\n{Canvas.Overlap} hits · Space selects next");

@@ -35,6 +35,11 @@ def exercise_delivery(window, path, items, cell, rectangle):
     for tag, title in (("zh-CN", "多边形"), ("en", "Polygon")):
         window.switch_language(tag, save=False)
         assert window.editor.toggle.get_label() == title
+        if GTK4:
+            assert window.options.get_label() == tr("More")
+            controls = {key: button.get_label() for button, prop, key in window.labels.fields
+                        if prop == "label" and key in ("Sidebar", "−", "Fit", "+")}
+            assert controls == {key: tr(key) for key in ("Sidebar", "−", "Fit", "+")}
         assert sidebar.layer_search.get_text() == "4294967296/0"
         assert visible() == layers and window.editor.scene.selected == selected
     window.switch_language(original, save=False)

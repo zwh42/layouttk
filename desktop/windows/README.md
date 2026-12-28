@@ -57,7 +57,7 @@ python desktop/check_volume.py target/windows/layouttk-engine.exe
   and physical units, independent of text presentation.
 - **Compare** checks the selected cell and its descendants against a second
   file on a compatible grid. Use a listed difference to focus the canvas.
-  **Preflight** checks encoding of the whole document in the selected target
+  **Check** tests encoding of the whole document in the selected target
   format. Both checks include hidden layers.
 
 ## Windows smoke test

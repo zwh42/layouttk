@@ -136,7 +136,7 @@ def test_viewer_contains_safe_cell_and_layer_controls(tmp_path):
     layout.add_cell(name)
     layout.add_circle(name, (5, 4), (-20, 10), 5)
     layout.add_text(name, (12, 0), (0, 0), "<&>")
-    path = tmp_path / "mask.html"
+    path = tmp_path / "版图预览.html"
     write_viewer(
         layout,
         path,
@@ -146,7 +146,7 @@ def test_viewer_contains_safe_cell_and_layer_controls(tmp_path):
         patterns={(5, 4): "hatch"},
         depth=0,
     )
-    html = path.read_text()
+    html = path.read_text(encoding="utf-8")
     assert name not in html and html.count("</script>") == 1
     assert (
         "MASK&lt;/script&gt;&amp;" in html and "<option selected>hatch</option>" in html
@@ -157,6 +157,7 @@ def test_viewer_contains_safe_cell_and_layer_controls(tmp_path):
     assert "script src=" not in html
     assert "<!--@" not in html and "/*@" not in html
     assert 'id="language"' in html and 'value="zh-CN"' in html
+    assert '<meta charset="utf-8">' in html and "简体中文" in html
     assert 'id="region"' in html and 'id="agent"' in html
     assert 'data-dbu-meters="1e-09"' in html
     assert 'id="labels"' in html and 'id="edges"' in html
@@ -215,7 +216,7 @@ def test_all_numbered_patterns_and_default_can_be_selected(tmp_path):
         layout.add_circle("A", (i, 0), (i * 30, 0), 10)
     patterns = {(i, 0): i for i in range(10)}
     write_viewer(layout, tmp_path / "viewer.html", patterns=patterns | {"default": 1})
-    document = (tmp_path / "viewer.html").read_text()
+    document = (tmp_path / "viewer.html").read_text(encoding="utf-8")
     parsed = SelectedPatterns()
     parsed.feed(document)
     choices = parsed.choices["Pattern 0/0"]
@@ -291,7 +292,7 @@ def test_html_viewer_keeps_far_cells_local_and_preserves_array_vectors(tmp_path)
     before = [layout.elements(c) for c in layout.cell_names]
     path = tmp_path / "far.html"
     write_viewer(layout, path, cell="TOP")
-    html = path.read_text()
+    html = path.read_text(encoding="utf-8")
     assert f'data-origin-x="{o}" data-origin-y="{-o}">FAR' in html
     assert f'data-origin-x="{17-o}" data-origin-y="{o-93}" selected>TOP' in html
     assert 'data-origin-x="0" data-origin-y="0">LOCAL' in html

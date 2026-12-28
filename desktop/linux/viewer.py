@@ -111,11 +111,16 @@ class Navigator(Gtk.Paned):
             controls.append(button)
         self.set_end_child(box(controls, self.layer_search, scroll(self.layers), vertical=True, margin=12))
         self._filter_layers()
-        self.set_position(340)
+        self.set_resize_start_child(False)
+        self.initial_divider = None
 
     def populate(self, report):
         self.cells = {row["name"]: row for row in report["cells"]}
         self.roots = report["top_cells"] or list(self.cells)
+        # A flat cell needs a single row. Preserve a divider the user moved.
+        if self.initial_divider is None or self.get_position() == self.initial_divider:
+            self.initial_divider = min(270, 116 + 36 * len(self.cells))
+            self.set_position(self.initial_divider)
         self.count.set_text(f"{len(self.cells):,}")
         self.search.set_text("")
         self.layer_search.set_text("")
@@ -333,30 +338,22 @@ class Viewer(Gtk.ApplicationWindow):
     def header(self):
         bar = Gtk.HeaderBar(title_widget=box(self.title_label, self.subtitle, vertical=True, gap=1))
 
-        def tool(action, tooltip, icon=None, title=None, toggle=False):
+        # A minimal installation can list a symbolic theme icon but lack
+        # the SVG loader that paints it. Keep every action legible as text.
+        def tool(action, tooltip, title, toggle=False):
             button = (Gtk.ToggleButton if toggle else Gtk.Button)(action_name="win." + action)
-            self.labels.bind(button, tooltip_text=tooltip)
-            if icon and not Gtk.IconTheme.get_for_display(self.get_display()).has_icon(icon):
-                icon = None
-                title = title or {"sidebar": "Sidebar", "fit": "Fit", "zoom-out": "−", "zoom-in": "+"}[action]
-            if icon and title:
-                button.set_child(box(Gtk.Image.new_from_icon_name(icon), self.labels.bind(Gtk.Label(), label=title)))
-            elif icon:
-                button.set_icon_name(icon)
-            else:
-                self.labels.bind(button, label=title)
+            self.labels.bind(button, tooltip_text=tooltip, label=title)
             button.connect("notify::tooltip-text", lambda b, *_: b.update_property(
                 [Gtk.AccessibleProperty.LABEL], [b.get_tooltip_text()]))
             button.update_property([Gtk.AccessibleProperty.LABEL], [tr(tooltip)])
             return button
 
-        sidebar = tool("sidebar", "Toggle sidebar (Ctrl+B)", "sidebar-show-symbolic", toggle=True)
-        browse = tool("open", "Open layout (Ctrl+O)", "document-open-symbolic", "Open")
+        sidebar = tool("sidebar", "Toggle sidebar (Ctrl+B)", "Sidebar", toggle=True)
+        browse = tool("open", "Open layout (Ctrl+O)", "Open")
         bar.pack_start(sidebar)
         bar.pack_start(browse)
         bar.pack_start(self.spinner)
-        self.options = self.labels.bind(Gtk.MenuButton(icon_name="open-menu-symbolic"),
-                                        tooltip_text="Layout actions")
+        self.options = self.labels.bind(Gtk.MenuButton(), label="More", tooltip_text="Layout actions")
         self.locale = Gtk.MenuButton(label="English / 中文")
         self.populate_menu()
         bar.pack_end(self.locale)
@@ -367,9 +364,9 @@ class Viewer(Gtk.ApplicationWindow):
         bar.pack_end(clip)
         bar.pack_end(ruler)
         zoom = box(
-            tool("zoom-out", "Zoom out (Ctrl+−)", "zoom-out-symbolic"),
-            tool("fit", "Fit cell (Ctrl+0)", "zoom-fit-best-symbolic"),
-            tool("zoom-in", "Zoom in (Ctrl++)", "zoom-in-symbolic"),
+            tool("zoom-out", "Zoom out (Ctrl+−)", "−"),
+            tool("fit", "Fit cell (Ctrl+0)", "Fit"),
+            tool("zoom-in", "Zoom in (Ctrl++)", "+"),
             gap=0,
         )
         zoom.add_css_class("linked")

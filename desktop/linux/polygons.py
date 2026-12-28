@@ -547,13 +547,16 @@ class PolygonEditor:
     def select(self, item):
         self.scene.selected = item
         if item:
-            text = "{} {} · {}/{} · {} #{} · {}".format(tr(item["kind"].title()), item["text"] or "",
-                *item["layer"], item["cell"], item["element"], item["path"])
-            if self.read_only:
-                text = "{} {} · {}/{} · {}".format(tr(item["kind"].title()), item["text"] or "",
-                                                    *item["layer"], item["cell"])
-            elif item["kind"] == "polygon":
-                text += tr(" · Q vertices · Delete")
+            kind = tr(item["kind"].title())
+            if item["text"]:
+                kind += " " + item["text"]
+            text = "{} · {}/{} · {}".format(kind, *item["layer"], item["cell"])
+            if not self.read_only:
+                text += " #{}".format(item["element"])
+                if item["path"] and item["path"] != item["cell"]:
+                    text += " · " + item["path"]
+                if item["kind"] == "polygon":
+                    text += tr(" · Q vertices · Delete")
             if len(self.candidates) > 1:
                 text += tr(" · Space for next")
             self.text(text + tr(" · Local {} DBU").format(item["local_bounds"]))

@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/lockup-dark.png">
-    <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/lockup-light.png" width="320" alt="layouttk">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zwh42/layouttk/3ce558ec2169561877257cb48458a508171424b9/brand/lockup-dark.png">
+    <img src="https://raw.githubusercontent.com/zwh42/layouttk/3ce558ec2169561877257cb48458a508171424b9/brand/lockup-light.png" width="320" alt="layouttk">
   </picture>
 </h1>
 <p align="center"><strong>芯片、掩模与光子器件的 GDSII / OASIS 版图工具</strong></p>
@@ -32,13 +32,13 @@
 
 **layouttk 0.10.0** · [安装与使用](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/desktop.rst) · [复现三个操作](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)
 
-![打开三个图层，在硅光分光器上框选 55 乘 30 微米的 SVG](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/svg-clip-desktop-zh.png)
+![打开三个图层，在硅光分光器上框选 55 乘 30 微米的 SVG](https://raw.githubusercontent.com/zwh42/layouttk/3ce558ec2169561877257cb48458a508171424b9/docs/images/svg-clip-desktop-zh.png)
 
 **给同事看一个局部。** 打开 SiEPIC 干涉仪，在图层搜索框输入 `1/0 1/10 1/99` 并按回车。选 **框选 SVG**，拖出一个矩形。也可按 ⌘J 或 Ctrl+J 粘贴精确窗口坐标。[导出的 SVG](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/splitter.svg) 在同一坐标系下保留分层。附上 [KLayout 图层表](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/ports.lyp) 和 [DBU 窗口](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/review.json)，接收方就能复现这张图。
 
-**只改一个顶点。** 打开反相器示例，按 **Q**，点击带编号的点，修改 X 或 Y，再保存副本。**P** 逐点绘制，**空格** 轮换重叠图形，**Delete** 删除选中记录。选择「所有实例」会同时改动共享定义的每个放置。查看[坐标编辑器](https://github.com/zwh42/layouttk/blob/main/docs/images/polygon-editor-zh.png)和[移动 10 nm 后的核验记录](https://github.com/zwh42/layouttk/blob/main/docs/downloads/vertex/review.json)。
+**只改一个顶点。** 打开反相器示例，按 **Q**，点击带编号的点，修改 X 或 Y，再保存副本。**P** 逐点绘制，**空格** 轮换重叠图形，**Delete** 删除选中记录。选择「所有实例」会同时改动共享定义的每个放置。查看[坐标编辑器](https://github.com/zwh42/layouttk/blob/3ce558ec2169561877257cb48458a508171424b9/docs/images/polygon-editor-zh.png)和[移动 10 nm 后的核验记录](https://github.com/zwh42/layouttk/blob/main/docs/downloads/vertex/review.json)。
 
-**同一个器件放了两次，只改其中一个。** 从顶层点选要改的多边形，按 **Q**，保留[仅此处](https://github.com/zwh42/layouttk/blob/main/docs/images/instance-editor-zh.png)。在 SiEPIC 样例里，程序只复制一个分光器单元。用 KLayout [逐层核对结果](https://github.com/zwh42/layouttk/blob/main/docs/downloads/instance/review.json)，另一个分光器保持不变。
+**同一个器件放了两次，只改其中一个。** 从顶层点选要改的多边形，按 **Q**，保留[仅此处](https://github.com/zwh42/layouttk/blob/3ce558ec2169561877257cb48458a508171424b9/docs/images/instance-editor-zh.png)。在 SiEPIC 样例里，程序只复制一个分光器单元。用 KLayout [逐层核对结果](https://github.com/zwh42/layouttk/blob/main/docs/downloads/instance/review.json)，另一个分光器保持不变。
 
 **大文件先选层。** 按 **Cmd+Shift+L** 或 **Ctrl+Shift+L** 统计存储的图形和文字，选中所需层对后只读打开。在 M4 上测试一份 1 GiB 的合成 GDSII 文件，扫描和打开 67/0 层的中位时间各为 1.54 秒，三轮测得的引擎峰值内存均低于 20 MiB。 [方法与记录](https://github.com/zwh42/layouttk/blob/v0.10.0/desktop/benchmark.md)
 
@@ -51,7 +51,7 @@
 
 [完整离线包](https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-offline.zip) · [SHA256SUMS](https://github.com/zwh42/layouttk/releases/download/v0.10.0/SHA256SUMS) · 安装包没有发行者签名或 Apple 公证。请核对摘要，并按所在组织的安装要求操作。
 
-![macOS 上的 layouttk 显示 SiEPIC 干涉仪，左右分别是单元与图层列表和选中波导的实例信息](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/desktop-macos-zh.png)
+![macOS 上的 layouttk 显示 SiEPIC 干涉仪，左右分别是单元与图层列表和选中波导的实例信息](https://raw.githubusercontent.com/zwh42/layouttk/3ce558ec2169561877257cb48458a508171424b9/docs/images/desktop-macos-zh.png)
 
 **试着追溯一条波导。** 打开随附的 `openebl-mzi.oas`，只显示 `1/0` 层，点选上方折返的波导。右侧面板列出单元名、实例路径，以及图形在单元内和放置后的两组坐标范围。切换到量尺工具即可测量间距。
 

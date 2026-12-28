@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/lockup-dark.png">
-    <img src="https://raw.githubusercontent.com/zwh42/layouttk/main/brand/lockup-light.png" width="320" alt="layouttk">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zwh42/layouttk/3ce558ec2169561877257cb48458a508171424b9/brand/lockup-dark.png">
+    <img src="https://raw.githubusercontent.com/zwh42/layouttk/3ce558ec2169561877257cb48458a508171424b9/brand/lockup-light.png" width="320" alt="layouttk">
   </picture>
 </h1>
 <p align="center"><strong>GDSII and OASIS for chips, masks and photonics</strong></p>
@@ -26,19 +26,19 @@
 
 ## Review and edit on the desktop
 
-**Source preview** · Choose English or Simplified Chinese on the start screen. Open the interferometer to clip an SVG, or select a polygon on the inverter and press **Q** to edit its vertices. [Build the desktop app](https://github.com/zwh42/layouttk/blob/main/docs/en/desktop.rst) to try the new interface. The 0.10.0 installers use the earlier design.
+**Source preview** · Choose English or Simplified Chinese on the start screen. Open the interferometer to clip an SVG, or select a polygon on the inverter and press **Q** to edit its vertices. [Build the desktop app](https://github.com/zwh42/layouttk/blob/485e78123b891bf06184668733f1b7a3a029c627/docs/en/desktop.rst) to try the new interface. The 0.10.0 installers use the earlier design.
 
-**Review offline.** In a source build, `layouttk view html chip.oas review.html --cell TOP` creates a self-contained page. Press **R** to select an area, then copy the DBU bounds or [arguments for MCP](https://github.com/zwh42/layouttk/blob/main/docs/en/agents.md). Hidden layers remain in the HTML. Share the clipped SVG to show just the selected region.
+**Review offline.** In a source build, `layouttk view html chip.oas review.html --cell TOP` creates a self-contained page. Press **R** to select an area, then copy the DBU bounds or [arguments for MCP](https://github.com/zwh42/layouttk/blob/485e78123b891bf06184668733f1b7a3a029c627/docs/en/agents.md). Hidden layers remain in the HTML. Share the clipped SVG to show just the selected region.
 
 **layouttk 0.10.0** · [Install and use](https://github.com/zwh42/layouttk/blob/main/docs/en/desktop.rst) · [Try three workflows](https://github.com/zwh42/layouttk/blob/main/docs/en/layout-exchange.md)
 
-![The SVG Clip tool framing a 55 by 30 micrometre splitter across three visible layers](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/svg-clip-desktop.png)
+![The SVG Clip tool framing a 55 by 30 micrometre splitter across three visible layers](https://raw.githubusercontent.com/zwh42/layouttk/3ce558ec2169561877257cb48458a508171424b9/docs/images/svg-clip-desktop.png)
 
 **Share one detail.** Open the SiEPIC interferometer. Type `1/0 1/10 1/99` in the layer search and press Return. Choose **SVG Clip** and drag a rectangle. Press Cmd+J or Ctrl+J to paste exact bounds. The [resulting SVG](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/splitter.svg) keeps the layer groups aligned. Pass along the [KLayout layer view](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/ports.lyp) and [DBU bounds](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/review.json) to reproduce the drawing.
 
-**Change one vertex.** Open the inverter example and press **Q**. Click a numbered point, edit X or Y, then save a copy. **P** draws a polygon, **Space** cycles overlaps and **Delete** removes a selection. All Placements changes the shared definition. [See the coordinate editor](https://github.com/zwh42/layouttk/blob/main/docs/images/polygon-editor.png) or [inspect the verified 10 nm edit](https://github.com/zwh42/layouttk/blob/main/docs/downloads/vertex/review.json).
+**Change one vertex.** Open the inverter example and press **Q**. Click a numbered point, edit X or Y, then save a copy. **P** draws a polygon, **Space** cycles overlaps and **Delete** removes a selection. All Placements changes the shared definition. [See the coordinate editor](https://github.com/zwh42/layouttk/blob/3ce558ec2169561877257cb48458a508171424b9/docs/images/polygon-editor.png) or [inspect the verified 10 nm edit](https://github.com/zwh42/layouttk/blob/main/docs/downloads/vertex/review.json).
 
-**Change just one of two splitters.** Pick its polygon from the top cell, press **Q** and leave [Only Here](https://github.com/zwh42/layouttk/blob/main/docs/images/instance-editor.png) selected. On the SiEPIC example, layouttk copies one cell. [Layer-by-layer checks in KLayout](https://github.com/zwh42/layouttk/blob/main/docs/downloads/instance/review.json) show the other splitter is unchanged.
+**Change just one of two splitters.** Pick its polygon from the top cell, press **Q** and leave [Only Here](https://github.com/zwh42/layouttk/blob/3ce558ec2169561877257cb48458a508171424b9/docs/images/instance-editor.png) selected. On the SiEPIC example, layouttk copies one cell. [Layer-by-layer checks in KLayout](https://github.com/zwh42/layouttk/blob/main/docs/downloads/instance/review.json) show the other splitter is unchanged.
 
 **Open a large layout.** Press **Cmd+Shift+L** or **Ctrl+Shift+L** to count stored shapes and labels, then open selected layer pairs read-only. On an M4, selecting 67/0 from a 1 GiB synthetic GDSII took 1.54 s to scan and 1.54 s to open. The engine peaked below 20 MiB in three runs. [Method and data](https://github.com/zwh42/layouttk/blob/v0.10.0/desktop/benchmark.md)
 
@@ -51,7 +51,7 @@
 
 [Offline kit](https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0-offline.zip) · [SHA256SUMS](https://github.com/zwh42/layouttk/releases/download/v0.10.0/SHA256SUMS) · Installers lack publisher signatures and Apple notarization. Check the hashes and follow your organization's installation policy.
 
-![layouttk on macOS showing a SiEPIC interferometer, the cell tree, layers and the selected waveguide’s instance path](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/desktop-macos.png)
+![layouttk on macOS showing a SiEPIC interferometer, the cell tree, layers and the selected waveguide’s instance path](https://raw.githubusercontent.com/zwh42/layouttk/3ce558ec2169561877257cb48458a508171424b9/docs/images/desktop-macos.png)
 
 **Trace a waveguide.** Open the bundled `openebl-mzi.oas`, isolate layer `1/0` and select the folded waveguide near the top. The inspector shows its cell, instance path and bounds before and after placement. Switch to the ruler to measure a gap.
 

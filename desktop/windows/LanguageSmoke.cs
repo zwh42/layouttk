@@ -81,6 +81,8 @@ public partial class MainWindow
                          Replacement.Text, ChangeLabel.IsChecked, active?.Name) ||
                 Canvas.Selection != selected || !visible.SequenceEqual(layers.Where(l => l.Shown)))
                 throw new InvalidDataException("Language change mutated document or selection");
+            if (capture == "document" && cells.Count == 1 && CellTreeRow.ActualHeight > 100)
+                throw new InvalidDataException("The flat cell tree should leave room for the layer list.");
             if (capture != null) Capture((FrameworkElement)Content, capture);
             if (capture == "document" && active != null &&
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LAYOUTTK_UI_CAPTURE")))

@@ -31,6 +31,7 @@ struct Sidebar: View {
     }
 
     var body: some View {
+        let flat = model.cells.count == 1
         VSplitView {
             VStack(spacing: 6) {
                 HStack {
@@ -75,7 +76,7 @@ struct Sidebar: View {
                             Text("No matching cells").foregroundStyle(.secondary)
                         }
                     }
-            }.frame(minHeight: 150)
+            }.frame(minHeight: flat ? 116 : 150, maxHeight: flat ? 134 : .infinity)
             VStack(spacing: 4) {
                 let matches = Layer.search(layerFilter, in: model.metadata?.layers ?? [])
                 let searching = layerFilter.contains { !$0.isWhitespace && $0 != "," && $0 != "，" }
@@ -134,7 +135,10 @@ struct Sidebar: View {
                     }.padding(.horizontal, 10).padding(.bottom, 8)
                 }
             }.frame(minHeight: 135, idealHeight: 310)
-        }.onChange(of: model.file) { layerFilter = "" }
+        }.onChange(of: model.file) {
+            filter = ""
+            layerFilter = ""
+        }
     }
 
     private func isolate(_ matches: [Layer]) {
@@ -278,7 +282,9 @@ struct Inspector: View {
                     LabeledContent("Cell", value: item.cell)
                     if !model.readOnly {
                         LabeledContent("Record", value: String(item.element))
-                        if !item.path.isEmpty { Text(item.path).font(.callout.monospaced()) }
+                        if !item.path.isEmpty && item.path != item.cell {
+                            Text(item.path).font(.callout.monospaced())
+                        }
                     }
                     if let box = item.localBounds { boxLabel("Local bounds · DBU", box) }
                     if let first = item.points.first {

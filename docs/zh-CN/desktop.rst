@@ -18,9 +18,10 @@
 
 首次启动时跟随系统语言。启动页可选 **简体中文**、**English** 或 **跟随系统**。
 打开版图后，Mac 在 **layouttk → 语言** 中切换，Windows 和企业版 Linux 8
-使用右下角的语言菜单，GTK 4 使用右上角 **版图操作 → 语言**。
+使用右下角的语言菜单，GTK 4 使用右上角 **更多 → 语言**。
 
 切换时会保留当前单元、所选多边形、图层可见性和撤销记录。程序会记住本机用户的选择。
+版图只有一个单元时，侧栏会给图层列表留出更多空间。
 版图中的单元名、层名、标注、DBU 数值和文件内容保持原样。
 系统对话框沿用操作系统的语言，引擎诊断和 KLayout 报告可能保留原文。
 
@@ -211,7 +212,14 @@ Visual Studio C++ 构建工具，在 PowerShell 中运行。保留 ``target/wind
    .\desktop\windows\build.ps1 -Run -Path tests\fixtures\public_layouts\openebl-mzi.oas
 
 用 Ctrl+O 打开文件，滚轮缩放，在画布上按 F 显示整个单元，按 M 后点两个位置测量。
-用 **Compare** 比较，**Preflight** 预检。
+点 **比较** 核对两份版图。选择 GDSII 或 OASIS 后，点 **检查** 预检整个文件。
+
+.. figure:: ../images/desktop-windows-vertices-zh.png
+   :alt: Windows 顶点编辑器左侧为坐标，右侧为编号预览，下方可选修改范围
+   :width: 90%
+
+   Windows · 双击 X 或 Y 修改坐标。选 **仅此处** 会分离当前实例。
+   选 **所有实例** 则修改共享单元。
 
 **Linux** 使用系统 Python 3.11+、GTK 4.10+、PyGObject 和 Cairo。无需安装 layouttk wheel。
 以 Ubuntu 24.04 为例。
@@ -222,10 +230,20 @@ Visual Studio C++ 构建工具，在 PowerShell 中运行。保留 ``target/wind
    cargo build --release --locked --manifest-path desktop/engine/Cargo.toml
    desktop/linux/layouttk-viewer tests/fixtures/public_layouts/openebl-mzi.oas
 
+如果中文显示为方框，可运行 ``sudo apt install fonts-noto-cjk``，然后重新打开应用。
+侧栏、缩放和适合窗口按钮使用文字，在没有 SVG 图标包的精简系统上也能操作。
+
 在 Linux 上运行 ``bash desktop/linux/build.sh`` 可为本机架构打包。脚本会输出压缩包的路径。
 
 用 Ctrl+O 打开文件，Ctrl+F 搜索单元，Ctrl+0 显示整个单元，Ctrl+M 切换标尺，
-Ctrl+Shift+O 比较另一份文件。标题栏菜单提供格式预检。
+Ctrl+Shift+O 比较另一份文件。从 **更多** 菜单进行格式预检。
+
+.. figure:: ../images/desktop-gtk-zh.png
+   :alt: Ubuntu 中文界面左侧显示一个反相器单元和图层列表
+   :width: 100%
+
+   Ubuntu · 打开反相器示例时，程序会选中 65/20 上的一个多边形。
+   点 **编辑顶点 (Q)** 查看四个角的坐标。
 
 从一份硅光版图开始
 ------------------
@@ -276,4 +294,4 @@ EL8 界面可使用系统 Python 3.6，Python 库仍要求 3.11 以上。
 
 在桌面应用中用「检查存储记录」扫描全部单元。「预演修复」对应 ``layouttk repair mask.oas --simplify --deduplicate``，「预演优化」对应 ``layouttk optimize mask.oas``。两项预演均保留当前打开的版图快照。
 
-macOS 使用「版图诊断」，Windows 在下拉框中选择操作后点击“检查”，Linux 使用“版图操作”菜单，EL8 使用“版图维护”菜单。报告最多列出 100 个示例，记录索引从 0 开始。
+macOS 使用「版图诊断」，Windows 在下拉框中选择操作后点击“检查”，GTK 4 使用“更多”菜单，EL8 使用“版图维护”菜单。报告最多列出 100 个示例，记录索引从 0 开始。
