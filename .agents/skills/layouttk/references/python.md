@@ -58,7 +58,7 @@ Use `templates.add_range_block` for ordered variants, `templates.add_wafer_grid`
 
 ## Edit local vertices and export placed layers
 
-Use a wheel from the current source. Start with the synthetic `chip.oas` and `edge.lyrdb` in [the offline exercise](workflows.en.md). WG is shared. This practice change is intended for all placements.
+Use layouttk 0.11.0 or later. Start with the synthetic `chip.oas` and `edge.lyrdb` in [the offline exercise](workflows.en.md). WG is shared. This practice change is intended for all placements.
 
 ```python
 from layouttk import Layout, SvgClipIndex, review_markers, write_svg_clip

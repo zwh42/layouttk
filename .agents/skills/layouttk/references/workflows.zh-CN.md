@@ -105,4 +105,4 @@ layouttk view svg chip.oas selected.svg --cell TOP --window=190,90,350,150 --lay
 
 ### 从离线网页复制选区
 
-用源码预览版运行 `layouttk view html chip.oas review.html --cell TOP`。在本地打开网页，在图层筛选框输入 `67/20 67/21` 并回车。按 R，拖动鼠标框住端口。点“复制坐标”得到四个 DBU 整数，可以粘贴到桌面端的同一单元。点“复制 MCP 参数”得到单元、两个角点和可见层。若隐藏了文字，还会带上 `labels=false`。核对获准读取的源文件及其摘要，补上 `path` 后调用 `layout_svg`。隐藏的数据仍在 HTML 中，只分享局部时请另存 SVG。
+使用 layouttk 0.11.0 或更高版本运行 `layouttk view html chip.oas review.html --cell TOP`。在本地打开网页，在图层筛选框输入 `67/20 67/21` 并回车。按 R，拖动鼠标框住端口。点“复制坐标”得到四个 DBU 整数，可以粘贴到桌面端的同一单元。点“复制 MCP 参数”得到单元、两个角点和可见层。若隐藏了文字，还会带上 `labels=false`。核对获准读取的源文件及其摘要，补上 `path` 后调用 `layout_svg`。隐藏的数据仍在 HTML 中，只分享局部时请另存 SVG。

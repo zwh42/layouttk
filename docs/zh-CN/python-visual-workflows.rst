@@ -7,7 +7,7 @@ Python 真实版图示例
 
 .. code-block:: sh
 
-   python -m pip install 'layouttk[image]==0.10.0' klayout==0.30.14
+   python -m pip install 'layouttk[image]==0.11.0' klayout==0.30.14
    python examples/public_layouts/python_visual_workflows.py all work/python-layouts
 
 将 ``all`` 换成各节所示的案例名，可以单独执行。每个案例在各自的输出目录写出版图及 ``report.json``。需要体验 CPU PyTorch 时，安装 ``torch`` 可选依赖，并在运行 ``arrays`` 或 ``all`` 时加上 ``--torch``。
@@ -238,7 +238,7 @@ SKY130 高密度反相器的 ``67/20`` 层有六个直接存储的多边形。�
 
 **入口** ``write_viewer()``, ``write_svg()``, ``svg_fragment()`` · **案例名** ``viewer``
 
-打开输出的 ``viewer.html``。源码预览版右上角可切换简体中文和英文。在“层级”中选择“全部”或“0”。可分别打开波导 ``1/0`` 层和端口 ``1/10`` 层。完整深度显示 SiEPIC 波导与端口文字，深度 0 显示顶层引用轮廓。脚本还写出独立 SVG 和一个存储引用的 SVG 分组。
+打开输出的 ``viewer.html``。右上角可切换简体中文和英文。在“层级”中选择“全部”或“0”。可分别打开波导 ``1/0`` 层和端口 ``1/10`` 层。完整深度显示 SiEPIC 波导与端口文字，深度 0 显示顶层引用轮廓。脚本还写出独立 SVG 和一个存储引用的 SVG 分组。
 
 按 **R** 拖动框住分光器。复制向外取整后的 DBU 坐标，粘贴到桌面端。显示全部层级且至少勾选一层后，点“复制 MCP 参数”可得到 ``layout_svg`` 的选区参数。原文件路径需另行指定。页面完全离线运行，隐藏的数据仍保留在 HTML 中。
 

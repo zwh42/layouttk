@@ -8,6 +8,19 @@ then rerun checks and prepare a tapeout package through the CLI or MCP.
 All interfaces should agree on physical dimensions, instance positions and
 diagnostics for the same file.
 
+Version 0.11.0
+----------------------
+
+* The :doc:`desktop` start screen opens a SiEPIC interferometer or a
+  SKY130 inverter. Switch between English and Simplified Chinese without
+  losing the current cell, layers, selection or unsaved polygon edits.
+* The :doc:`offline viewer <python-visual-workflows>` also supports both
+  languages. Press **R** and drag to select integer DBU bounds. Paste them
+  into the desktop app or verify the selection with :doc:`MCP <agents>`
+  against the original layout. Hidden geometry remains in the HTML file.
+* The desktop apps, installers, manuals and project site share the new
+  layouttk mark. The language choice leaves identifiers and JSON unchanged.
+
 Version 0.10.0
 ----------------------
 

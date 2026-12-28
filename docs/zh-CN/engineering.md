@@ -1,8 +1,8 @@
 # 查询、修改和验证版图
 
-安装 `layouttk==0.10.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.10.0`。独立 CLI 从 [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.10.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
+安装 `layouttk==0.11.0` 可使用 Python 库和 `layouttk-flow`。轻量 DRC 请安装 `layouttk[drc]==0.11.0`。独立 CLI 从 [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.11.0) 下载。以下示例共用同一目录，首次运行请先执行“测量和检查”中的 Python 代码生成 mask.oas。
 
-## 在 0.10.0 上审图与编辑
+## 在 0.11.0 上审图与编辑
 
 [分光器与反相器实例](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)可在仓库根目录复现。使用配套的二进制、wheel 与桌面引擎。
 
@@ -74,9 +74,9 @@ for index, core, tile in store.scan(((0, 0), (100, 100)), workers=2):
 
 默认对每批缺失块执行 Rust 两遍裁剪，将顶层坐标中的材料存成扁平的 OASIS 单元 WIN_1。SQLite 索引包含原文件 SHA-256、版本、过滤层、块大小、外扩量和预算。重开相同缓存可续跑，`fetch(i,j)` 可随机读取。scan 返回所有与窗口相交的完整网格块。汇总前要按核心区和请求边界裁剪，外扩量应覆盖操作的影响半径。并行处理时每个工作线程各用一份预算。缓存只保存材料，不保留文字或层级。尚无源文件记录偏移索引，冷缓存每批缺失块共用一次两遍扫描和一组裁剪预算。`batch_size` 可取 1 到 64，默认 8。
 
-### 不同窗口复用同一份源索引（0.10.0）
+### 不同窗口复用同一份源索引（0.11.0）
 
-使用 0.10.0 的 CLI 和 wheel，输入沿用“测量和检查”中的 mask.oas。SQLite 复用已经完成的网格块。另加一个 `.lti` 文件后，新窗口也能复用源文件的解码结果。
+使用 0.11.0 的 CLI 和 wheel，输入沿用“测量和检查”中的 mask.oas。SQLite 复用已经完成的网格块。另加一个 `.lti` 文件后，新窗口也能复用源文件的解码结果。
 
 ```python
 from layouttk import ClipIndex

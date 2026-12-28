@@ -7,7 +7,7 @@ Run these commands from the repository root with Python 3.11 or later to install
 
 .. code-block:: sh
 
-   python -m pip install 'layouttk[image]==0.10.0' klayout==0.30.14
+   python -m pip install 'layouttk[image]==0.11.0' klayout==0.30.14
    python examples/public_layouts/python_visual_workflows.py all work/python-layouts
 
 Replace ``all`` with the case name shown under a heading to run it separately. Each case writes its files and ``report.json`` under its own output directory. For the optional CPU PyTorch version, install the ``torch`` extra and run ``arrays`` or ``all`` with ``--torch``.
@@ -238,7 +238,7 @@ Inspect SiEPIC hierarchy in the offline viewer
 
 **APIs** ``write_viewer()``, ``write_svg()``, ``svg_fragment()`` · **Case** ``viewer``
 
-Open the generated ``viewer.html``. In the source preview, use the top right menu to switch languages. Set **Depth** to **All levels** or **0**. The source layer ``1/0`` and port layer ``1/10`` can be toggled independently. The full view resolves the SiEPIC waveguides and port labels. Depth 0 shows reference outlines around the top-level placements. The script also writes a standalone SVG and an SVG group for a stored reference.
+Open the generated ``viewer.html``. Use the top right menu to switch languages. Set **Depth** to **All levels** or **0**. The source layer ``1/0`` and port layer ``1/10`` can be toggled independently. The full view resolves the SiEPIC waveguides and port labels. Depth 0 shows reference outlines around the top-level placements. The script also writes a standalone SVG and an SVG group for a stored reference.
 
 Press **R** and drag around the splitter. Copy the outward-rounded DBU bounds for the desktop app. With all levels shown and at least one visible layer, **Copy MCP** prepares the selection for ``layout_svg``. Supply the original source path separately. The page runs offline. Hidden data remains in the HTML.
 

@@ -1,6 +1,6 @@
 # Python API reference by task
 
-Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.10.0/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.10.0/layouttk/guides/python_workflows/).
+Import the public types from `layouttk`. Import `analysis` or `hierarchy` from the same package for operations on an existing layout. The tables use `layout` for a `Layout` instance and `cell` for a `Cell` handle. Arguments identified as points, pitches, widths or windows are in integer DBU unless a drawing operation explicitly accepts fractional coordinates. For copy-and-run scripts, see [Getting started](https://docs.rs/layouttk/0.11.0/layouttk/guides/getting_started/) and the [workflow examples](https://docs.rs/layouttk/0.11.0/layouttk/guides/python_workflows/).
 
 See the [illustrated Python examples on real GDSII and OASIS layouts](https://layouttk.readthedocs.io/en/latest/python-visual-workflows.html) for these API families in use, with screenshots and independent KLayout readback.
 
@@ -22,7 +22,7 @@ report = write_svg_clip(index, "selected.svg", cell="EBeam_LukasChrostowski_MZI"
 assert (report["paths"], report["labels"], report["hidden_labels"]) == (32, 8, 4)
 ```
 
-## Window drawings and guarded edits in 0.10.0
+## Window drawings and guarded edits in 0.11.0
 
 The [two-file walkthrough](https://github.com/zwh42/layouttk/blob/main/docs/en/layout-exchange.md) includes runnable code and independent checks.
 
@@ -64,7 +64,7 @@ KLayout exposes the same database model through `klayout.db` in standalone Pytho
 | Select layer and datatype | `layout.layer(7, 0)` | `layout.layer(7, 0)` | `Layer(7, 0)` |
 | Resolve filled geometry through hierarchy | `kdb.Region(cell.begin_shapes_rec(index))` | `RBA::Region.new(cell.begin_shapes_rec(index))` | `cell.region(Layer(7, 0))` |
 
-KLayout returns an internal index from `layout.layer` and expresses `dbu` in micrometres. layouttk passes the file's layer pair directly and expresses `dbu_nm` in nanometres. Both write a layout with `layout.write(path)`. As a first independent check, read the output with a second reader and compare the physical grid and placed geometry. [File-exchange example](https://docs.rs/layouttk/0.10.0/layouttk/guides/interoperability/) · [CLI and agent examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html)
+KLayout returns an internal index from `layout.layer` and expresses `dbu` in micrometres. layouttk passes the file's layer pair directly and expresses `dbu_nm` in nanometres. Both write a layout with `layout.write(path)`. As a first independent check, read the output with a second reader and compare the physical grid and placed geometry. [File-exchange example](https://docs.rs/layouttk/0.11.0/layouttk/guides/interoperability/) · [CLI and agent examples](https://layouttk.readthedocs.io/en/latest/public-layouts.html)
 
 ## Files and coordinates
 
@@ -115,7 +115,7 @@ other_layers = LayerSet(chip.cell("TOP").layers()) - metal
 | --- | --- | --- |
 | Integer cell geometry | `cell.add_polygon(points, layer=...)`, `layout.add_path(name, layer, points, width)`, `layout.add_circle(name, layer, center, radius)` | Stored records on the layout grid. A native circle is an OASIS feature. |
 | Filled area | `Region.box(p0, p1)`, `cell.region(layer)`, `+` or `\|` for union, `&` for intersection, `-` for difference, `^` for XOR, `sized`, `contains` | These operators act on filled geometry. A `Region` can represent holes and can be inserted into any destination layer with `cell.add_region(result, layer=...)`. `area` is net square DBU, `bounds` is the bounding box. `polygons(max_points=...)` fractures into independently filled pieces. |
-| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.10.0/layouttk/guides/polygon_drafts/) |
+| Independent drafts | `Polygon`, `PolygonSet`, `copy`, `translate`, `rotate`, `mirror`, `scale`, `offset`, `add_to` | Affine editing can retain fractional coordinates until insertion. For these drafts grid ties round to even. [Drafting conventions](https://docs.rs/layouttk/0.11.0/layouttk/guides/polygon_drafts/) |
 | Sampled contours | `rectangle`, `ellipse`, `elliptic_sector`, `regular_polygon`, `fillet`, `fracture`, `boolean`, `slice`, `inside` | Operate directly on points and rings. Use a sampling tolerance or sector vertex count when approximating curves. |
 | Routes and centrelines | `Curve`, `FlexPath`, `RobustPath`, `Path`, `PolyPath`, `L1Path` and `PathBuilder` | Generate straight and curved segments, offset tracks and width profiles. Choose polygon outlines or a representable native PATH when adding routes to a cell. |
 | Text | `layout.add_text(name, layer, origin, text, angle_deg=...)`, `polygon_text`, `add_polygon_text` | A label keeps its string and anchor. Polygon glyphs contribute filled material and can participate in Booleans. |
@@ -137,7 +137,7 @@ The `shapes` and `templates` modules use layouttk's integer DBU, layer pairs and
 
 Block windows use ordered lower-left and upper-right corners in the destination cell. A block packs one target from the lower-left margin, a range block packs one column per target in input order, and a wafer grid packs a lattice of one target inside a circular edge clearance. `gap=(x, y)` separates placed target bounds. Placement templates include shapes in descendants when computing a target footprint. They return instance counts and keep the definitions shared. `limit` bounds footprint traversal and the number of columns examined for a range block or rows examined for a wafer grid. The existing format encoders enforce file limits, including the GDSII AREF limit of 32,767 per axis.
 
-When migrating dimensions, convert the source user units by dividing their physical length by `layout.dbu_meters` and quantize placement values to integer DBU. Existing top-level `ellipse` and `elliptic_sector` still return point lists. The namespaced shape helpers return `Region`, so a hole stays intact through Boolean operations and fracture. See the [Python workflow examples](https://docs.rs/layouttk/0.10.0/layouttk/guides/python_workflows/).
+When migrating dimensions, convert the source user units by dividing their physical length by `layout.dbu_meters` and quantize placement values to integer DBU. Existing top-level `ellipse` and `elliptic_sector` still return point lists. The namespaced shape helpers return `Region`, so a hole stays intact through Boolean operations and fracture. See the [Python workflow examples](https://docs.rs/layouttk/0.11.0/layouttk/guides/python_workflows/).
 
 ## Properties, regions of interest and output
 
@@ -145,7 +145,7 @@ When migrating dimensions, convert the source user units by dividing their physi
 - Use `Property.gds(attribute, payload_bytes)` for numeric GDSII element properties. Use `Property.named(name, *values)` for OASIS. `PropertyValue` and `ValueType` preserve explicit signedness, exact ratios and string kinds. A `TableRef` selects a numbered OASIS name or string entry with its own annotations.
 - `analysis.query_window(layout, name, ((xmin, ymin), (xmax, ymax)))` returns complete contours with positive-area intersection in root coordinates. `analysis.clip_windows(layout, name, windows)` returns one mapping of layer to clipped `Region` per input window.
 - `analysis.compare_layouts(left, right)` returns separate library, cell and per-layer XOR differences. Read `geometry_equal` for filled area and `equal` for the complete comparison. Incompatible grids can give `geometry_equal is None`. Inspect `geometry_error` and select a common physical grid.
-- `write_viewer(layout, path, cell=...)` writes standalone HTML. In the source preview, switch languages, press M to measure or R to select integer DBU bounds. Choose **All levels** before copying [MCP arguments](https://layouttk.readthedocs.io/en/latest/agents.html). The page includes hidden cells and layers. `write_svg` writes a static drawing and `svg_fragment` produces an embeddable drawing for a cell or element. In the source preview, `write_viewer` and `write_svg` use UTF-8 with LF line endings and keep the order of cell definitions stable across Python hash seeds. Use `GdsWriter` for streaming complete GDS definitions, `get_binary_cells` for raw structures, and `gdsii_hash` for a content hash that ignores GDS timestamps.
+- `write_viewer(layout, path, cell=...)` writes standalone HTML. Switch languages, press M to measure or R to select integer DBU bounds. Choose **All levels** before copying [MCP arguments](https://layouttk.readthedocs.io/en/latest/agents.html). The page includes hidden cells and layers. `write_svg` writes a static drawing and `svg_fragment` produces an embeddable drawing for a cell or element. `write_viewer` and `write_svg` use UTF-8 with LF line endings and keep the order of cell definitions stable across Python hash seeds. Use `GdsWriter` for streaming complete GDS definitions, `get_binary_cells` for raw structures, and `gdsii_hash` for a content hash that ignores GDS timestamps.
 
 ## NumPy, PyTorch and memory ownership
 

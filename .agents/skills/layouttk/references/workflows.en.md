@@ -105,4 +105,4 @@ Expect two cells, one reference, two stored shapes and one text across three pai
 
 ### From a local HTML selection
 
-In the source preview, run `layouttk view html chip.oas review.html --cell TOP`. Open it locally, enter `67/20 67/21` in the layer filter and press Enter. Press R and drag across the port. **Copy bounds** gives four DBU integers for the same desktop cell. **Copy MCP** gives two corners, visible pairs, the cell and, if text is hidden, `labels=false`. Confirm the approved input and its digest before adding `path` and calling `layout_svg`. To share only that region, export a new SVG. Hidden data stays in the HTML.
+With layouttk 0.11.0 or later, run `layouttk view html chip.oas review.html --cell TOP`. Open it locally, enter `67/20 67/21` in the layer filter and press Enter. Press R and drag across the port. **Copy bounds** gives four DBU integers for the same desktop cell. **Copy MCP** gives two corners, visible pairs, the cell and, if text is hidden, `labels=false`. Confirm the approved input and its digest before adding `path` and calling `layout_svg`. To share only that region, export a new SVG. Hidden data stays in the HTML.

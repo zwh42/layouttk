@@ -22,7 +22,7 @@ report = write_svg_clip(index, "selected.svg", cell="EBeam_LukasChrostowski_MZI"
 assert (report["paths"], report["labels"], report["hidden_labels"]) == (32, 8, 4)
 ```
 
-## 0.10.0 窗口导图和改点
+## 0.11.0 窗口导图和改点
 
 [两份版图实例](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)给出可运行代码和独立核验方法。
 
@@ -145,7 +145,7 @@ other_layers = LayerSet(chip.cell("TOP").layers()) - metal
 - `Property.gds(attribute, payload_bytes)` 构造数值型 GDSII 元素属性，`Property.named(name, *values)` 构造 OASIS 属性。`PropertyValue` 和 `ValueType` 可保留带符号类型、精确有理数和字符串种类。`TableRef` 指向特定 OASIS 名称或字符串表项。
 - `analysis.query_window(layout, name, ((xmin, ymin), (xmax, ymax)))` 返回与窗口有正面积相交的完整轮廓，使用根单元坐标。`analysis.clip_windows(layout, name, windows)` 按窗口返回各层裁剪后的 `Region`。
 - `analysis.compare_layouts(left, right)` 分别报告库、单元定义和逐层几何异或。`geometry_equal` 只比较填充材料，`equal` 比较全部结果。物理网格不兼容时，查看 `geometry_error` 并显式换到共同网格。
-- `write_viewer(layout, path, cell=...)` 输出离线 HTML。源码预览版可切换中英文，按 M 测距，按 R 框选整数 DBU 区域。复制 [MCP 参数](agents.md)前将层级设为“全部”。隐藏的单元和图层仍在网页中。`write_svg` 输出静态图，`svg_fragment` 可嵌入单元或元素。源码预览版的 `write_viewer` 和 `write_svg` 统一用 UTF-8 编码和 LF 换行。即使 Python 进程的哈希种子不同，单元定义的输出顺序也保持一致。`GdsWriter` 分段写入完整 GDSII 单元，`get_binary_cells` 读取原始单元结构，`gdsii_hash` 计算忽略时间戳的内容摘要。
+- `write_viewer(layout, path, cell=...)` 输出离线 HTML。可切换中英文，按 M 测距，按 R 框选整数 DBU 区域。复制 [MCP 参数](agents.md)前将层级设为“全部”。隐藏的单元和图层仍在网页中。`write_svg` 输出静态图，`svg_fragment` 可嵌入单元或元素。`write_viewer` 和 `write_svg` 统一用 UTF-8 编码和 LF 换行。即使 Python 进程的哈希种子不同，单元定义的输出顺序也保持一致。`GdsWriter` 分段写入完整 GDSII 单元，`get_binary_cells` 读取原始单元结构，`gdsii_hash` 计算忽略时间戳的内容摘要。
 
 ## NumPy、PyTorch 与内存
 

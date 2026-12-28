@@ -2,7 +2,7 @@
 
 用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
 
-按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.10.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
+按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.11.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
 
 ## 从已有版图提取一层
 
@@ -79,7 +79,7 @@ layouttk query polygon changed.oas --cell WG --element 0
 
 ### 使用 Flow 或 MCP
 
-用 `python -m pip install "layouttk[mcp]==0.10.0"` 安装。`layouttk-flow describe` 列出 `scan`、`svg`、`layers`、`markers`、`polygon` 及 `convert`。
+用 `python -m pip install "layouttk[mcp]==0.11.0"` 安装。`layouttk-flow describe` 列出 `scan`、`svg`、`layers`、`markers`、`polygon` 及 `convert`。
 先 plan，固定 `sha256`，确认 `passes` 并检查输出。有图层表时再固定 `lyp_sha256`。Flow 使用两个 DBU 角点组成的 `window`。MCP 导图用 `svg_window`，版图裁片用 `windows`。
 
 在服务输入根目录下用 `layout_layers`、`layout_markers`、`layout_svg`、`layout_polygon` 或 `layout_check` 预览。
@@ -88,7 +88,7 @@ layouttk query polygon changed.oas --cell WG --element 0
 
 ## 其他安装方式
 
-使用 Node.js 18 及以上版本，下载[npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0.tgz) 后运行 `npm install -g ./layouttk-0.10.0.tgz`。包内附带五种原生程序，安装时无需额外下载。
+使用 Node.js 18 及以上版本，下载[npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0.tgz) 后运行 `npm install -g ./layouttk-0.11.0.tgz`。包内附带五种原生程序，安装时无需额外下载。
 
 可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 
@@ -288,7 +288,7 @@ layouttk inventory roi-hier.oas --top WIN_1 --format json
 | 导出或恢复完整的存储记录 | `model export` 和 `model import` 用带版本号的 JSON 交换数据，包括属性类型和紧凑重复。 |
 | 改变坐标网格 | `resample` 保持实际尺寸，`reinterpret-dbu` 保持坐标数字并改变实际尺寸。两者都用 `--dbu-nm`。 |
 | 把黑白图变成版图，或把版图窗口变成图片 | `raster add-mask`、`raster to-mask` 或 `raster png`。图片第 0 行在最上面。 |
-| 生成可在浏览器打开的预览 | `view svg`、`view html` 或 `view fragment`。源码预览版的 HTML 可按 R 框选 DBU 区域。 |
+| 生成可在浏览器打开的预览 | `view svg`、`view html` 或 `view fragment`。HTML 可按 R 框选 DBU 区域。 |
 | 读取 GDSII 单位或核对文件内容 | `gds units`、`gds index`、`gds hash` 和 `gds timestamp`。用 `gds --help` 查看原始单元和记录操作。 |
 
 ### 从一层中挖去另一层
@@ -305,7 +305,7 @@ layouttk view html result.gds result.html --cell TOP
 
 ### 在离线网页中框选区域
 
-**源码预览版。** 用浏览器打开 `result.html`。右上角可选跟随系统、简体中文或 English。CLI 输出指定单元中已经放置的图形。Python 的 `write_viewer` 还可以切换单元和层级。
+用浏览器打开 `result.html`。右上角可选跟随系统、简体中文或 English。CLI 输出指定单元中已经放置的图形。Python 的 `write_viewer` 还可以切换单元和层级。
 
 1. 按 **/**，输入 `1/0 1/10` 等层号和类型，回车后只显示这些层。图形重叠时，调低填充不透明度或打开轮廓。按 **M** 测距，按住 Shift 拖动放大，按 **F** 显示整个单元。
 2. 按 **R** 拖出矩形。点“复制坐标”得到从左下到右上的 `x0,y0,x1,y1`。边界向外取整到整数 DBU。在桌面端打开同一单元，按 Ctrl+J 或 ⌘J 粘贴。也可以把坐标填在 `view svg` 的 `--window=` 后面，每个可见层用一个 `--layer` 指定。要隐藏文字就加 `--no-labels`。

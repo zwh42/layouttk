@@ -2,7 +2,7 @@
 
 Use `layouttk` to inspect GDSII files (`.gds`, `.gdsii`) and OASIS files (`.oas`, `.oasis`), extract layer pairs, convert formats, or clip a layout window. Run `inventory` first to find the top cell, layers, and physical grid spacing.
 
-Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.10.0. [GitHub Releases](https://github.com/zwh42/layouttk/releases)
+Install the CLI using Cargo or the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. The examples use layouttk 0.11.0. [GitHub Releases](https://github.com/zwh42/layouttk/releases)
 
 ## Extract one layer from an existing layout
 
@@ -74,13 +74,13 @@ The file reader accepts outer gzip by content. A `.gds.gz` or `.oas.gz` suffix s
 
 ### Run through Flow or MCP
 
-Install `python -m pip install "layouttk[mcp]==0.10.0"`. Use `layouttk-flow describe` for `scan`, `svg`, `layers`, `markers`, `polygon` and `convert`. Plan first, pin `sha256`, require `passes` and verify the output. For a profile also pin `lyp_sha256`. Flow uses `window` as two DBU corners. MCP uses `svg_window` for a picture and `windows` for layout clips.
+Install `python -m pip install "layouttk[mcp]==0.11.0"`. Use `layouttk-flow describe` for `scan`, `svg`, `layers`, `markers`, `polygon` and `convert`. Plan first, pin `sha256`, require `passes` and verify the output. For a profile also pin `lyp_sha256`. Flow uses `window` as two DBU corners. MCP uses `svg_window` for a picture and `windows` for layout clips.
 
 Call `layout_layers`, `layout_markers`, `layout_svg`, `layout_polygon` or `layout_check` for previews under the server input root. A separate `--output-root` enables `layout_export` to new filenames only. Resend the preview options and `input_sha256`. Supply `lyp_sha256` with any profile. For shared polygons explicitly review every placement before setting `confirm_shared=true`. Pin `lyrdb_sha256` while paging through reports.
 
 ## Other ways to install
 
-With Node.js 18+, download the [npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.10.0/layouttk-0.10.0.tgz) and run `npm install -g ./layouttk-0.10.0.tgz`. Its five binaries need no post-install download.
+With Node.js 18+, download the [npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0.tgz) and run `npm install -g ./layouttk-0.11.0.tgz`. Its five binaries need no post-install download.
 
 With Rust installed, you can run `cargo install layouttk --locked`.
 
@@ -152,11 +152,11 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.10.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.10.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.10.0/layouttk/guides/raster_images/).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://docs.rs/layouttk/0.11.0/layouttk/guides/interoperability/) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://docs.rs/layouttk/0.11.0/layouttk/guides/python_workflows/) and [binary image tutorial](https://docs.rs/layouttk/0.11.0/layouttk/guides/raster_images/).
 
 ### Convert OASIS to GDSII
 
-Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.10.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
+Try this with `mask.oas` from the [quick start](https://docs.rs/layouttk/0.11.0/layouttk/guides/getting_started/) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
 
 ```sh
 layouttk check mask.oas --to gds --json
@@ -253,7 +253,7 @@ layouttk clip mask.oas right.oas --top TOP --window=45,0,75,100 --index mask.lti
 
 The first call decodes once and creates a compressed material snapshot. The second reads the source bytes to check its fingerprint and decodes only candidate blocks from the index. Inspect `report.index.reused`, `blocks_read` and `blocks`. A different source, version, layer selection or read budget requires a new cache path. The index is never replaced. It can outlive a failed output operation and may be larger than the input. Use trusted local caches only. Omit `--index` for ordinary two-pass clipping.
 
-Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.10.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
+Try retaining a reference with `mask.oas` from [Getting started](https://docs.rs/layouttk/0.11.0/layouttk/guides/getting_started/). This window strictly contains the placed `PAD` on layer `7/0`.
 
 ```sh
 layouttk clip mask.oas roi-hier.oas --top TOP --layer 7/0 --window=1900,2900,3100,3600 --keep-hierarchy --format json
@@ -280,7 +280,7 @@ On an internal network, run `layouttk guide --lang en` for this guide or `layout
 | Save or restore the full set of stored records | `model export` and `model import` exchange versioned JSON, including typed properties and compact repetitions. |
 | Change grid spacing | `resample` keeps physical size. `reinterpret-dbu` changes physical size and keeps the coordinate numbers. Both take `--dbu-nm`. |
 | Build a layout from a black-and-white mask or view a layout window as pixels | `raster add-mask`, `raster to-mask`, or `raster png`. Row 0 is the top of the image. |
-| Share a drawing that opens in a browser | `view svg`, `view html`, or `view fragment`. In the source preview, press R in the HTML file to select DBU bounds. |
+| Share a drawing that opens in a browser | `view svg`, `view html`, or `view fragment`. Press R in the HTML file to select DBU bounds. |
 | Check GDSII units or compare content across timestamp changes | `gds units`, `gds index`, `gds hash`, and `gds timestamp`. Use `gds --help` for binary cell and record operations. |
 
 ### Combine two layers and open the result
@@ -297,7 +297,7 @@ Open `result.gds` in KLayout or `result.html` in a browser. If the subtraction l
 
 ### Select a region in an offline HTML file
 
-**Source preview.** Open `result.html` locally. The top right menu switches between the browser language, English and Simplified Chinese. The CLI includes the placed geometry of the requested cell. Python's `write_viewer` also lets you switch cells and hierarchy depth.
+Open `result.html` locally. The top right menu switches between the browser language, English and Simplified Chinese. The CLI includes the placed geometry of the requested cell. Python's `write_viewer` also lets you switch cells and hierarchy depth.
 
 1. Press **/**, type layer pairs such as `1/0 1/10` and press Enter to show just those pairs. Use **Fill** and **Edges** to see overlaps. Use **M** to measure, Shift-drag to zoom, and **F** to fit.
 2. Press **R** and drag across the region. **Copy bounds** gives `x0,y0,x1,y1` in integer DBU, from bottom left to top right. The viewer rounds outwards. Use Ctrl+J or Cmd+J in the same desktop cell, or paste the values after `--window=` in `view svg`. Pass each selected pair with `--layer` and add `--no-labels` if needed.

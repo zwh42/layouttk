@@ -28,9 +28,7 @@ Try the examples
 - **Inspect a large file.** Press Cmd+Shift+L or Ctrl+Shift+L to open selected
   layers read-only. See :doc:`industry-workflows` for the scope and limits.
 
-The screenshots show the bilingual source preview. The 0.10.0 installers
-use the previous interface. See :doc:`desktop` for installation and language
-settings.
+See :doc:`desktop` for installation, language settings and shortcuts.
 
 Design and delivery
 -------------------
