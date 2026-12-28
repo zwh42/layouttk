@@ -45,7 +45,7 @@ internal partial class AreaDialog : Window
         Zoom.IsEnabled = Area != null;
         Export.IsEnabled = Area != null && visible > 0;
         Notice.Text = Area == null ? T("Enter four integers with x₀ < x₁ and y₀ < y₁.") :
-                      visible == 0 ? T("Show a layer before exporting.") : F($"SVG includes {visible} visible layers.");
+                      visible == 0 ? T("Show a layer before exporting.") : F($"Visible layers in SVG · {visible}");
     }
 
     private void Accept(object sender, RoutedEventArgs args)

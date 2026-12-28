@@ -242,6 +242,11 @@ Open the generated ``viewer.html``. In the source preview, use the top right men
 
 Press **R** and drag around the splitter. Copy the outward-rounded DBU bounds for the desktop app. With all levels shown and at least one visible layer, **Copy MCP** prepares the selection for ``layout_svg``. Supply the original source path separately. The page runs offline. Hidden data remains in the HTML.
 
+The viewer draws distant, compact cells around a local origin. It adds the
+integer offset back when you copy a window. Keep the DBU values as integers
+when passing them to other programs. If the local bounds exceed the browser's
+safe integer range, enter the exact coordinates in the desktop app or CLI.
+
 .. code-block:: python
 
    write_viewer(layout, output / "viewer.html", cell=MZI_CELL, colors=colors, label_size=4200)

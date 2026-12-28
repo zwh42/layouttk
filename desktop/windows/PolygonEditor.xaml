@@ -41,17 +41,24 @@
                     EnableRowVirtualization="True" RowHeight="30" ColumnHeaderHeight="30"
                     AutomationProperties.Name="{local:Tr 'Local vertex coordinates'}">
                     <DataGrid.Resources>
-                        <Style TargetType="TextBlock">
+                        <Style x:Key="Coordinate" TargetType="TextBlock">
                             <Setter Property="VerticalAlignment" Value="Center"/>
-                            <Setter Property="Padding" Value="7,0"/>
+                            <Setter Property="Padding" Value="8,0"/>
+                            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                            <Setter Property="TextAlignment" Value="Right"/>
+                            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                             <Setter Property="FontFamily" Value="Consolas"/>
                             <Setter Property="FontSize" Value="14"/>
                         </Style>
                     </DataGrid.Resources>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="#" Binding="{Binding Id}" IsReadOnly="True" Width="52"/>
-                        <DataGridTextColumn Header="X (DBU)" Width="*" Binding="{Binding X, UpdateSourceTrigger=PropertyChanged}"/>
-                        <DataGridTextColumn Header="Y (DBU)" Width="*" Binding="{Binding Y, UpdateSourceTrigger=PropertyChanged}"/>
+                        <DataGridTextColumn Header="X (DBU)" Width="*" MinWidth="116"
+                                            ElementStyle="{StaticResource Coordinate}"
+                                            Binding="{Binding X, UpdateSourceTrigger=PropertyChanged}"/>
+                        <DataGridTextColumn Header="Y (DBU)" Width="*" MinWidth="116"
+                                            ElementStyle="{StaticResource Coordinate}"
+                                            Binding="{Binding Y, UpdateSourceTrigger=PropertyChanged}"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>

@@ -17,7 +17,7 @@ function withHalo(node) {
 }
 const setSelection = withHalo(selection), setLine = withHalo(line);
 const edges = get('edges'), labels = get('labels'), opacity = get('opacity');
-const originX = BigInt(svg.dataset.originX || 0), originY = BigInt(svg.dataset.originY || 0);
+let originX = BigInt(svg.dataset.originX || 0), originY = BigInt(svg.dataset.originY || 0);
 const dbu = Number(svg.dataset.dbuMeters), fmt = n => Number(n.toPrecision(7)).toString();
 const point = (x, y) => new DOMPoint(x, y);
 const viewBox = () => ['x','y','width','height'].map(k => svg.viewBox.baseVal[k]);
@@ -155,6 +155,9 @@ function selectCell(reset = true) {
   if (!cell) return;
   get('depth-cache').replaceChildren();
   const id = cell.value, n = depth.value;
+  const data = cell.selectedOptions[0].dataset;
+  originX = BigInt(data.originX);
+  originY = BigInt(data.originY);
   root.setAttribute('href','#' + (n === '' ? id : limited(id, Number(n))));
   svg.setAttribute('aria-label', name());
   get('cell-title').textContent = get('cell-title').title = name();
@@ -214,9 +217,8 @@ function ruler(p) {
     ' µm · Δx ' + fmt(dx) + ' · Δy ' + fmt(dy));
 }
 
-// Python renders in cell DBU with the Y axis inverted. The CLI also subtracts
-// the drawing's top-left corner. Add that translation as integers, since a
-// large placement may be outside the exact range of a JavaScript Number.
+// Both renderers invert Y and may subtract a per-cell origin. Restore
+// that translation with integers, even beyond the exact range of Number.
 function dbuPoint(x, y) {
   if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return null;
   const result = [originX + BigInt(x), originY - BigInt(y)];
@@ -278,7 +280,16 @@ async function copy(agent) {
 }
 get('copy').onclick = () => copy(false);
 get('agent').onclick = () => copy(true);
-get('window').onclick = e => e.target.select();
+// Avoid a late caret placement in WebKit after the select event.
+for (const field of [get('window'), get('fallback')]) {
+  field.onmousedown = e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    field.focus();
+    field.select();
+  };
+  field.onfocus = () => field.select();
+}
 get('clear').onclick = () => { setMode('pan'); svg.focus(); };
 
 // The first pointer owns the drag. A second touch cancels its rectangle

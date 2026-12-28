@@ -12,7 +12,7 @@ The launcher also accepts no arguments. Drop a local file into the window or cho
 
 Choose **English / 中文** at startup. With a file open, use **Layout actions → Language** on GTK 4 or the bottom-right language menu on GTK 3. The shells share `$XDG_CONFIG_HOME/layouttk/language` (default `~/.config/layouttk/language`). Set `LAYOUTTK_LANGUAGE=en`, `zh-CN` or `system` to override the initial choice for a launch.
 
-启动页右上角可切换简体中文和英文。打开文件后，GTK 4 使用右上角 **版图操作 → 语言**，GTK 3 使用右下角菜单。
+启动页可切换简体中文和英文。打开文件后，GTK 4 使用右上角 **版图操作 → 语言**，GTK 3 使用右下角菜单。
 
 | Task | Interaction |
 | --- | --- |

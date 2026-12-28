@@ -51,7 +51,8 @@ def copy_assets(out, docs):
     for lang in ("", "-zh"):
         for image in ("svg-clip-desktop", "polygon-editor", "instance-editor"):
             shutil.copy(ROOT / f"docs/images/{image}{lang}.png", out / "assets")
-    shutil.copy(ROOT / "brand/favicon.png", out / "assets")
+    for name in ("favicon.png", "lockup-light.svg", "lockup-dark.svg"):
+        shutil.copy(ROOT / "brand" / name, out / "assets")
     shutil.copy(ASSETS / "layouttk-agent-examples.zip", out / "agent")
     for name in ("benchmark.md", "benchmark-m4.json", "benchmark-layers-m4.jsonl"):
         shutil.copy(ROOT / "desktop" / name, out / "checks")
@@ -91,7 +92,10 @@ def sample_svg():
             f'<label><input type="checkbox" checked aria-controls="{name}" '
             f'style="accent-color:{color}">{layer}/{datatype}</label>'
         )
-    return svg.read_text(encoding="utf-8"), "".join(controls)
+    bounds = ",".join(map(str, report["window"]))
+    if tree.getroot().get("data-window-dbu", "").split() != bounds.split(","):
+        raise ValueError("SVG window differs from the example report")
+    return svg.read_text(encoding="utf-8"), "".join(controls), bounds
 
 
 class Links(HTMLParser):
@@ -111,7 +115,7 @@ class Links(HTMLParser):
                 self.ids.add(value)
             if key == "aria-controls":
                 self.refs.add(value)
-            if key in ("src", "href"):
+            if key in ("src", "href", "srcset"):
                 u = urlsplit(value)
                 path = (self.out / unquote(u.path)).resolve()
                 if u.scheme or u.netloc or not path.is_relative_to(self.out):
@@ -177,22 +181,23 @@ def page(out, zh):
         tools("Linux", "x86_64", "x86_64-unknown-linux-musl", "manylinux_2_28_x86_64"),
         tools("Linux", "ARM64", "aarch64-unknown-linux-musl", "manylinux_2_28_aarch64"),
     ))
-    svg, controls = sample_svg()
+    svg, controls, bounds = sample_svg()
     docs = t("docs/zh-CN", "docs")
     lang = t("zh-CN", "en")
     suffix = t("-zh", "")
-    language = t('<a href="index-en.html" lang="en">English</a>', '<a href="index.html" lang="zh-CN">中文</a>')
+    language = t('<a href="index-en.html" lang="en" hreflang="en">English</a>',
+                 '<a href="index.html" lang="zh-CN" hreflang="zh-CN">简体中文</a>')
     title = t("查看与编辑 GDSII 和 OASIS 版图", "View and edit GDSII and OASIS layouts")
     intro = t("框选一块芯片区域，把可见图层存进同一张 SVG。选中多边形，按 Q 精确修改每个顶点的坐标。",
               "Drag a box to export visible layers in one SVG. Select a polygon and press Q to edit its vertex coordinates.")
     headline = t("GDSII 和 OASIS<br>版图查看与编辑", "View and edit<br>GDSII and OASIS")
-    ink = t("下载桌面版", "Get the desktop app")
+    ink = t("选择安装包", "Choose an installer")
     open_help = t("查看操作手册", "Read the manual")
     view = t("SiEPIC 分光器", "SiEPIC splitter")
     layers = t("切换图层", "Toggle layers")
     clip_label = t("下载原始三层 SVG", "Download all three layers as SVG")
     selection = t("下载可见层 SVG", "Download visible layers as SVG")
-    clip_description = t("框选后的矢量图，可逐层开关", "Toggle the layers in this exported clip")
+    clip_description = t("选区坐标，可粘贴到桌面应用", "Bounds for the desktop app")
     clear = t("图层已全部隐藏", "All layers hidden")
     count = t("层可见", "layers visible")
     native = t("桌面安装包", "Desktop downloads")
@@ -224,7 +229,10 @@ def page(out, zh):
 </head>
 <body>
 <header>
-<a class="brand" href="#main"><img src="assets/favicon.png" width="36" height="36" alt="">layouttk</a>
+<a class="brand" href="#main"><picture>
+<source media="(prefers-color-scheme: dark)" srcset="assets/lockup-dark.svg">
+<img src="assets/lockup-light.svg" width="164" height="37" alt="layouttk">
+</picture></a>
 <nav>
 <a href="#install">{t("安装包", "Install")}</a>
 <a href="#try">{t("实操示例", "Examples")}</a>
@@ -251,7 +259,9 @@ def page(out, zh):
 <output aria-live="polite"></output>
 </div>
 </div>
-<figcaption class="row"><span>{clip_description}</span>
+<figcaption class="row">
+<label class="bounds">DBU <input id="bounds" readonly value="{bounds}" size="{len(bounds)}"
+  aria-label="{clip_description}" title="{clip_description}"></label>
 <a id="original" download href="examples/{PORTS}">{clip_label}</a>
 <button type="button" id="save" hidden>{selection}</button></figcaption>
 </figure>
@@ -268,7 +278,8 @@ def page(out, zh):
 </section>
 <section id="try">
 <div class="row"><h2>{lab}</h2><a href="{docs}/layout-exchange.html">{t("看步骤与脚本", "Steps and scripts")}</a></div>
-<p class="lead">{t("从应用内的示例开始，或下载原件。保存编辑时请选择新文件名。", "Open an example in the app or download the original below. Save changes under a new filename.")}</p>
+<p class="lead">{t("启动页可以切换简体中文和英文。点缩略图打开示例。保存修改时请选择新文件名。",
+    "Choose your language on the start screen. Open either sample from its thumbnail. Save changes under a new filename.")}</p>
 <div class="guides">
 <article>
 <a href="assets/svg-clip-desktop{suffix}.png"><img loading="lazy" src="assets/svg-clip-desktop{suffix}.png" alt="{t("在分光器上拖出矩形", "A rectangle around the splitter")}"></a>
@@ -345,6 +356,20 @@ layouttk-mcp --root /path/to/layouts --print-config</code></pre>
 <script>
 const tools = document.querySelector('.tools');
 const toggles = Array.from(tools.querySelectorAll('input'));
+const switches = Array.from(document.querySelectorAll('a[hreflang]'));
+const bits = new URLSearchParams(location.search).get('layers');
+if (bits && bits.length === toggles.length && /^[01]+$/.test(bits)) {{
+  toggles.forEach((item, i) => {{ item.checked = bits[i] === '1'; }});
+}}
+const bounds = document.getElementById('bounds');
+// WebKit may place the caret after a click on a read-only input.
+bounds.addEventListener('mousedown', event => {{
+  if (event.button !== 0) return;
+  event.preventDefault();
+  bounds.focus();
+  bounds.select();
+}});
+bounds.addEventListener('focus', () => bounds.select());
 const xml = {json.dumps(xml)};
 const save = document.getElementById('save');
 const original = Uint8Array.from(atob(xml['splitter.svg']), c => c.charCodeAt(0));
@@ -372,6 +397,10 @@ function refresh() {{
   for (const item of toggles) {{
     document.getElementById(item.getAttribute('aria-controls')).style.display = item.checked ? '' : 'none';
     count += Number(item.checked);
+  }}
+  const flags = toggles.map(item => item.checked ? '1' : '0').join('');
+  for (const link of switches) {{
+    link.search = count === toggles.length ? '' : '?layers=' + flags;
   }}
   save.disabled = count === 0;
   tools.querySelector('output').textContent =

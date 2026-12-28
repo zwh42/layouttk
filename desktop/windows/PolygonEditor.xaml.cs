@@ -42,7 +42,7 @@ public partial class PolygonEditor : Window
         Heading.Text = $"{source.Cell}  ·  #{source.Element}  ·  {source.Layer[0]}/{source.Layer[1]}";
         Heading.ToolTip = Heading.Text;
         Microns.Visibility = pm is > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Units.Text = F($"Cell-local coordinates · {nm:G8} nm/DBU · {source.Properties} properties\n") +
+        Units.Text = F($"Cell-local coordinates · {nm:G8} nm/DBU · Properties {source.Properties}\n") +
             T("Double-click X or Y to edit. Leave off the closing point.");
         Confirm.Visibility = source.Shared && !canIsolate ? Visibility.Visible : Visibility.Collapsed;
         Scope.Visibility = canIsolate ? Visibility.Visible : Visibility.Collapsed;
@@ -53,6 +53,10 @@ public partial class PolygonEditor : Window
     private void Rebind(int index)
     {
         for (int i = 0; i < rows.Count; ++i) rows[i].Id = i + 1;
+        // WPF's star columns can start at the 20 DIP default until a later
+        // layout pass. Reserve enough room for both signs and every digit.
+        Table.Columns[1].MinWidth = Math.Max(116, 26 + 8 * rows.Max(row => row.X.Length));
+        Table.Columns[2].MinWidth = Math.Max(116, 26 + 8 * rows.Max(row => row.Y.Length));
         Table.ItemsSource = null;
         Table.ItemsSource = rows;
         SelectIndex(index);
@@ -233,6 +237,17 @@ public partial class PolygonEditor : Window
             Error.Text = error.Message;
             saving = false;
             IsEnabled = true;
+        }
+    }
+
+    internal void CheckCoordinateColumns()
+    {
+        for (int i = 1; i <= 2; ++i)
+        {
+            var column = Table.Columns[i];
+            string expected = i == 1 ? "X (DBU)" : "Y (DBU)";
+            if (!Equals(column.Header, expected) || column.ActualWidth < 116)
+                throw new InvalidDataException($"Vertex column {i} width {column.ActualWidth} or header {column.Header} is incorrect.");
         }
     }
 

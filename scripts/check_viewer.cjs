@@ -32,7 +32,16 @@ l = Layout()
 l.add_cell('untrusted</script>&"')
 l.add_circle(l.top_cells[0], (5, 0), (-100, -90), 80)
 write_viewer(l, d / "escaped.html")
+l = Layout()
+o = 2**54 + 45
+l.add_cell("FAR")
+l.add_cell("LOCAL")
+l.add_polygon("FAR", (1, 0), [(o,-o), (o+1200,-o), (o+1200,900-o), (o,900-o)])
+l.add_reference("LOCAL", "FAR", (-o,o))
+l.write(d / "far.oas")
+write_viewer(l, d / "python-far.html", cell="LOCAL")
 `, directory, source, cell]);
+  execFileSync(cli, ['view', 'html', local('far.oas'), local('cli-far.html'), '--cell', 'FAR']);
 }
 
 async function drag(page, start, end) {
@@ -85,6 +94,9 @@ async function check(page, kind) {
     assert.equal(await at('#window').inputValue(), expected.flat().join(','));
     assert.deepEqual(await at('#drawing').boundingBox(), box);
   }
+  await at('#window').click();
+  assert.equal(await at('#window').evaluate(input =>
+    input.value.slice(input.selectionStart,input.selectionEnd)), expected.flat().join(','));
   await at('#language').selectOption('en');
   assert.equal(await at('html').getAttribute('lang'), 'en');
   assert.equal(await at('#window').inputValue(), expected.flat().join(','));
@@ -102,6 +114,8 @@ async function check(page, kind) {
   const fallback = at('#fallback');
   await fallback.waitFor({state:'visible'});
   const text = await fallback.inputValue();
+  assert.equal(await fallback.evaluate(input =>
+    input.value.slice(input.selectionStart,input.selectionEnd)), text);
   const args = {cell, svg_window:expected, layers:[[1,0],[1,10],[1,99]], labels:false};
   assert.deepEqual(JSON.parse(text),args);
   // Use the copied arguments to generate a real clip with the native CLI.
@@ -123,6 +137,34 @@ async function check(page, kind) {
   return text;
 }
 
+// Verify the copied text directly. JSON.parse alone would round 64-bit values.
+async function checkFarOrigin(page, kind) {
+  const at = selector => page.locator(selector);
+  await page.setViewportSize({width:1200,height:750});
+  await page.goto(url(kind + '-far.html'));
+  const o = 2n**54n + 45n;
+  for (const offset of kind === 'cli' ? [o] : [0n,o,0n]) {
+    const name = offset === 0n ? 'LOCAL' : 'FAR';
+    if (kind === 'python') await at('#cell').selectOption({label:name});
+    await at('#region').click();
+    const box = await at('#drawing').boundingBox();
+    const s = Math.min(box.width/1320,box.height/1020);
+    const x = box.x + box.width/2, y = box.y + box.height/2;
+    const a = [Math.floor(x)-127, Math.floor(y)+84];
+    const b = [Math.ceil(x)+166, Math.ceil(y)-92];
+    const expected = [offset+BigInt(Math.floor(600+(a[0]-x)/s)),
+                      BigInt(Math.floor(450+(y-a[1])/s))-offset,
+                      offset+BigInt(Math.ceil(600+(b[0]-x)/s)),
+                      BigInt(Math.ceil(450+(y-b[1])/s))-offset];
+    await drag(page,b,a);
+    assert.equal(await at('#window').inputValue(),expected.join(','));
+    await at('#agent').click();
+    const args = await at('#fallback').inputValue();
+    assert.equal(JSON.parse(args).cell,name);
+    assert.ok(args.includes('"svg_window":[['+expected.slice(0,2)+'],['+expected.slice(2)+']]'));
+  }
+}
+
 async function run() {
   render();
   const browser = await playwright[engine].launch({executablePath:env.BROWSER_EXECUTABLE});
@@ -136,6 +178,7 @@ async function run() {
       // Exercise the local-file fallback, without accessing the OS clipboard.
       await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {value:undefined}));
       await check(page,kind);
+      await checkFarOrigin(page,kind);
       await page.goto(url('escaped.html'));
       assert.equal(await page.locator('#cell-title').textContent(), 'untrusted</script>&"');
       assert.equal(await page.locator('script').count(), 1);

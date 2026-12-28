@@ -26,7 +26,7 @@ internal partial class LayerChoiceDialog : Window
     {
         all = scan.Layers.Select(count => new Row(count)).ToArray();
         InitializeComponent();
-        FileLabel.Text = F($"{Path.GetFileName(file)} · {scan.Cells:N0} cells · {scan.DbuNm:G8} nm/DBU");
+        FileLabel.Text = F($"{Path.GetFileName(file)} · Cells {scan.Cells:N0} · {scan.DbuNm:G8} nm/DBU");
         ApplyFilter();
         Loaded += (_, _) => Query.Focus();
     }

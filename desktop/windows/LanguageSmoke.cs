@@ -41,7 +41,9 @@ public partial class MainWindow
         sheet.Show();
         try
         {
-            sheet.UpdateLayout();
+            // Wait for the first DataGrid column measurement and rendering.
+            sheet.Dispatcher.Invoke(sheet.UpdateLayout, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            if (sheet is PolygonEditor editor) editor.CheckCoordinateColumns();
             Capture((FrameworkElement)VisualTreeHelper.GetChild(sheet, 0), name);
         }
         finally { sheet.Close(); }

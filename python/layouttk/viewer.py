@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from fractions import Fraction
 from graphlib import CycleError, TopologicalSorter
 from html import escape
 from itertools import product
@@ -230,6 +231,51 @@ def _offsets(a, limit):
                 yield i * ux + j * vx, i * uy + j * vy
 
 
+def _viewer_anchor(shape, origins):
+    """Locate a drawing's first point in its parent, before array offsets."""
+    if shape["kind"] in ("polygon", "path"):
+        return shape["points"][0]
+    if shape["kind"] == "circle":
+        return shape["center"]
+    x, y = shape["origin"]
+    if shape["kind"] != "reference":
+        return x, y
+    u, v = origins[shape["target"]]
+    if not (u or v):
+        return x, y
+    if shape["reflect_x"]:
+        v = -v
+    angle = shape["angle_deg"]
+    # Compose the change of origin before converting small differences to
+    # floats. This also handles a large child offset cancelled by its parent.
+    if angle % 90 == 0:
+        u, v = ((u, v), (-v, u), (-u, -v), (v, -u))[int(angle / 90) % 4]
+    else:
+        rad = radians(angle % 360)
+        c, s = Fraction(cos(rad)), Fraction(sin(rad))
+        u, v = c * u - s * v, s * u + c * v
+    scale = shape["magnification"]
+    if scale != 1:
+        u, v = Fraction(scale) * u, Fraction(scale) * v
+    return x + u, y + v
+
+
+def _relative_shape(shape, offset, origins):
+    """Rebase the viewer only. Keep stored elements and array vectors intact."""
+    reference = shape["kind"] == "reference"
+    if offset == (0, 0) and (not reference or origins[shape["target"]] == (0, 0)):
+        return shape
+    dx, dy = offset
+    if shape["kind"] in ("polygon", "path"):
+        return dict(shape, points=[(x - dx, y - dy) for x, y in shape["points"]])
+    x, y = _viewer_anchor(shape, origins)
+    if shape["kind"] == "circle":
+        return dict(shape, center=(x - dx, y - dy))
+    # The browser accepts decimal coordinates, not rational literals.
+    xy = tuple(float(n) if isinstance(n, Fraction) else n for n in (x - dx, y - dy))
+    return dict(shape, origin=xy)
+
+
 class _Drawing:
     def __init__(
         self,
@@ -276,7 +322,17 @@ class _Drawing:
             return item["element"] if item["kind"] == "repeated" else item
 
         absolute = {}
+        self.origins = {}
         for name in order:
+            if all_cells:
+                # SVG implementations can store coordinates in float32. Keep
+                # a compact cell near zero and add its integer origin back on
+                # measurement/export. Do not shift ordinary small layouts.
+                first = shape_of(elements[name][0]) if elements[name] else None
+                anchor = _viewer_anchor(first, self.origins) if first else (0, 0)
+                self.origins[name] = tuple(
+                    round(v) if abs(v) >= 2**20 else 0 for v in anchor
+                )
             absolute[name] = any(
                 shape_of(e).get("absolute_width") for e in elements[name]
             ) or any(absolute[t] for t in deps[name])
@@ -343,6 +399,8 @@ class _Drawing:
             for i, item in enumerate(elements[name]):
                 is_repeated = item["kind"] == "repeated"
                 e = item["element"] if is_repeated else item
+                if all_cells:
+                    e = _relative_shape(e, self.origins[name], self.origins)
                 repetition = item.get("array")
                 is_ref = e["kind"] == "reference"
                 if is_ref:
@@ -842,8 +900,10 @@ def write_viewer(
     for name, cid in drawing.ids.items():
         selected = " selected" if name == drawing.cell else ""
         box = _numbers(drawing.views[name])
+        x, y = drawing.origins[name]
         options.append(
-            f'<option value="{cid}" data-view="{box}"{selected}>{escape(_xml_text(name))}</option>'
+            f'<option value="{cid}" data-view="{box}" data-origin-x="{x}" data-origin-y="{y}"'
+            f'{selected}>{escape(_xml_text(name))}</option>'
         )
     cells = "".join(options)
     # A traversal may descend at most once through each cell in the DAG.

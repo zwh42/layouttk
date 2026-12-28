@@ -71,6 +71,12 @@ GitHub Release 由 `github-release` 作业创建，并附上 Python wheel、Pyth
 
 独立 CLI 上线后，用已发布的归档摘要更新默认分支的 Homebrew formula，验证 tap 安装的版本。为现有 Release 补发独立 CLI 时，运行 **Attach CLI to an existing release** 并指定已发布的版本标签。
 
+## 验证离线查看器
+
+修改查看器后，在独立环境安装新构建的 wheel，构建 release 版 CLI。安装 Playwright 和测试用浏览器后，在仓库根目录运行 `node scripts/check_viewer.cjs target/release/layouttk`。再设置 `BROWSER=webkit`，运行一次。脚本打开本地 HTML，禁用剪贴板，核对中英文切换、远离原点的小单元（坐标超过 2⁵³ DBU）和框选结果，并用复制的图层和坐标实际导出 SVG。最终用户无需安装测试工具。
+
+Windows 截图检查可在运行 `--smoke-test` 前把 `LAYOUTTK_UI_CAPTURE` 指向新建的空目录。截图包含当前版图。在 CI 中仅使用随附的公开样例。
+
 ## 校验离线包和 MCP 发布
 
 用 `python scripts/package_skill.py --check` 检查 CLI 与 wheel 内置的 Skill。把 CI 通过的桌面、CLI、wheel、sdist 与 crate 产物下载到空的 dist 目录。安装对应 wheel 的 MCP 依赖以及 Git、npm 和 uv，构建双语手册后运行 `python scripts/stage_release.py dist --docs target/sphinx`。脚本核对文件集合，离线安装 npm 包，验证 CLI 内置的 Skill，启动只读 MCPB 并生成完整离线 ZIP。最终 30 份附件用 `python scripts/stage_release.py dist --check` 检查，另核对 `SHA256SUMS`。

@@ -271,3 +271,33 @@ def test_svg_fragments_embed_selected_elements_with_isolated_references():
             target = node.get("href")[1:]
             assert target.startswith(name + "-") and target in ids
     assert "unselected" not in selected and "L &amp; β" in selected
+
+
+
+def test_html_viewer_keeps_far_cells_local_and_preserves_array_vectors(tmp_path):
+    layout = Layout()
+    for name in ("TOP", "FAR", "LOCAL"):
+        layout.add_cell(name)
+    o = 2**54 + 45
+    layout.add_polygon(
+        "FAR", (1, 0), [(o, -o), (o + 1200, -o), (o + 1200, 900 - o), (o, 900 - o)]
+    )
+    layout.add_reference(
+        "TOP", "FAR", (17, -93), angle_deg=90, reflect_x=True,
+        columns=2, column_step=(2000, 0),
+    )
+    # A parent's translation can cancel exactly with a distant child.
+    layout.add_reference("LOCAL", "FAR", (-o + 17, o - 32))
+    before = [layout.elements(c) for c in layout.cell_names]
+    path = tmp_path / "far.html"
+    write_viewer(layout, path, cell="TOP")
+    html = path.read_text()
+    assert f'data-origin-x="{o}" data-origin-y="{-o}">FAR' in html
+    assert f'data-origin-x="{17-o}" data-origin-y="{o-93}" selected>TOP' in html
+    assert 'data-origin-x="0" data-origin-y="0">LOCAL' in html
+    assert 'points="0,0 1200,0 1200,900 0,900"' in html
+    assert "translate(2000 0) translate(0 0) rotate(90) scale(1 -1)" in html
+    assert "translate(17 -32) rotate(0) scale(1 1)" in html
+    assert 'data-view="-145 -1345 3190 1490"' in html
+    assert [layout.elements(c) for c in layout.cell_names] == before
+    assert f'points="{o},{-o} ' in to_svg(layout, cell="FAR")

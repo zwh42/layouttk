@@ -24,6 +24,20 @@ Publish from `zwh42/layouttk` only. Before pushing a release tag, verify both tr
 
 Check the first failing job and the registry's version-specific file list. After fixing an environment or registry configuration, rerun failed jobs in the original tagged run. The workflow accepts an existing crate only if the published digest matches the staged archive. PyPI can receive missing artifacts, and the final audit compares every expected SHA-256 with the registry. A different digest or a yanked file requires investigation. To change a public artifact or its README, increment the version. Rebuilding files for an existing version can produce a different digest. [Cargo publishing](https://doc.rust-lang.org/cargo/reference/publishing.html) · [PyPI file metadata](https://docs.pypi.org/api/json/) · [GitHub rerun behavior](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 
+## Check the offline viewer
+
+After changing the viewer, install the new wheel in a clean environment and
+build the release CLI. With Playwright and its test browsers installed, run
+`node scripts/check_viewer.cjs target/release/layouttk` from the repository
+root. Repeat with `BROWSER=webkit`. The test opens local files, disables
+clipboard access and checks that the copied layer pairs and DBU window work
+in a real SVG export. It also checks small cells beyond 2⁵³ DBU. These tools
+are only needed for testing.
+
+For the optional Windows screenshot check, set `LAYOUTTK_UI_CAPTURE` to a
+new empty folder before running `--smoke-test` on a bundled sample.
+Each image contains the open layout. Use only public fixtures in CI.
+
 ## Check the offline kit and MCP release
 
 Run `python scripts/package_skill.py --check` before packaging. The CLI and wheel both embed the same archive. After CI, download the tested desktop, CLI, wheel, sdist and crate artifacts into a fresh directory. On a host with Git, npm, uv, the matching wheel with its MCP extra, and both manuals built, run `python scripts/stage_release.py dist --docs target/sphinx`. The script checks the input set, tests a local npm install without network access, verifies the CLI's Skill, starts the read-only MCPB with the installed SDK and builds the offline ZIP. Run `python scripts/stage_release.py dist --check` on the final 30 assets. Verify `SHA256SUMS` separately.

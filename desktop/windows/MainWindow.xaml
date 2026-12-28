@@ -94,7 +94,7 @@
                 <TreeView Grid.Row="1" x:Name="Cells" BorderThickness="0"
                           AutomationProperties.Name="{local:Tr 'Cell hierarchy'}"
                           SelectedItemChanged="TreeSelection" VirtualizingPanel.IsVirtualizing="True"/>
-                <DockPanel Grid.Row="2" Margin="4,15,0,10" LastChildFill="False">
+                <DockPanel Grid.Row="2" Margin="4,8,0,6" LastChildFill="False">
                     <Menu VerticalAlignment="Center" Background="Transparent">
                         <MenuItem Header="{local:Tr 'Layers ▾'}" FontWeight="SemiBold" ToolTip="{local:Tr 'KLayout layer views (.lyp)'}">
                             <MenuItem Header="{local:Tr 'Load view (.lyp)…'}" Click="LoadLayers"/>
@@ -119,11 +119,19 @@
                                 ToolTip="{local:Tr 'Clear search'}" AutomationProperties.Name="{local:Tr 'Clear layer search'}" Padding="4,0"/>
                     </StackPanel>
                 </Grid>
-                <ListBox Grid.Row="4" x:Name="Layers" BorderThickness="0" AutomationProperties.Name="{local:Tr 'Visible layers'}"
+                <ListBox Grid.Row="4" x:Name="Layers" BorderThickness="0" Background="Transparent" AutomationProperties.Name="{local:Tr 'Visible layers'}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="4,1"/>
+                            <Setter Property="Margin" Value="0"/>
+                            <Setter Property="MinHeight" Value="30"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged" MinHeight="24" VerticalContentAlignment="Center"
+                            <CheckBox IsChecked="{Binding Shown}" Click="LayerChanged" MinHeight="26" Padding="6,0" VerticalContentAlignment="Center"
                                       AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
                                 <StackPanel Orientation="Horizontal">
                                     <Border Width="13" Height="13" BorderBrush="{Binding Color}" BorderThickness="1"
@@ -206,7 +214,7 @@
                             <Button Content="{local:Tr 'Preflight and save…'}" Click="SaveCopy" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Expander>
-                    <Separator Margin="0,15"/>
+                    <Border Height="1" Background="#40758390" Margin="0,15"/>
                     <TextBlock Text="{local:Tr 'Selection'}" Style="{StaticResource Heading}"/>
                     <TextBlock x:Name="Selection" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Detail}"/>
                     <WrapPanel x:Name="PolygonActions" Visibility="Collapsed" Margin="0,9,0,0">
@@ -214,12 +222,12 @@
                         <Button Content="{local:Tr 'Delete'}" Click="DeletePolygon" Margin="0,0,0,4"/>
                     </WrapPanel>
                     <StackPanel Visibility="{Binding ElementName=SvgButton, Path=IsChecked, Converter={StaticResource BoolVisibility}}">
-                        <Separator Margin="0,15"/>
+                        <Border Height="1" Background="#40758390" Margin="0,15"/>
                         <TextBlock Text="{local:Tr 'SVG clip'}" Style="{StaticResource Heading}"/>
                         <CheckBox x:Name="SvgLabels" IsChecked="True" Content="{local:Tr 'Include labels'}" Margin="0,4"/>
                         <CheckBox x:Name="SvgTransparent" Content="{local:Tr 'Transparent background'}" Margin="0,4"/>
                     </StackPanel>
-                    <Separator Margin="0,15"/>
+                    <Border Height="1" Background="#40758390" Margin="0,15"/>
                     <TextBlock x:Name="ReportTitle" Text="{local:Tr 'Checks'}" Style="{StaticResource Heading}"/>
                     <WrapPanel>
                         <Button Content="{local:Tr 'Go to area…'}" Click="EnterArea" Margin="0,6,6,4"

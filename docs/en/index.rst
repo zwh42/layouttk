@@ -1,24 +1,39 @@
 GDSII and OASIS layout toolkit
 ==============================
 
-layouttk is an open-source Python library, Rust crate and CLI for generating,
-inspecting and converting hierarchical GDSII and OASIS files. It can filter by
-layer during decoding and extract a top cell with its dependencies. Coordinates
-use integer database units (DBU), and the physical grid spacing travels with
-the layout.
+Open a chip, mask or photonic layout. Inspect the layers, edit polygon vertices
+or export one region as SVG. The desktop app, Python, CLI and MCP share
+the same Rust engine and integer database units (DBU).
 
-**Try layouttk 0.10.0.** In the :doc:`desktop app <desktop>`,
-drag a rectangle to export one layered SVG, or open the inverter example
-and press Q to change a vertex. :doc:`layout-exchange` repeats both tasks
-in Python, the CLI and MCP and checks the result in KLayout. Read the
-:doc:`industry study <industry-workflows>` for the workflow and limits.
+.. container:: quicklinks
+
+   :doc:`Desktop app <desktop>`
+   :doc:`Python <getting-started>`
+   :doc:`CLI <command-line>`
+   :doc:`Agents and MCP <agents>`
 
 .. image:: ../images/svg-clip-desktop.png
-   :alt: Dragging the SVG Clip tool over the three visible splitter layers
+   :alt: The SVG Clip tool selecting a 55 by 30 micrometre region across three layers
    :width: 100%
+   :target: desktop.html
 
-For a large file, press Cmd+Shift+L or Ctrl+Shift+L to inspect selected layers.
-Follow :doc:`agents` to connect an MCP client or install the bundled Skill.
+Try the examples
+----------------
+
+- **Export three layers.** Open the interferometer, enter ``1/0 1/10 1/99``
+  in the layer search, press Enter and drag with **SVG Clip**.
+- **Edit one corner.** Open the inverter and press **Q**. Choose a vertex,
+  type its new coordinates and save a copy. :doc:`layout-exchange` covers
+  both tasks in Python, the CLI and MCP, with KLayout readback.
+- **Inspect a large file.** Press Cmd+Shift+L or Ctrl+Shift+L to open selected
+  layers read-only. See :doc:`industry-workflows` for the scope and limits.
+
+The screenshots show the bilingual source preview. The 0.10.0 installers
+use the previous interface. See :doc:`desktop` for installation and language
+settings.
+
+Design and delivery
+-------------------
 
 Generate a :doc:`ring sweep <photonics-design>` or a
 :doc:`line and space matrix <test-patterns>`, inspect and compare the results,
@@ -38,7 +53,7 @@ Python workflows show how to place die arrays, alignment marks and verniers.
 See :doc:`command-line`, :doc:`python-workflows` and
 :doc:`python-visual-workflows`.
 
-`Project homepage <https://layouttk.readthedocs.io/>`_ ·
+`Project homepage <https://zwh42.github.io/layouttk/en/>`_ ·
 `GitHub <https://github.com/zwh42/layouttk>`_ ·
 `layouttk Python package on PyPI <https://pypi.org/project/layouttk/>`_ ·
 `crates.io <https://crates.io/crates/layouttk>`_ ·

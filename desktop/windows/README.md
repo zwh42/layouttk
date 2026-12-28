@@ -70,3 +70,10 @@ $app = Start-Process target/windows/Layouttk.exe -PassThru -Wait `
   -ArgumentList '--smoke-test', 'tests/fixtures/public_layouts/sky130-inv.gds'
 if ($app.ExitCode -ne 0) { throw 'Viewer smoke test failed.' }
 ```
+
+For bilingual rendering checks, set `LAYOUTTK_UI_CAPTURE` to a fresh empty
+directory before launching the smoke test. Inspect both languages for the
+start screen, document, SVG window and coordinate grid. Use a different
+directory per run. The test checks the X and Y column headers and widths,
+then writes PNG files without replacing existing files. Use public examples
+only when sharing these captures. Normal launches do not capture the UI.

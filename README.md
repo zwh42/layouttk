@@ -26,9 +26,9 @@
 
 ## Review and edit on the desktop
 
-**Source preview** · Choose English or Simplified Chinese on the start screen. Try the interferometer for SVG export or the inverter for vertex editing. [Build the desktop app](https://github.com/zwh42/layouttk/blob/main/docs/en/desktop.rst) to try the new interface. The 0.10.0 installers use the earlier design.
+**Source preview** · Choose English or Simplified Chinese on the start screen. Open the interferometer to clip an SVG, or select a polygon on the inverter and press **Q** to edit its vertices. [Build the desktop app](https://github.com/zwh42/layouttk/blob/main/docs/en/desktop.rst) to try the new interface. The 0.10.0 installers use the earlier design.
 
-**Review offline.** In a source build, `layouttk view html chip.oas review.html --cell TOP` creates a self-contained page. Press **R** to select an area, then copy the DBU bounds or [arguments for MCP](https://github.com/zwh42/layouttk/blob/main/docs/en/agents.md). Hidden layers remain in the HTML.
+**Review offline.** In a source build, `layouttk view html chip.oas review.html --cell TOP` creates a self-contained page. Press **R** to select an area, then copy the DBU bounds or [arguments for MCP](https://github.com/zwh42/layouttk/blob/main/docs/en/agents.md). Hidden layers remain in the HTML. Share the clipped SVG to show just the selected region.
 
 **layouttk 0.10.0** · [Install and use](https://github.com/zwh42/layouttk/blob/main/docs/en/desktop.rst) · [Try three workflows](https://github.com/zwh42/layouttk/blob/main/docs/en/layout-exchange.md)
 

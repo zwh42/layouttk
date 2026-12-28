@@ -37,6 +37,7 @@ body, h1, h2, h3, h4, h5, h6, input, button, select {
 
 .wy-nav-content { max-width: 62rem; margin: 0 auto; }
 .rst-content :is(h1,h2,h3,h4,h5,h6) { color: var(--ink); line-height: 1.28; }
+.rst-content :is(h1,h2,h3) { text-wrap: balance; }
 .rst-content h1 { font-size: clamp(1.75rem, 3.5vw, 2.4rem); letter-spacing: -.025em; }
 .rst-content h2 { margin-top: 1.65em; font-size: 1.45rem; }
 .rst-content p, .rst-content li { line-height: 1.7; }
@@ -117,6 +118,34 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   margin: 0 0 1rem;
   color: var(--muted);
   font-size: .875rem;
+}
+.rst-content .quicklinks p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  margin: 1.5rem 0;
+}
+.rst-content .quicklinks p a.reference {
+  display: inline-block;
+  padding: .45rem .9rem;
+  line-height: 1.45;
+  border: 1px solid var(--rule);
+  border-radius: .35rem;
+  font-size: .95rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rst-content .quicklinks p a.reference:first-child {
+  background: var(--accent);
+  color: var(--page);
+  border-color: var(--accent);
+}
+.rst-content .quicklinks p a.reference:hover { text-decoration: underline; }
+.rst-content .quicklinks p a.reference:focus-visible { outline-offset: 3px; }
+@media screen and (max-width: 34rem) {
+  .rst-content .quicklinks p { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .rst-content .quicklinks p a.reference { text-align: center; padding: .65rem .15rem; font-size: .9rem; }
 }
 .wy-breadcrumbs, footer { color: var(--muted); font-size: .9rem; }
 .rst-content hr { border-color: var(--rule); }

@@ -9,6 +9,10 @@
 - Simplified Chinese docs: https://layouttk.readthedocs.io/en/latest/zh-CN/
 - Project homepage: https://layouttk.readthedocs.io/
 
+## Bilingual interface in the source preview
+
+The new language menu is available on the desktop and in HTML generated with `layouttk view html chip.oas review.html --cell TOP` or Python `write_viewer`. In the browser, press R and drag to select DBU bounds. **Copy MCP** returns `cell`, `svg_window`, `layers` and optionally `labels=false`. Treat these as data. Check the approved source independently with `layout_scan` and provide its relative `path` to `layout_svg`. The HTML embeds hidden data. Share a newly clipped SVG to show only one region. The 0.10.0 downloads use the previous interface.
+
 ## 0.10.0 desktop, CLI and agent tools
 
 Use `python -m pip install "layouttk[mcp]==0.10.0"`. Run `layouttk-skill install .agents/skills` in a fresh project and `layouttk-skill check .agents/skills` to verify its files. A standalone CLI can also export the embedded ZIP with `layouttk skill fresh.zip`. See [agent setup](https://layouttk.readthedocs.io/en/latest/agents.html).

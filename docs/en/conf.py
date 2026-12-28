@@ -169,6 +169,7 @@ def use_local_guide_links(app, docname, source):
     """Keep links inside this version of the manual when Sphinx builds it."""
     source[0] = GUIDE_LINK.sub(lambda m: f"]({m[1].replace('_', '-')}.md)", source[0])
     source[0] = source[0].replace(f"]({VISUAL_WORKFLOWS})", "](python-visual-workflows.rst)")
+    source[0] = source[0].replace("](https://layouttk.readthedocs.io/en/latest/agents.html)", "](agents.md)")
 
 
 def _plain_title(context, pagename, chinese):

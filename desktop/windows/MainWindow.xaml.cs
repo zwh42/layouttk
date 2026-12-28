@@ -105,7 +105,7 @@ public partial class MainWindow : Window
         CellCount.Text = $"{cells.Count:N0}";
         FileInfo.Text = (readOnly ? T("Selected layers · Read-only\n") : "") +
             $"{Path.GetFileName(documentPath)}\n{dbuNm:G8} nm/DBU\n" +
-            F($"{cells.Count:N0} cells    {layers.Length:N0} layers");
+            F($"Cells {cells.Count:N0}    Layers {layers.Length:N0}");
     }
 
     private void CountLayers() =>
@@ -125,7 +125,7 @@ public partial class MainWindow : Window
         if (previousFrame is not { } frame) return;
         string detail = frame.Truncated ? T("   View truncated · zoom in") :
             frame.Proxy ? T("   Array outlines · zoom in") : "";
-        Status.Text = F($"{frame.Name}   ·   {frame.Count:N0} visible items{detail}");
+        Status.Text = F($"{frame.Name}   ·   Visible items {frame.Count:N0}{detail}");
         Status.ToolTip = Status.Text;
     }
 
