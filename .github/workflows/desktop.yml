@@ -90,7 +90,8 @@ jobs:
           ditto -x -k "target/desktop/layouttk-desktop-macos-universal.zip" "$RUNNER_TEMP/universal-check"
           extracted="$RUNNER_TEMP/universal-check/layouttk-desktop-macos-universal/layouttk.app"
           codesign --verify --deep --strict "$extracted"
-          lipo "$extracted/Contents/MacOS/layouttk" -verify_arch arm64 x86_64
+          lipo "$extracted/Contents/MacOS/layouttk" -verify_arch arm64
+          lipo "$extracted/Contents/MacOS/layouttk" -verify_arch x86_64
 
       - name: Fetch the pinned Linux package builder
         if: runner.os == 'Linux'
