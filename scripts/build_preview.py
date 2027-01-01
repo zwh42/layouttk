@@ -54,7 +54,7 @@ def copy_assets(out, docs):
     for name in ("favicon.png", "lockup-light.svg", "lockup-dark.svg"):
         shutil.copy(ROOT / "brand" / name, out / "assets")
     shutil.copy(ASSETS / "layouttk-agent-examples.zip", out / "agent")
-    for name in ("benchmark.md", "benchmark-m4.json", "benchmark-layers-m4.jsonl"):
+    for name in ("benchmark.md", "benchmark-m4.json", "benchmark-layers-m4.jsonl", "benchmark-3d-m4.jsonl"):
         shutil.copy(ROOT / "desktop" / name, out / "checks")
     for name in ("LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt"):
         shutil.copy(ROOT / name, out)
@@ -343,6 +343,7 @@ layouttk-mcp --root /path/to/layouts --print-config</code></pre>
        "These examples exercise review and geometry editing. Independently verify GDSII and OASIS against your process requirements before handoff.")}</p>
 <div class="samples">{source}{crate}{sdist}</div>
 <p class="samples">
+<a href="checks/benchmark-3d-m4.jsonl">{t("原生 3D 性能记录", "Native 3D measurements")}</a>
 <a href="checks/benchmark-layers-m4.jsonl">{t("1 GiB 分层读取", "1 GiB layer filtering")}</a>
 <a href="checks/benchmark-m4.json">{t("性能原始记录", "Benchmark data")}</a>
 <a href="examples/instance/review.json">{t("单实例修改核验", "Single-instance readback")}</a>

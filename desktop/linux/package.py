@@ -58,7 +58,7 @@ def package(archive, output, kind, preview, arch="amd64"):
             version_schema="none",
             release=release, license="MIT", maintainer="layouttk contributors",
             homepage="https://github.com/zwh42/layouttk",
-            description="Review GDSII and OASIS layouts, export SVG clips and save layout copies.",
+            description="Review GDSII and OASIS in 2D and 3D, export SVG clips and save layout copies.",
             depends=(["python3 (>= 3.11)", "python3-gi", "python3-gi-cairo", "python3-cairo",
                       "gir1.2-gtk-4.0 (>= 4.10)", "libepoxy0"] if deb else
                      ["python3", "python3-gobject", "python3-cairo", "gtk3", "librsvg2", "libepoxy"]),
