@@ -31,6 +31,9 @@ class Engine:
         self.running = False
         self.queue = deque()
 
+    def view_3d(self, cell, window, layers, callback):
+        self.request("mesh_3d", callback, cell=cell, window=window, layers=layers)
+
     def request(self, op, callback, **params):
         """Only the newest queued frame matters, including during a drag."""
         self.serial += 1
@@ -66,14 +69,14 @@ class Engine:
                 "layouttk-engine", "engine/target/release/layouttk-engine"
             )
             self.process = subprocess.Popen(
-                [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8"
+                [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
             )
         if self.closed:  # Shutdown may have raced the initial spawn.
             self.process.terminate()
             self.process.wait()
             return None, None
         stream = self.process
-        stream.stdin.write(json.dumps(request, separators=(",", ":")) + "\n")
+        stream.stdin.write((json.dumps(request, separators=(",", ":")) + "\n").encode("utf-8"))
         stream.stdin.flush()
         data = stream.stdout.readline()
         if not data:
@@ -81,7 +84,24 @@ class Engine:
         reply = json.loads(data)
         if reply.get("id") != request["id"]:
             raise RuntimeError("Unexpected response from layouttk-engine.")
-        return reply.get("report"), None if reply["ok"] else reply["error"]
+        if not reply["ok"]:
+            return None, reply["error"]
+        report = reply["report"]
+        if request["op"] == "mesh_3d":
+            # Keep the buffered reader: readline() may already have read part
+            # of the binary frame. It is consumed before the next queued job.
+            size, layers = report["byte_length"], report["layers"]
+            if not (report["encoding"] == "xy-f32le-v1" and 0 < size <= 32 * 1024 * 1024
+                    and 0 < len(layers) <= 4096 and len(report["window"]) == 4 and report["dbu_nm"] > 0
+                    and all(len(l["pair"]) == 2 and l["thickness_nm"] > 0
+                            and min(l["boxes"], l["caps"], l["edges"]) >= 0 for l in layers)
+                    and size == sum(16 * (l["boxes"] + l["edges"]) + 24 * l["caps"] for l in layers)):
+                stream.terminate()
+                raise RuntimeError("Unexpected response from layouttk-engine.")
+            report["data"] = stream.stdout.read(size)
+            if len(report["data"]) != size:
+                raise RuntimeError("The layout engine closed unexpectedly. Reopen the viewer.")
+        return report, None
 
     def close(self):
         self.closed = True

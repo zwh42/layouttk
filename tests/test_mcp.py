@@ -61,7 +61,7 @@ def test_mcp_lists_typed_metadata_and_reads_both_formats(layouts):
     async def check():
         async with connect(layouts) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-            assert set(tools) == {"layout_generate", "layout_metadata", "layout_scan", "layout_check", "layout_verify", "layout_audit", "layout_query", "layout_measure", "layout_doctor", "layout_drc", "layout_diff", "layout_clip", "layout_svg", "layout_layers", "layout_polygon", "layout_markers"}
+            assert set(tools) == {"layout_generate", "layout_metadata", "layout_scan", "layout_check", "layout_verify", "layout_audit", "layout_query", "layout_measure", "layout_doctor", "layout_drc", "layout_diff", "layout_clip", "layout_svg", "layout_view3d", "layout_layers", "layout_polygon", "layout_markers"}
             for tool in tools.values():
                 assert tool.annotations.read_only_hint
                 assert not tool.annotations.open_world_hint
@@ -891,5 +891,49 @@ def test_mcp_generation_binds_the_exact_image_bytes_and_rejects_outside_files(la
         async with connect(layouts, "--max-file-bytes", "100") as client:
             result = await client.call_tool("layout_generate", args)
             assert result.is_error and "input limit" in result.content[0].text
+
+    asyncio.run(exercise())
+
+
+def test_mcp_3d_offline_review_and_guarded_export(layouts, tmp_path):
+    import hashlib
+    from layouttk import Layout, write_layer_view, write_viewer_3d
+
+    layout = Layout.read(layouts / "named chip.oas")
+    profile = layouts / "view.lyp"
+    write_layer_view(layout, profile, layers=[(67, 20)])
+    args = dict(path="named chip.oas", layers=[[67, 20]], read_layers=True,
+                lyp=profile.name, window=[[8, 9], [15, 21]],
+                stack=[dict(layer=[67, 20], bottom_nm=-10, thickness_nm=40)])
+    target = tmp_path / "scene.html"
+
+    async def exercise():
+        async with connect(layouts) as client:
+            names = {t.name for t in (await client.list_tools()).tools}
+            assert "layout_view3d" in names and "layout_view3d_export" not in names
+            preview = await call(client, "layout_view3d", **args)
+            assert preview["report"]["layers"] == [[67, 20]]
+            assert preview["report"]["triangles"] == 12
+            assert preview["report"]["window"] == [8, 9, 15, 21]
+            assert not target.exists()
+            for bad in (dict(path="../outside.oas"), dict(lyp="../outside.lyp"),
+                        dict(layers=None), dict(stack=[dict(layer=[67, 20], bottom_nm=0,
+                                                            thickness_nm=0)])):
+                assert (await client.call_tool("layout_view3d", args | bad)).is_error
+        async with connect(layouts, "--output-root", str(tmp_path)) as client:
+            export = args | dict(filename=target.name, input_sha256=preview["input_sha256"],
+                                 lyp_sha256=preview["report"]["lyp_sha256"])
+            for bad in (dict(filename="../bad.html"), dict(filename="bad.svg"),
+                        dict(input_sha256="wrong"), dict(lyp_sha256=None), dict(lyp_sha256="stale")):
+                assert (await client.call_tool("layout_view3d_export", export | bad)).is_error
+            assert not target.exists()
+            done = await call(client, "layout_view3d_export", **export)
+            assert done["report"] == preview["report"] | dict(
+                file=str(target), sha256=hashlib.sha256(target.read_bytes()).hexdigest())
+            assert (await client.call_tool("layout_view3d_export", export)).is_error
+            expected = tmp_path / "expected.html"
+            write_viewer_3d(layout, expected, window=args["window"], layers=args["layers"],
+                            stack=args["stack"], lyp=profile)
+            assert target.read_bytes() == expected.read_bytes()
 
     asyncio.run(exercise())

@@ -16,8 +16,14 @@ struct Layer: Codable, Hashable, Identifiable, Sendable {
 
     /// The sidebar searches displayed pairs, never the canvas or file itself.
     static func search(_ query: String, in layers: [Layer]) -> [Layer] {
+        if query.isEmpty { return layers }
+        let matches = matcher(query)
+        return layers.filter { matches($0.number, $0.datatype, $0.name) }
+    }
+
+    static func matcher(_ query: String) -> (Int, Int, String?) -> Bool {
         let words = query.split { $0.isWhitespace || $0 == "," || $0 == "，" }
-        if words.isEmpty { return layers }
+        if words.isEmpty { return { _, _, _ in true } }
         var numeric = Set<String>(), names = [String]()
         for word in words {
             if word.utf8.allSatisfy({ (48...57).contains($0) || $0 == 47 }) {
@@ -26,10 +32,10 @@ struct Layer: Codable, Hashable, Identifiable, Sendable {
                 names.append(word.lowercased())
             }
         }
-        return layers.filter { layer in
-            let n = String(layer.number)
-            if numeric.contains(n) || numeric.contains(n + "/") || numeric.contains(layer.label) { return true }
-            guard let name = layer.name?.lowercased() else { return false }
+        return { number, datatype, name in
+            let n = String(number)
+            if numeric.contains(n) || numeric.contains(n + "/") || numeric.contains("\(n)/\(datatype)") { return true }
+            guard let name = name?.lowercased() else { return false }
             return names.contains { name.contains($0) }
         }
     }
@@ -114,6 +120,42 @@ struct SVGReport: Decodable, Sendable {
     let paths, labels, hiddenLabels, vertices, sizeBytes: Int
     let window: [Int]
     let layers: [[Int]]
+}
+
+struct View3DReport: Decodable, Sendable {
+    let cell: String
+    let shapes, vertices, triangles, sizeBytes: Int
+    let window: [Int]
+    let layers: [[Int]]
+}
+
+struct MeshLayer: Decodable, Sendable {
+    let pair: [Int]
+    let name: String?
+    let color: String
+    let shapes, boxes, caps, edges: Int
+    let bottomNm, thicknessNm, opacity: Double
+    var byteCount: Int { 16 * (boxes + edges) + 24 * caps }
+}
+
+struct Mesh3D: Decodable, Sendable {
+    let encoding, cell: String
+    let window: [Int]
+    let dbuNm: Double
+    let explicitHeights: Bool
+    let shapes, vertices, triangles, byteLength: Int
+    let layers: [MeshLayer]
+    var bytes: Data?
+
+    var valid: Bool {
+        encoding == "xy-f32le-v1" && (1...32 * 1024 * 1024).contains(byteLength)
+            && window.count == 4 && dbuNm > 0 && (1...4096).contains(layers.count)
+            && layers.allSatisfy { layer in
+                layer.pair.count == 2 && layer.thicknessNm > 0
+                    && [layer.boxes, layer.caps, layer.edges].allSatisfy { (0...2_097_152).contains($0) }
+            }
+            && layers.reduce(0, { $0 + $1.byteCount }) == byteLength
+    }
 }
 
 struct Frame: Decodable, Sendable {
@@ -269,7 +311,8 @@ actor Engine {
         if process.isRunning { process.terminate() }
     }
 
-    private func request<T: Decodable>(_ op: String, _ payload: [String: Any]) throws -> T {
+    private func request<T: Decodable>(_ op: String, _ payload: [String: Any],
+                                       binary: ((inout T, Data, FileHandle) throws -> Void)? = nil) throws -> T {
         guard process.isRunning else { throw EngineError(message: "Engine stopped. Reopen the document.") }
         nextID += 1
         var params = payload
@@ -278,24 +321,31 @@ actor Engine {
         var data = try JSONSerialization.data(withJSONObject: params)
         data.append(10)
         try stdin.fileHandleForWriting.write(contentsOf: data)
-        var line = Data()
-        // The engine sends exactly one LF-terminated object per request. There
-        // cannot be bytes from a second response until we issue another request.
-        while line.last != 10 {
-            let chunk = stdout.fileHandleForReading.availableData
+        let input = stdout.fileHandleForReading
+        var line = Data(), tail = Data()
+        // A mesh reply can share a pipe read with binary coordinates, including
+        // arbitrary LF bytes. No second request runs until this frame is consumed.
+        while true {
+            let chunk = input.availableData
             guard !chunk.isEmpty else { throw EngineError(message: "The layout engine closed unexpectedly.") }
             guard line.count + chunk.count <= 128 * 1024 * 1024 else {
-                process.terminate()
+                self.process.terminate()
                 throw EngineError(message: "Response exceeded 128 MiB. Reopen a smaller layout.")
+            }
+            if let end = chunk.firstIndex(of: 10) {
+                line.append(chunk[..<end])
+                tail = Data(chunk[(end + 1)...])
+                break
             }
             line.append(chunk)
         }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let reply = try decoder.decode(Reply<T>.self, from: line)
-        guard reply.id == nextID, reply.ok, let result = reply.report else {
+        guard reply.id == nextID, reply.ok, var result = reply.report else {
             throw EngineError(message: reply.error ?? "Invalid reply from the layout engine.")
         }
+        try binary?(&result, tail, input)
         return result
     }
 
@@ -341,6 +391,28 @@ actor Engine {
 
     func exportLayers(to url: URL, layers: [[Int]]) throws -> LayerViewReport {
         try request("export_layers", ["path": url.path, "layers": layers])
+    }
+
+    func mesh3D(cell: String, window: [Int], layers: [[Int]]) throws -> Mesh3D {
+        try request("mesh_3d", ["cell": cell, "window": window, "layers": layers]) { mesh, initial, input in
+            var tail = initial
+            guard mesh.valid, tail.count <= mesh.byteLength else {
+                self.process.terminate()
+                throw EngineError(message: "Invalid reply from the layout engine.")
+            }
+            tail.reserveCapacity(mesh.byteLength)
+            while tail.count < mesh.byteLength {
+                guard let chunk = try input.read(upToCount: mesh.byteLength - tail.count), !chunk.isEmpty else {
+                    throw EngineError(message: "The layout engine closed unexpectedly.")
+                }
+                tail.append(chunk)
+            }
+            mesh.bytes = tail
+        }
+    }
+
+    func export3D(to url: URL, cell: String, window: [Int], layers: [[Int]]) throws -> View3DReport {
+        try request("export_3d", ["path": url.path, "cell": cell, "window": window, "layers": layers])
     }
 
     func exportSVG(to url: URL, cell: String, window: [Int], layers: [[Int]],

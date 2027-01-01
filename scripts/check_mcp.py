@@ -65,7 +65,9 @@ async def smoke(archive, wheels, require_bundled=False):
             tools = (await client.list_tools()).tools
             assert {tool.name for tool in tools} == {row["name"] for row in config["tools"]}
             assert all(tool.annotations.read_only_hint for tool in tools)
-            assert {"layout_export", "layout_generate_export"}.isdisjoint(tool.name for tool in tools)
+            assert {"layout_export", "layout_generate_export", "layout_view3d_export"}.isdisjoint(
+                tool.name for tool in tools
+            )
             info = await client.read_resource("layouttk://session")
             assert json.loads(info.contents[0].text)["mode"] == "read-only"
             guide = await client.read_resource("layouttk://skill")
@@ -94,6 +96,14 @@ async def smoke(archive, wheels, require_bundled=False):
             assert clip.structured_content["input_sha256"] == digest
             result = clip.structured_content["report"]
             assert (result["paths"], result["labels"], result["hidden_labels"]) == (32, 8, 4)
+            scene = await client.call_tool("layout_view3d", {
+                "path": sample.name, "read_layers": True, "layers": [[1, 0], [1, 10], [1, 99]],
+                "window": [[53000, 121000], [108000, 151000]]
+            })
+            assert not scene.is_error, scene.content
+            assert scene.structured_content["input_sha256"] == digest
+            model = scene.structured_content["report"]
+            assert model["shapes"] == 32 and model["triangles"] > 0 and "file" not in model
             assert list(review.iterdir()) == [sample]
             print(f"MCPB {init.server_info.version} · {len(tools)} read-only tools · "
                   "32 paths · 8 labels · 4 hidden · no writes")

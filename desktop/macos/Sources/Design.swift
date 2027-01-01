@@ -195,8 +195,7 @@ struct Design: FileDocument, Codable, Equatable {
         return layers.filter { !hidden.contains($0) && used.contains($0) }
     }
 
-    func exportSVG(to url: URL, child: String?, layers selected: [[Int]], window: [Int],
-                   labels: Bool, transparent: Bool, helpers: URL) async throws -> SVGReport {
+    private func reviewEngine(layers selected: [[Int]], helpers: URL) async throws -> Engine {
         guard !selected.isEmpty else { throw EngineError(message: "Select at least one layer before exporting.") }
         let scratch = try Self.workingDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
@@ -219,6 +218,23 @@ struct Design: FileDocument, Codable, Equatable {
             try xml.write(to: profile, atomically: true, encoding: .utf8)
             _ = try await engine.layerView(profile)
         }
+        return engine
+    }
+
+    func mesh3D(child: String?, layers selected: [[Int]], window: [Int], helpers: URL) async throws -> Mesh3D {
+        let engine = try await reviewEngine(layers: selected, helpers: helpers)
+        return try await engine.mesh3D(cell: child ?? top, window: window, layers: selected)
+    }
+
+    func export3D(to url: URL, child: String?, layers selected: [[Int]], window: [Int],
+                  helpers: URL) async throws -> View3DReport {
+        let engine = try await reviewEngine(layers: selected, helpers: helpers)
+        return try await engine.export3D(to: url, cell: child ?? top, window: window, layers: selected)
+    }
+
+    func exportSVG(to url: URL, child: String?, layers selected: [[Int]], window: [Int],
+                   labels: Bool, transparent: Bool, helpers: URL) async throws -> SVGReport {
+        let engine = try await reviewEngine(layers: selected, helpers: helpers)
         return try await engine.exportSVG(to: url, cell: child ?? top, window: window,
                                           layers: selected, labels: labels, transparent: transparent)
     }

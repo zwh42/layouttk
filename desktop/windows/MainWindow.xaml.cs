@@ -18,9 +18,7 @@ public partial class MainWindow : Window
         public string Label => $"{layer}   {layer.Name}".TrimEnd();
         public bool Shown { get; set; } = layer.Visible;
         public uint[] Pair => [layer.Number, layer.Datatype];
-        public bool Matches(HashSet<string> pairs, string[] names) =>
-            pairs.Contains(layer.ToString()) || pairs.Contains($"{layer.Number}") || pairs.Contains($"{layer.Number}/") ||
-            names.Any(n => layer.Name?.Contains(n, StringComparison.OrdinalIgnoreCase) == true);
+        public bool Matches(LayerFilter filter) => filter.Matches(layer.Number, layer.Datatype, layer.Name);
     }
 
     private readonly Engine engine = new();
@@ -557,12 +555,9 @@ public partial class MainWindow : Window
     private void FilterLayers()
     {
         if (Layers == null) return;
-        var terms = LayerQuery.Text.Replace(',', ' ').Replace('，', ' ')
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var numeric = terms.Where(t => t.All(c => char.IsAsciiDigit(c) || c == '/')).ToHashSet();
-        var names = terms.Where(t => !numeric.Contains(t)).ToArray();
-        filteringLayers = terms.Length > 0;
-        var matches = filteringLayers ? layers.Where(l => l.Matches(numeric, names)).ToArray() : layers;
+        var filter = new LayerFilter(LayerQuery.Text);
+        filteringLayers = filter.Active;
+        var matches = filteringLayers ? layers.Where(l => l.Matches(filter)).ToArray() : layers;
         Layers.ItemsSource = matches;
         LayerHint.Visibility = LayerQuery.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         LayerSummary.Visibility = LayerQuery.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -669,6 +664,48 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void Preview3D(object sender, RoutedEventArgs e) => await View3D(false);
+    private async void Save3D(object sender, RoutedEventArgs e) => await View3D(true);
+
+    private async Task View3D(bool export)
+    {
+        if (active == null || busy) return;
+        if (Canvas.DraftCount > 0)
+        {
+            Status.Text = T("Finish this polygon first or press Esc to discard it.");
+            return;
+        }
+        var cell = active.Name;
+        var visible = layers.Where(l => l.Shown).Select(l => l.Pair).ToArray();
+        if (visible.Length == 0)
+        {
+            MessageBox.Show(this, T("Select at least one visible layer."), T("3D View"));
+            return;
+        }
+        var window = Canvas.Snapshot.Window();
+        if (export)
+        {
+            var picker = new SaveFileDialog {
+                Title = T("Export 3D HTML…"), FileName = "layouttk-3d.html",
+                DefaultExt = ".html", Filter = "HTML|*.html", OverwritePrompt = false
+            };
+            if (picker.ShowDialog(this) != true) return;
+            await Run(T("Building 3D view…"), async () => {
+                await engine.Export3D(picker.FileName, cell, window, visible);
+                ShowReport(() => { ReportTitle.Text = T("Saved 3D HTML"); Report.Text = picker.FileName; });
+            });
+            return;
+        }
+        await Run(T("Building 3D view…"), async () => {
+            var mesh = await engine.Mesh(cell, window, visible);
+            if (closing) return;
+            var view = await StackWindow.Create(mesh);
+            if (closing) { view.Close(); return; }
+            view.Owner = this;
+            view.Show();
+        });
+    }
+
     private async void ExportSvg(long[] window)
     {
         if (active == null || busy) return;
@@ -736,6 +773,7 @@ public partial class MainWindow : Window
             case Key.OemMinus: case Key.Subtract: ZoomOut(sender, e); break;
             case Key.F: Canvas.Fit(); break;
             case Key.J when Keyboard.Modifiers == ModifierKeys.Control: EnterArea(sender, e); break;
+            case Key.D4 when Keyboard.Modifiers == ModifierKeys.Control: Preview3D(sender, e); break;
             case Key.D3 when Keyboard.Modifiers == ModifierKeys.Control:
                 SvgButton.IsChecked = SvgButton.IsChecked != true;
                 ToggleSvg(sender, e);
@@ -951,6 +989,21 @@ public partial class MainWindow : Window
                 throw new InvalidDataException("SVG export failed.");
         }
         finally { File.Delete(svg); }
+        var html = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.html");
+        try
+        {
+            var scene = await engine.Export3D(html, active.Name, box, layers.Select(l => l.Pair).ToArray());
+            if (scene.Triangles == 0 || !scene.Window.SequenceEqual(box) || scene.SizeBytes != new FileInfo(html).Length)
+                throw new InvalidDataException("3D export failed.");
+            var mesh = await engine.Mesh(active.Name, box, layers.Select(l => l.Pair).ToArray());
+            if (mesh.Triangles != scene.Triangles || mesh.Shapes != scene.Shapes ||
+                !mesh.Window.SequenceEqual(box) || mesh.ByteLength != mesh.Data.Length)
+                throw new InvalidDataException("3D mesh disagrees with export");
+            var viewer = await StackWindow.Create(mesh);
+            viewer.SmokeTest();
+            CaptureSheet(viewer, "stack-3d");
+        }
+        finally { File.Delete(html); }
         var copy = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.gds.gz");
         try
         {

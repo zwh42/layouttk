@@ -8,7 +8,7 @@
 
 ## 用 Python 生成一个测试版图
 
-准备 Python 3.11 或更新版本。在空目录中打开终端，运行 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"`。把下面的代码保存为 `first_mask.py`，然后运行 `python first_mask.py`。
+准备 Python 3.11 或更新版本。在空目录中打开终端，运行 `python -m pip install "layouttk==0.13.0"`。把下面的代码保存为 `first_mask.py`，然后运行 `python first_mask.py`。
 
 ```python
 from layouttk import Layer, Layout, Region

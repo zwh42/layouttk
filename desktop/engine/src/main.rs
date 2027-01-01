@@ -2,6 +2,7 @@
 mod copy;
 mod document;
 mod edit;
+mod mesh;
 
 use document::{compare, open_report, read_layout};
 use layouttk::Layer;
@@ -89,6 +90,21 @@ enum Command {
         layers: Vec<[u32; 2]>,
         labels: Option<bool>,
         transparent: Option<bool>,
+    },
+    #[serde(rename = "mesh_3d")]
+    Mesh3d {
+        cell: String,
+        window: [i64; 4],
+        layers: Vec<[u32; 2]>,
+        stack: Option<Vec<layouttk::hierarchy::scene::LayerHeight>>,
+    },
+    #[serde(rename = "export_3d")]
+    Export3d {
+        path: PathBuf,
+        cell: String,
+        window: [i64; 4],
+        layers: Vec<[u32; 2]>,
+        stack: Option<Vec<layouttk::hierarchy::scene::LayerHeight>>,
     },
     Doctor,
     Repair,
@@ -201,6 +217,8 @@ struct Session {
     view: Option<LayerView>,
     profile: Option<LayerView>,
     history: edit::History,
+    // Only a successful mesh_3d reply is followed by a binary frame.
+    payload: Vec<u8>,
 }
 
 impl Session {
@@ -228,6 +246,8 @@ impl Session {
                     | Command::LayerView { .. }
                     | Command::ExportLayers { .. }
                     | Command::ExportSvg { .. }
+                    | Command::Export3d { .. }
+                    | Command::Mesh3d { .. }
             )
         {
             return Err(Failure::new(
@@ -384,6 +404,61 @@ impl Session {
                 clip.save_new(path)?;
                 Ok(reply)
             }
+            Command::Mesh3d {
+                cell,
+                window: [x0, y0, x1, y1],
+                layers,
+                stack,
+            } => {
+                use layouttk::{Point, file_workflows::Window, hierarchy::scene::Viewer3dOptions};
+                let layers = layers
+                    .into_iter()
+                    .map(|[number, datatype]| Layer { number, datatype })
+                    .collect();
+                let solids = self.current()?.solids_3d(
+                    Some(&cell),
+                    Some(Window::new(Point { x: x0, y: y0 }, Point { x: x1, y: y1 })?),
+                    Viewer3dOptions {
+                        layers: Some(&layers),
+                        view: self.view.as_ref(),
+                        stack: stack.as_deref(),
+                        ..Default::default()
+                    },
+                )?;
+                let (report, payload) = mesh::encode(solids)?;
+                let reply = success(id, report)?;
+                self.payload = payload;
+                Ok(reply)
+            }
+            Command::Export3d {
+                path,
+                cell,
+                window: [x0, y0, x1, y1],
+                layers,
+                stack,
+            } => {
+                use layouttk::{Point, file_workflows::Window, hierarchy::scene::Viewer3dOptions};
+                if !path.is_absolute() {
+                    return Err(Failure::new("invalid_request", "Expected an absolute path"));
+                }
+                let layers = layers
+                    .into_iter()
+                    .map(|[number, datatype]| Layer { number, datatype })
+                    .collect();
+                let viewer = self.current()?.viewer_3d(
+                    Some(&cell),
+                    Some(Window::new(Point { x: x0, y: y0 }, Point { x: x1, y: y1 })?),
+                    Viewer3dOptions {
+                        layers: Some(&layers),
+                        view: self.view.as_ref(),
+                        stack: stack.as_deref(),
+                        ..Default::default()
+                    },
+                )?;
+                let reply = success(id, &viewer.report)?;
+                viewer.save_new(path)?;
+                Ok(reply)
+            }
             mode @ (Command::Doctor | Command::Repair | Command::Optimize) => {
                 let repair = matches!(mode, Command::Repair);
                 let (_, report) = self.current()?.layout().maintenance(
@@ -481,6 +556,7 @@ fn main() -> io::Result<()> {
         };
         output.write_all(&response)?;
         output.write_all(b"\n")?;
+        output.write_all(&std::mem::take(&mut session.payload))?;
         output.flush()?;
     }
 }

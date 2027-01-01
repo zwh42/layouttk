@@ -27,7 +27,7 @@ cp desktop/linux/{start,ui_text}.py desktop/zh-CN.json "$app/"
 cp desktop/artwork/{inverter,photonic}.png brand/lockup-{light,dark}.png "$app/artwork/"
 install -m 755 "$binary" \
   desktop/linux/layouttk-viewer "$app/"
-cp desktop/linux/{canvas,delivery,drawing,engine,polygons,smoke,smoke_delivery,viewer}.py desktop/linux/layouttk.png "$app/"
+cp desktop/linux/{canvas,delivery,drawing,engine,polygons,native3d,stack_gl,smoke,smoke_delivery,viewer}.py desktop/linux/layouttk.png "$app/"
 cp LICENSE NOTICE THIRD-PARTY-LICENSES.txt "$app/"
 cp -R licenses "$app/"
 cp desktop/engine/README.md "$app/ENGINE.md"
@@ -50,6 +50,10 @@ sudo apt-get install python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0
 
 Use **English / 中文** at startup or **Layout actions → Language** while reviewing a layout.
 在启动页或 **版图操作 → 语言** 中切换简体中文和英文。
+
+Ctrl+4 opens the visible layers in a native GTK OpenGL 3.3 view. Press X to cut. Heights are illustrative. Choose More → Export 3D HTML… to create a separate offline file.
+
+按 Ctrl+4 在 GTK OpenGL 3.3 原生窗口中查看可见图层，按 X 剖切。默认层高仅作示意。选择“更多 → 导出 3D HTML…”另存离线网页。
 
 For editing, choose **Inverter**, then press Q. P draws a polygon. Space cycles overlaps. Delete removes the selection. Ctrl+Z undoes. Ctrl+S opens Save layout copy. From a top cell, choose Only here to preserve other instances. All placements edits the shared definition. [Local guide](layout-exchange.en.md)
 

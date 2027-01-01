@@ -145,7 +145,7 @@ pub(crate) struct PyLayout {
     pub(crate) inner: Layout,
 }
 
-/// Immutable spatial index of an independent layout snapshot for repeated SVG windows.
+/// Immutable spatial index of an independent snapshot for SVG and 3D windows.
 #[pyclass(name = "SvgClipIndex", module = "layouttk._native", frozen)]
 struct PySvgClipIndex {
     scene: crate::hierarchy::scene::SceneIndex,
@@ -192,6 +192,53 @@ impl PySvgClipIndex {
             .iter()
             .map(|c| c.name.clone())
             .collect()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature=(*, cell=None, window=None, layers=None, stack=None, tolerance_dbu=0.25, limit=100_000, output=None, lyp=None))]
+    fn _viewer_3d_json(
+        &self,
+        py: Python<'_>,
+        cell: Option<&str>,
+        window: Option<(XY, XY)>,
+        layers: Option<&Bound<'_, PyAny>>,
+        stack: Option<&str>,
+        tolerance_dbu: f64,
+        limit: usize,
+        output: Option<PathBuf>,
+        lyp: Option<&[u8]>,
+    ) -> PyResult<String> {
+        use crate::hierarchy::scene::{LayerHeight, Viewer3dOptions};
+        let layers = selected_layers(layers)?;
+        let window = window
+            .map(|(a, b)| crate::file_workflows::Window::new(point(a), point(b)))
+            .transpose()?;
+        py.detach(|| {
+            let view = lyp
+                .map(|data| self.scene.layer_view(Some(data)))
+                .transpose()?;
+            let stack = stack
+                .map(serde_json::from_str::<Vec<LayerHeight>>)
+                .transpose()
+                .map_err(|err| LayoutError::new_err(format!("invalid 3D stack: {err}")))?;
+            let viewer = self.scene.viewer_3d(
+                cell,
+                window,
+                Viewer3dOptions {
+                    layers: layers.as_ref(),
+                    view: view.as_ref(),
+                    stack: stack.as_deref(),
+                    tolerance_dbu,
+                    limit,
+                },
+            )?;
+            let report = serde_json::to_string(&viewer.report)
+                .map_err(|e| LayoutError::new_err(e.to_string()))?;
+            if let Some(path) = output {
+                viewer.save_new(path)?;
+            }
+            Ok(report)
+        })
     }
 
     #[allow(clippy::too_many_arguments)]

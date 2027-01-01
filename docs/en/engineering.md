@@ -1,10 +1,10 @@
 # Inspect, modify and validate a layout
 
-Install `layouttk==0.12.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.12.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.12.0).
+Install `layouttk==0.13.0` for the Python library and `layouttk-flow`, or `layouttk[drc]==0.13.0` for the optional KLayout backend. Download the standalone CLI from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.13.0).
 
 Run the Python example under **Calculate and check** first to create mask.oas in a fresh working directory.
 
-## Review and edit files with layouttk 0.12.0
+## Review and edit files with layouttk 0.13.0
 
 The [splitter and inverter walkthrough](https://github.com/zwh42/layouttk/blob/main/docs/en/layout-exchange.md) is reproducible from the repository root. Use matching binaries, wheel and desktop engine.
 
@@ -76,9 +76,9 @@ for index, core, tile in store.scan(((0, 0), (100, 100)), workers=2):
 
 By default each batch of misses uses the two-pass Rust window reader and stores a flat OASIS WIN_1 in root coordinates. The SQLite index includes the full-file SHA-256, version, filters, pitch, halo and budgets. Reopen the same cache to resume. Use `fetch(i,j)` for random access. The scan returns whole aligned tiles intersecting the window. Trim halo and boundary tiles before summing. A halo needs to cover the interaction radius of the operation. Parallelism multiplies per-worker budgets. This is a cache of clipped material, without labels or hierarchy. It does not index raw source offsets. A batch shares one set of clip budgets. Set `batch_size` to 1–64 (default 8).
 
-### Reuse a source index across different windows (0.12.0)
+### Reuse a source index across different windows (0.13.0)
 
-Use the 0.12.0 CLI and wheel. The examples use mask.oas from **Calculate and check**. A SQLite cache reuses finished tiles. A separate `.lti` file lets new windows share the source decode.
+Use the 0.13.0 CLI and wheel. The examples use mask.oas from **Calculate and check**. A SQLite cache reuses finished tiles. A separate `.lti` file lets new windows share the source decode.
 
 ```python
 from layouttk import ClipIndex

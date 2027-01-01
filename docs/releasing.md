@@ -2,7 +2,7 @@
 
 Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。推送与该版本完全匹配的标签，例如 `v0.1.0`，会按发布说明中选定的渠道发布。Python 发行物包含一个 sdist，以及以下五个常规 CPython 3.11+ 的 `abi3` wheel。
 
-推送标签前先运行 `python3 scripts/release.py tag v0.12.0 --targets`，把示例版本换成本次版本并核对目标。仅发布 GitHub 全套下载时，在 `docs/release-notes/v<版本>.md` 第一行写 `<!-- release-targets: github -->`。省略标记或写 `<!-- release-targets: all -->` 将同时发布到 crates.io、PyPI 和 MCP Registry。
+推送标签前先运行 `python3 scripts/release.py tag v0.13.0 --targets`，把示例版本换成本次版本并核对目标。仅发布 GitHub 全套下载时，在 `docs/release-notes/v<版本>.md` 第一行写 `<!-- release-targets: github -->`。省略标记或写 `<!-- release-targets: all -->` 将同时发布到 crates.io、PyPI 和 MCP Registry。
 
 仅发 GitHub 时仍运行所有平台的构建、测试、打包预演、本地 Rust 文档检查、线上首页和 SHA-256 核对，跳过注册表上传、注册表回查及 docs.rs 线上检查。版本化资料链接到对应 GitHub 标签。MCPB 附五个已验证的 wheel。uv 只从包内目录解析 layouttk，其他依赖仍使用已配置的软件包源。
 

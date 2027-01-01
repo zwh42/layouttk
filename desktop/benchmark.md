@@ -1,4 +1,4 @@
-# Window queries, SVG clips and polygon edits
+# Desktop performance
 
 Install the current wheel in a Python 3.11+ environment, then run from the
 repository root. The programs emit one JSON record per case.
@@ -8,7 +8,44 @@ cargo build --locked --release --manifest-path desktop/engine/Cargo.toml
 python desktop/bench.py
 python desktop/bench_edits.py
 python desktop/bench_layers.py --rows 4096 --runs 3
+python desktop/bench_3d.py
 ```
+
+## Native 3D
+
+[bench_3d.py](bench_3d.py) opens one OASIS array of 1,000 × 100 disjoint
+contacts. It requests the full 3D snapshot five times from a release worker.
+Each request includes placement, mesh construction, header parsing and
+transfer of the complete binary buffer over a pipe. Outside the timer, the
+script checks all 100,000 rectangles against the array definition.
+
+On macOS with a Metal device and Swift 6, run
+`python desktop/bench_3d.py --metal` to also time the native renderer.
+[Three runs](benchmark-3d-m4.jsonl) on 2027-01-01 used an Apple M4, macOS
+26.7.3, Rust 1.100.1 and Python 3.11.15. Values are the median across the
+three runs for each statistic.
+
+| Contact array | Result |
+| --- | ---: |
+| Worker launch and open | 1.43 ms |
+| Build and transfer, p50 | 65.19 ms |
+| Geometry payload | 1,600,000 bytes |
+| Peak worker RSS | 117.72 MiB |
+
+| Scene | Placed shapes | Metal GPU time p50 | p95 |
+| --- | ---: | ---: | ---: |
+| Contact array | 100,000 | 7.29 ms | 10.02 ms |
+| [OpenEBL interferometer](../tests/fixtures/public_layouts/README.md) | 550 | 1.38 ms | 1.72 ms |
+
+The [offscreen test](macos/Tests/StackBenchmark.swift) rotates the camera
+at 1600 × 1000 with 4× MSAA. It reuses the uploaded geometry, warms up
+eight frames, then measures 60 Metal command buffers with GPU timestamps.
+These timings exclude initial upload, shader compilation, input, presentation
+and UI compositing. They measure GPU work only. Dense overlapping polygons,
+many layers, display resolution and other drivers can change the results.
+The table gives no frame-rate estimate for Windows or Linux.
+
+## 2D measurements
 
 [Raw results](benchmark-m4.json) from 2026-12-27 used an Apple M4, macOS
 26.7.3, Rust 1.100.1 and Python 3.11.15. Each entry below is the median of

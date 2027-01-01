@@ -14,7 +14,9 @@ from ._native import ClipIndex, Layout, SvgClipIndex, __version__, _inventory_su
 from .analysis import _box
 from .curves import CurveMask
 from .design import manhattan
-from .viewer import review_markers, scan_layers, write_layer_view, write_svg_clip
+from .viewer import (
+    _validate_3d, review_markers, scan_layers, write_layer_view, write_svg_clip, write_viewer_3d,
+)
 from .tiles import fingerprint, _stamp
 
 # Required and optional keys per operation. Do not evaluate user expressions.
@@ -24,6 +26,7 @@ _FIELDS = {
     "markers": ("lyrdb", "offset limit lyrdb_sha256"),
     "polygon": ("element", ""),
     "svg": ("window", "layers labels transparent tolerance_dbu lyp lyp_sha256 read_layers budget_bytes"),
+    "view3d": ("", "window layers stack tolerance_dbu lyp lyp_sha256 read_layers budget_bytes"),
     "layers": ("", "layers lyp lyp_sha256"),
     "convert": ("to", "expand_repetitions regrid_factor label_edit polygon_edit occurrence oas_text_anchors"),
     "clip": (
@@ -42,7 +45,8 @@ _FIELDS = {
     "route": ("start end width layer", "obstacles clearance bend_cost"),
     "curve": ("control layer", "tolerance max_segment"),
 }
-_WRITES = {"generate", "layers", "svg", "convert", "clip", "snap", "repair", "optimize", "route", "curve"}
+_VIEWS = {"layers": ".lyp", "svg": ".svg", "view3d": ".html"}
+_WRITES = {"generate", *_VIEWS, "convert", "clip", "snap", "repair", "optimize", "route", "curve"}
 
 
 def maintain(
@@ -255,13 +259,13 @@ def validate(job):
         elif op == "scan":
             if len(steps) != 1 or "cell" in job:
                 raise ValueError("scan covers the entire input and takes no cell or other steps")
-        elif "cell" not in job:
+        elif "cell" not in job and op != "view3d":
             raise ValueError("missing cell")
         if "budget_bytes" in step:
             if type(step["budget_bytes"]) is not int or not 0 < step["budget_bytes"] < 2**63:
                 raise ValueError("budget_bytes must be a positive integer")
-            if op == "svg" and not step.get("read_layers"):
-                raise ValueError("SVG budget_bytes requires read_layers")
+            if op in ("svg", "view3d") and not step.get("read_layers"):
+                raise ValueError("SVG or 3D budget_bytes requires read_layers")
         if op == "markers":
             if len(steps) != 1 or "output" in job:
                 raise ValueError("markers must be the only operation, without output")
@@ -276,18 +280,21 @@ def validate(job):
         if op == "polygon":
             if len(steps) != 1 or type(step["element"]) is not int or not 0 <= step["element"] < 2**63:
                 raise ValueError("polygon requires a single step with a zero-based stored element")
-        if op in ("layers", "svg"):
+        if op in _VIEWS:
             if len(steps) != 1:
-                raise ValueError("SVG or layer view must be the only operation")
+                raise ValueError("SVG, 3D or layer view must be the only operation")
             if "lyp" in step and (not isinstance(step["lyp"], str) or not step["lyp"]):
                 raise ValueError("expected the path to a layer view")
             if "lyp_sha256" in step and ("lyp" not in step or not isinstance(step["lyp_sha256"], str)):
                 raise ValueError("expected a layer view and its SHA-256")
-        if op == "svg":
+        if op in ("svg", "view3d"):
             if step.get("read_layers") and not step.get("layers"):
                 raise ValueError("read_layers requires explicit numeric layers")
             if "layers" in step and not step["layers"]:
                 raise ValueError("select at least one layer")
+        if op == "view3d":
+            _validate_3d(step.get("window"), step.get("stack"), limit, step.get("tolerance_dbu", 0.25))
+        if op == "svg":
             _box(step["window"])
             if any(type(v) is not int for corner in step["window"] for v in corner):
                 raise ValueError("SVG requires integer coordinates")
@@ -379,8 +386,8 @@ def validate(job):
     if "output" in job and not (_WRITES.intersection(names) or names == ["diff"]):
         raise ValueError("read-only job has no layout output")
     if "output" in job:
-        if names in (["svg"], ["layers"]):
-            suffix = ".svg" if names == ["svg"] else ".lyp"
+        if names[0] in _VIEWS:
+            suffix = _VIEWS[names[0]]
             if Path(job["output"]).suffix.lower() != suffix:
                 raise ValueError(f"expected a new {suffix} filename")
         elif target_format(job["output"]) != "oas" and "optimize" in names:
@@ -515,7 +522,7 @@ def execute(job, *, plan=False, replace=False):
         info.update(input_sha256=digest, dbu_nm=counts["dbu_nm"], input_bytes=path.stat().st_size,
                     results=[counts], passes=True)
         return info
-    cell = job["cell"]
+    cell = job.get("cell")
     clipping = info["operations"] == ["clip"]
     if not clipping:
         if first.get("read_layers"):
@@ -525,7 +532,7 @@ def execute(job, *, plan=False, replace=False):
             digest, layout = snapshot(path)
         if "sha256" in job and job["sha256"] != digest:
             raise ValueError("input fingerprint mismatch")
-        if cell not in layout.cell_names:
+        if cell is not None and cell not in layout.cell_names:
             raise ValueError(f"unknown cell {cell!r}")
     output = info["output"]
     if output:
@@ -535,7 +542,7 @@ def execute(job, *, plan=False, replace=False):
         ]
         if target.exists() and any(target.samefile(p) for p in inputs):
             raise ValueError("output must differ from all inputs")
-        if target.exists() and (not replace or info["operations"] in (["svg"], ["layers"])):
+        if target.exists() and (not replace or first["op"] in _VIEWS):
             raise FileExistsError(output)
     if clipping:
         params = dict(job["operations"][0])
@@ -571,13 +578,16 @@ def execute(job, *, plan=False, replace=False):
         info.update(input_sha256=digest, cell=cell, dbu_nm=layout.dbu_nm,
                     input_bytes=path.stat().st_size, results=[report], passes=True)
         return info
-    if info["operations"] in (["svg"], ["layers"]):
+    if first["op"] in _VIEWS:
         params = dict(job["operations"][0])
         destination = None if plan else output
-        if params.pop("op") == "svg":
+        op = params.pop("op")
+        if op in ("svg", "view3d"):
             params.pop("read_layers", None)
             params.pop("budget_bytes", None)
-            report = write_svg_clip(layout, destination, cell=cell, limit=info["limit"], **params)
+            render = write_svg_clip if op == "svg" else write_viewer_3d
+            report = render(layout, destination, cell=cell, limit=info["limit"], **params)
+            cell = report["cell"]
         else:
             report = write_layer_view(layout, destination, **params)
         info.update(input_sha256=digest, cell=cell, dbu_nm=layout.dbu_nm,
@@ -691,6 +701,11 @@ def main():
                 spec="Short prompt or v1 design object. One step, no cell. Optional job input binds a PNG/JPEG.",
                 output="New .oas or .oasis only. Pin plan input_sha256 in job sha256.",
                 limits=dict(generation.LIMITS),
+            )
+            report["view3d"].update(
+                output="New offline .html only. Omit cell only for a unique top.",
+                stack="Optional list of layer pairs with bottom_nm and thickness_nm. Default heights are illustrative.",
+                limits=dict(shapes=100_000, vertices=500_000, layers=4096),
             )
         else:
             job = _read_job(

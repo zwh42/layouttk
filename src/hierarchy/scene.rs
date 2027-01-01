@@ -9,6 +9,12 @@ mod edits;
 pub use edits::{PendingPolygon, PolygonDelta};
 mod svg;
 pub use svg::{SvgClip, SvgOptions, SvgReport};
+#[cfg(feature = "viewer")]
+mod viewer_3d;
+#[cfg(feature = "viewer")]
+pub use viewer_3d::{
+    LayerHeight, SolidLayer3d, SolidStack3d, Viewer3d, Viewer3dOptions, Viewer3dReport,
+};
 
 use super::windows::{Aabb, ArrayBlock, shape_bounds_and_abs_pad, split_block};
 use super::{

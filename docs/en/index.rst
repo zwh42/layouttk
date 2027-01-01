@@ -8,6 +8,7 @@ the same Rust engine and integer database units (DBU).
 .. container:: quicklinks
 
    :doc:`Desktop app <desktop>`
+   :doc:`3D viewer <viewer-3d>`
    :doc:`Python <getting-started>`
    :doc:`CLI <command-line>`
    :doc:`Agents and MCP <agents>`
@@ -20,6 +21,9 @@ the same Rust engine and integer database units (DBU).
 Try the examples
 ----------------
 
+- **Inspect a 3D cross section.** Open the :doc:`ASAP7 example <viewer-3d>`,
+  select a layer and press **X** to cut through the stack. Use Cmd/Ctrl+4
+  in the desktop app for a native 3D view.
 - **Export three layers.** Open the interferometer, enter ``1/0 1/10 1/99``
   in the layer search, press Enter and drag with **SVG Clip**.
 - **Edit one corner.** Open the inverter and press **Q**. Choose a vertex,
@@ -68,6 +72,7 @@ See :doc:`command-line`, :doc:`python-workflows` and
    command-line
    agents
    desktop
+   viewer-3d
    layout-exchange
 
 .. toctree::

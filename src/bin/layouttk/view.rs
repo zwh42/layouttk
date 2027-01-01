@@ -82,6 +82,41 @@ pub(super) enum Command {
         after_help = "Example: layouttk view html chip.oas chip.html --cell TOP\nOpen the file locally. Filter layers, measure distances and press R to select DBU bounds for SVG export."
     )]
     Html(Drawing),
+    /// Open placed mask shapes as an interactive, offline 3D layer stack.
+    #[command(
+        name = "3d",
+        after_help = "Example: layouttk view 3d chip.oas stack.html --cell TOP --layer 7/0\nOpen the new file locally. Drag to orbit, Shift-drag to pan and scroll to zoom. Without --stack, heights are illustrative. A stack is a JSON array like [{\"layer\":[7,0],\"bottom_nm\":0,\"thickness_nm\":90}]. Text is omitted."
+    )]
+    Stack {
+        /// GDSII or OASIS file to view.
+        input: PathBuf,
+        /// New self-contained .html file. Existing files are never replaced.
+        output: PathBuf,
+        /// Cell whose placed geometry is drawn. Defaults to the unique top.
+        #[arg(long)]
+        cell: Option<String>,
+        /// Restrict the model to this rectangle in cell DBU. Omit to fit all selected material.
+        #[arg(long, value_parser=super::parse_window, value_name="X0,Y0,X1,Y1", allow_hyphen_values=true)]
+        window: Option<layouttk::file_workflows::Window>,
+        /// Include a numeric pair. Repeat for more layers. Overrides .lyp visibility.
+        #[arg(long, value_parser=parse_layer, value_name="LAYER/DATATYPE")]
+        layer: Vec<Layer>,
+        /// Load colors, names and visibility from a numeric KLayout layer view.
+        #[arg(long)]
+        lyp: Option<PathBuf>,
+        /// JSON file with bottom_nm and thickness_nm for every rendered pair.
+        #[arg(long)]
+        stack: Option<PathBuf>,
+        /// Only decode selected --layer pairs, with --oas-budget-bytes for either format.
+        #[arg(long, requires = "layer")]
+        read_layers: bool,
+        /// Maximum placed shapes before clipping and merging (1..100000).
+        #[arg(long, default_value_t = 100_000)]
+        limit: usize,
+        /// Curve outline tolerance in DBU.
+        #[arg(long, default_value_t = 0.25)]
+        tolerance_dbu: f64,
+    },
     /// Export an embeddable SVG group, optionally for one stored element.
     #[command(
         after_help = "Example: layouttk view fragment chip.oas label.svg --cell TOP --element 2\nThe file contains a group to insert into an existing SVG. It keeps the cell's coordinate origin and flips the Y axis for SVG. Use query elements to find the stored element index."
@@ -391,6 +426,62 @@ impl Command {
                 Ok(())
             }
             Self::Html(drawing) => render(drawing, None, Format::Html, options, out),
+            Self::Stack {
+                input,
+                output,
+                cell,
+                window,
+                layer,
+                lyp,
+                stack,
+                read_layers,
+                limit,
+                tolerance_dbu,
+            } => {
+                use layouttk::hierarchy::scene::{LayerHeight, SceneIndex, Viewer3dOptions};
+                use std::io::Read;
+                let stack = stack
+                    .map(|path| -> CliResult<Vec<LayerHeight>> {
+                        if !std::fs::metadata(&path)?.is_file() {
+                            return Err("expected a regular JSON file for --stack".into());
+                        }
+                        let file = std::fs::File::open(path)?;
+                        let mut bytes = Vec::new();
+                        file.take(1024 * 1024 + 1).read_to_end(&mut bytes)?;
+                        if bytes.len() > 1024 * 1024 {
+                            return Err("3D stack exceeds 1 MiB".into());
+                        }
+                        Ok(serde_json::from_slice(&bytes)?)
+                    })
+                    .transpose()?;
+                let layers: BTreeSet<_> = layer.into_iter().collect();
+                let scene = if read_layers {
+                    SceneIndex::read_layers(
+                        std::fs::File::open(input)?,
+                        &layers,
+                        options.oas_budget_bytes,
+                    )?
+                } else {
+                    SceneIndex::new(options.read(input)?)?
+                };
+                let view = lyp.map(|path| scene.read_layer_view(path)).transpose()?;
+                let viewer = scene.viewer_3d(
+                    cell.as_deref(),
+                    window,
+                    Viewer3dOptions {
+                        layers: (!layers.is_empty()).then_some(&layers),
+                        view: view.as_ref(),
+                        stack: stack.as_deref(),
+                        tolerance_dbu,
+                        limit,
+                    },
+                )?;
+                viewer.save_new(&output)?;
+                if out.json {
+                    out.report("ok", serde_json::json!({"file":output.to_string_lossy(), "view3d":viewer.report}))?;
+                }
+                Ok(())
+            }
             Self::Fragment { drawing, element } => {
                 render(drawing, element, Format::Fragment, options, out)
             }

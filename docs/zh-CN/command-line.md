@@ -2,9 +2,15 @@
 
 用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
 
-下载独立 CLI 或按下文用 Homebrew 安装。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.12.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
+下载独立 CLI 或按下文用 Homebrew 安装。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.13.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
 
 独立 CLI 和桌面 Rust 引擎在 Linux 上使用静态 musl，在 Windows 上静态链接 C 运行库，在 macOS 上仅依赖系统库。CLI 可离线从文字或图片生成版图，无需 Python、Node.js、KLayout 或外部图像解码库。图形应用另有各平台的运行要求。
+
+## 打开本地 3D 视图
+
+运行 `layouttk view 3d chip.oas stack.html --cell TOP --format json`。在本机打开新文件，按 **X** 查看截面。在 `report.view3d` 核对窗口、层号组合和网格计数。只有一个顶层单元时可省略 `--cell`。可用 `--window=0,0,2000,1500` 和可重复的 `--layer 7/0` 限制分享范围，加 `--read-layers` 在解码时筛层，或用 `--lyp colors.lyp` 读取名称、颜色和可见性。
+
+未提供覆盖所有实体层的 `--stack stack.json` 时，层高仅作示意。JSON 格式、输入上限和 `layouttk-flow` 的单步 `view3d` 任务见 [3D 视图](viewer-3d.md)。原有的 `view html` 继续用于二维审图。
 
 ## 从已有版图提取一层
 
@@ -81,7 +87,7 @@ layouttk query polygon changed.oas --cell WG --element 0
 
 ### 使用 Flow 或 MCP
 
-用 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"` 安装。`layouttk-flow describe` 列出 `scan`、`svg`、`layers`、`markers`、`polygon` 及 `convert`。
+用 `python -m pip install "layouttk[mcp]==0.13.0"` 安装。`layouttk-flow describe` 列出 `scan`、`svg`、`layers`、`markers`、`polygon` 及 `convert`。
 先 plan，固定 `sha256`，确认 `passes` 并检查输出。有图层表时再固定 `lyp_sha256`。Flow 使用两个 DBU 角点组成的 `window`。MCP 导图用 `svg_window`，版图裁片用 `windows`。
 
 在服务输入根目录下用 `layout_layers`、`layout_markers`、`layout_svg`、`layout_polygon` 或 `layout_check` 预览。
@@ -90,9 +96,9 @@ layouttk query polygon changed.oas --cell WG --element 0
 
 ## 其他安装方式
 
-使用 Node.js 18 及以上版本，下载[npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.tgz) 后运行 `npm install -g ./layouttk-0.12.0.tgz`。包内附带五种原生程序，安装时无需额外下载。
+使用 Node.js 18 及以上版本，下载[npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0.tgz) 后运行 `npm install -g ./layouttk-0.13.0.tgz`。包内附带五种原生程序，安装时无需额外下载。
 
-可用 `cargo install --git https://github.com/zwh42/layouttk --tag v0.12.0 --locked layouttk` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
+可用 `cargo install layouttk --version 0.13.0 --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 
 在 macOS 和 Linux（均支持 ARM64 和 x86_64）上，项目 Homebrew tap 会校验 SHA-256 摘要并安装预编译的 CLI。
 
@@ -109,7 +115,7 @@ Linux CLI 发布检查用 QEMU 启动 Debian Wheezy 的 Linux 3.2.0-4-amd64 内�
 
 ## 用短句或设计对象生成 OASIS
 
-使用 0.12.0 独立 CLI。可通过 `layouttk describe --json generate` 确认入口并查看 `report.cli.limits`。
+使用 0.13.0 独立 CLI。可通过 `layouttk describe --json generate` 确认入口并查看 `report.cli.limits`。
 
 ```sh
 layouttk generate --prompt '在 7/0 层生成 3 列 2 行矩形阵列，尺寸 80×40 nm，周期 200×120 nm，原点 (-20,10) nm'
@@ -225,7 +231,7 @@ layouttk verify mask.gds mask.oas --left-top TOP --right-top TOP --layer 67/20
 
 ### 通过 MCP 读取同一份元数据
 
-用 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"` 安装可选依赖，或在源码目录运行 `python -m pip install ".[mcp]"`。在 MCP 客户端注册本地 stdio 服务。在 Codex 中运行以下命令。
+用 `python -m pip install "layouttk[mcp]==0.13.0"` 安装可选依赖，或在源码目录运行 `python -m pip install ".[mcp]"`。在 MCP 客户端注册本地 stdio 服务。在 Codex 中运行以下命令。
 
 ```sh
 codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts
@@ -313,6 +319,7 @@ layouttk inventory roi-hier.oas --top WIN_1 --format json
 | 改变坐标网格 | `resample` 保持实际尺寸，`reinterpret-dbu` 保持坐标数字并改变实际尺寸。两者都用 `--dbu-nm`。 |
 | 把黑白图变成版图，或把版图窗口变成图片 | `raster add-mask`、`raster to-mask` 或 `raster png`。图片第 0 行在最上面。 |
 | 生成可在浏览器打开的预览 | `view svg`、`view html` 或 `view fragment`。HTML 可按 R 框选 DBU 区域。 |
+| 观察 3D 截面 | `view 3d` 新建独立 HTML，按 X 剖切。 |
 | 读取 GDSII 单位或核对文件内容 | `gds units`、`gds index`、`gds hash` 和 `gds timestamp`。用 `gds --help` 查看原始单元和记录操作。 |
 
 ### 从一层中挖去另一层

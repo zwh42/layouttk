@@ -1,7 +1,8 @@
 import AppKit
+import Metal
 import SwiftUI
 
-/// Exercise the real NSView off screen. Only replace the interactive save panel.
+/// Exercise the real NSView off screen. Replace the save panel and keep the 3D window off screen.
 @main struct ClipGesture {
     @MainActor static func main() async throws {
         _ = NSApplication.shared
@@ -155,6 +156,90 @@ import SwiftUI
         }
         try await ready { editor.selection?.element == 13 }
         precondition(editor.selection?.layer == [65, 20])
+        var preview: Mesh3D?
+        let originalLayers = editor.visible
+        editor.visible = [[65, 20]]
+        editor.view3D { preview = $0 }
+        try await ready { preview != nil }
+        let mesh = preview!
+        precondition(mesh.layers.map(\.pair) == [[65, 20]] && mesh.window == editor.viewport.window)
+        precondition(mesh.bytes?.count == mesh.byteLength && mesh.triangles > 0)
+        editor.visible = originalLayers
+        if MTLCreateSystemDefaultDevice() != nil {
+            let gpu = try StackGPU(resources: resources)
+            let viewer = try View3D(mesh, gpu: gpu)
+            viewer.window.contentView?.layoutSubtreeIfNeeded()
+            let state = viewer.state, canvas = state.canvas
+            let buffer = canvas.geometry
+            precondition(canvas.isPaused && canvas.enableSetNeedsDisplay)
+            state.changeHeight(0, bottom: "-6", thickness: "-1")
+            precondition(state.issue != nil && !state.edited)
+            state.changeHeight(0, bottom: "-6", thickness: "20")
+            precondition(state.issue == nil && state.edited && state.options.layers[0].bottom == -6)
+            state.options.layers[0].visible = false
+            precondition(canvas.placement.opaque.isEmpty && canvas.placement.transparent.isEmpty)
+            state.show(only: 0)
+            state.options.layers[0].opacity = 0.4
+            precondition(canvas.placement.transparent.count == 1)
+            state.reset()
+            canvas.camera.preset(.top, size: canvas.options.size)
+            let point = mesh.bytes!.withUnsafeBytes { bytes -> CGPoint in
+                let xy = bytes.bindMemory(to: Float.self)
+                let n = mesh.layers[0].boxes == 0 ? 3 : 2
+                var center = SIMD2<Float>.zero
+                for i in 0..<n { center += SIMD2(xy[2*i], xy[2*i+1]) / Float(n) }
+                let lens = StackProjection(canvas.options, depth: canvas.placement.depth,
+                                           camera: canvas.camera, size: canvas.bounds.size)
+                return CGPoint(x: Double(1+(center.x-lens.center.x)*lens.right.x) * canvas.bounds.width/2,
+                               y: Double(1+(center.y-lens.center.y)*lens.up.y) * canvas.bounds.height/2)
+            }
+            precondition(canvas.bounds.width > 50 && canvas.bounds.contains(point))
+            state.selected = nil
+            canvas.identify(at: point)
+            try await ready { state.selected == 0 }
+            state.options.axis = 1
+            state.options.slice = 0
+            canvas.identify(at: point)
+            try await ready { state.selected == nil }
+            state.options.flip = true
+            canvas.identify(at: point)
+            try await ready { state.selected == 0 }
+            canvas.camera.orbit(dx: 2, dy: 3)
+            canvas.camera.zoom(by: 1.2, around: .zero)
+            precondition(canvas.geometry === buffer && canvas.camera.zoom == 1.2)
+            viewer.window.close()
+
+            // A cut coincident with the front wall of a triangular prism
+            // must leave no selectable wall on the discarded side.
+            let layer = MeshLayer(pair: [10, 0], name: "metal1", color: "#00ff00", shapes: 1,
+                                  boxes: 0, caps: 1, edges: 3, bottomNm: 0, thicknessNm: 10, opacity: 1)
+            let points: [Float] = [0,0, 1,0, 0.5,1,  0,0, 1,0,  1,0, 0.5,1,  0.5,1, 0,0]
+            let bytes = points.withUnsafeBytes { Data($0) }
+            let prism = Mesh3D(encoding: "xy-f32le-v1", cell: "TRIANGLE", window: [0,0,100,100], dbuNm: 1,
+                               explicitHeights: true, shapes: 1, vertices: 3, triangles: 8,
+                               byteLength: bytes.count, layers: [layer], bytes: bytes)
+            let edge = try StackSession(prism, gpu: gpu)
+            edge.query = "1"
+            precondition(edge.rows.isEmpty)
+            edge.query = "METAL"
+            precondition(edge.rows == [0])
+            edge.canvas.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
+            edge.canvas.camera.preset(.front, size: edge.options.size)
+            let center = CGPoint(x: 200, y: 150)
+            edge.selected = nil
+            edge.canvas.identify(at: center)
+            try await ready { edge.selected == 0 }
+            edge.options.axis = 2
+            edge.options.slice = 0
+            edge.canvas.identify(at: center)
+            try await ready { edge.selected == nil }
+            edge.options.flip = true
+            edge.canvas.identify(at: center)
+            try await ready { edge.selected == 0 }
+            print("Metal · offscreen window, GPU picking, section, height, visibility and buffer reuse passed")
+        } else {
+            print("No Metal adapter. 3D protocol verified, GPU tests skipped.")
+        }
         key("q", code: 12)
         try await ready { editor.edits.properties != nil }
         precondition(editor.edits.properties?.points[2] == [1010, 2485])

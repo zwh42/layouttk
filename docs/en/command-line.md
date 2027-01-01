@@ -2,9 +2,15 @@
 
 Use `layouttk` to inspect GDSII files (`.gds`, `.gdsii`) and OASIS files (`.oas`, `.oasis`), extract layer pairs, convert formats, or clip a layout window. Run `inventory` first to find the top cell, layers, and physical grid spacing.
 
-Download the standalone CLI or use the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. Examples use layouttk 0.12.0. [GitHub Releases](https://github.com/zwh42/layouttk/releases)
+Download the standalone CLI or use the Homebrew instructions below. On an internal network, you can use an archive your team has already imported. Examples use layouttk 0.13.0. [GitHub Releases](https://github.com/zwh42/layouttk/releases)
 
 The standalone CLI and the Rust desktop engine use static musl on Linux, a statically linked C runtime on Windows, and only system libraries on macOS. Text and image generation in the CLI works offline without Python, Node.js, KLayout or external image codecs. The graphical applications have their own platform requirements.
+
+## Open a local 3D viewer
+
+Run `layouttk view 3d chip.oas stack.html --cell TOP --format json`. Open the new file locally and press **X** to inspect a section. Check `report.view3d` for the window, pairs and mesh counts. Omit `--cell` for a unique top. Restrict sharing with `--window=0,0,2000,1500` and repeated `--layer 7/0`. Add `--read-layers` to filter while decoding or `--lyp colors.lyp` to load names, colors and visibility.
+
+Heights are illustrative unless a `--stack stack.json` file covers every rendered pair. See [3D viewer](https://layouttk.readthedocs.io/en/latest/viewer-3d.html) for the JSON format, input limits and the single `view3d` operation in `layouttk-flow`. The existing `view html` command opens the 2D review workflow.
 
 ## Extract one layer from an existing layout
 
@@ -76,15 +82,15 @@ The file reader accepts outer gzip by content. A `.gds.gz` or `.oas.gz` suffix s
 
 ### Run through Flow or MCP
 
-Install `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"`. Use `layouttk-flow describe` for `scan`, `svg`, `layers`, `markers`, `polygon` and `convert`. Plan first, pin `sha256`, require `passes` and verify the output. For a profile also pin `lyp_sha256`. Flow uses `window` as two DBU corners. MCP uses `svg_window` for a picture and `windows` for layout clips.
+Install `python -m pip install "layouttk[mcp]==0.13.0"`. Use `layouttk-flow describe` for `scan`, `svg`, `layers`, `markers`, `polygon` and `convert`. Plan first, pin `sha256`, require `passes` and verify the output. For a profile also pin `lyp_sha256`. Flow uses `window` as two DBU corners. MCP uses `svg_window` for a picture and `windows` for layout clips.
 
 Call `layout_layers`, `layout_markers`, `layout_svg`, `layout_polygon` or `layout_check` for previews under the server input root. A separate `--output-root` enables `layout_export` to new filenames only. Resend the preview options and `input_sha256`. Supply `lyp_sha256` with any profile. For shared polygons explicitly review every placement before setting `confirm_shared=true`. Pin `lyrdb_sha256` while paging through reports.
 
 ## Other ways to install
 
-With Node.js 18+, download the [npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.tgz) and run `npm install -g ./layouttk-0.12.0.tgz`. Its five binaries need no post-install download.
+With Node.js 18+, download the [npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0.tgz) and run `npm install -g ./layouttk-0.13.0.tgz`. Its five binaries need no post-install download.
 
-With Rust installed, you can run `cargo install --git https://github.com/zwh42/layouttk --tag v0.12.0 --locked layouttk`.
+With Rust installed, you can run `cargo install layouttk --version 0.13.0 --locked`.
 
 On macOS and Linux (ARM64 and x86_64), the project Homebrew tap installs the prebuilt CLI and checks its SHA-256 digest.
 
@@ -101,7 +107,7 @@ The Linux CLI release check boots Debian Wheezy's Linux 3.2.0-4-amd64 kernel in 
 
 ## Generate a new OASIS design from a prompt or a specification
 
-Use the standalone 0.12.0 CLI. Check support and read `report.cli.limits` with `layouttk describe --json generate`.
+Use the standalone 0.13.0 CLI. Check support and read `report.cli.limits` with `layouttk describe --json generate`.
 
 ```sh
 layouttk generate --prompt '3x2 rectangles on layer 7/0, size 80x40 nm, pitch 200x120 nm, origin (-20,10) nm'
@@ -176,11 +182,11 @@ layouttk convert metal.gds metal.oas
 - `check --json` reports `can_write` and field-level diagnostics. A failed check exits nonzero. Parse JSON from stdout and read stderr for the process error.
 - `create`, `extract`, and `convert` use the target encoder before replacing the destination. To encode a flush path with an odd total width in OASIS, use `--regrid-factor 2` to keep the physical size while doubling integer coordinates.
 
-Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/interoperability.md) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/python-workflows.md) and [binary image tutorial](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/raster-images.md).
+Use `--oas-budget-bytes` to set the OASIS retained-data budget for input. See the [KLayout read-back example](https://github.com/zwh42/layouttk/blob/v0.13.0/docs/en/interoperability.md) for an independent geometry check. Query windows, compare geometry by XOR, and make pixel masks with the [Python workflows](https://github.com/zwh42/layouttk/blob/v0.13.0/docs/en/python-workflows.md) and [binary image tutorial](https://github.com/zwh42/layouttk/blob/v0.13.0/docs/en/raster-images.md).
 
 ### Convert OASIS to GDSII
 
-Try this with `mask.oas` from the [quick start](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/getting-started.md) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
+Try this with `mask.oas` from the [quick start](https://github.com/zwh42/layouttk/blob/v0.13.0/docs/en/getting-started.md) or substitute your OASIS file. The preflight uses the GDSII encoder. Proceed when `can_write` is true.
 
 ```sh
 layouttk check mask.oas --to gds --json
@@ -217,7 +223,7 @@ Both commands report `schema_version`, `status`, and `report` in JSON. Verificat
 
 ### Read the same metadata over MCP
 
-Install the optional extra with `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"` or run `python -m pip install ".[mcp]"` from a source checkout. Register the local stdio server with your MCP client. For Codex, use the following command.
+Install the optional extra with `python -m pip install "layouttk[mcp]==0.13.0"` or run `python -m pip install ".[mcp]"` from a source checkout. Register the local stdio server with your MCP client. For Codex, use the following command.
 
 ```sh
 codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts
@@ -277,7 +283,7 @@ layouttk clip mask.oas right.oas --top TOP --window=45,0,75,100 --index mask.lti
 
 The first call decodes once and creates a compressed material snapshot. The second reads the source bytes to check its fingerprint and decodes only candidate blocks from the index. Inspect `report.index.reused`, `blocks_read` and `blocks`. A different source, version, layer selection or read budget requires a new cache path. The index is never replaced. It can outlive a failed output operation and may be larger than the input. Use trusted local caches only. Omit `--index` for ordinary two-pass clipping.
 
-Try retaining a reference with `mask.oas` from [Getting started](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/getting-started.md). This window strictly contains the placed `PAD` on layer `7/0`.
+Try retaining a reference with `mask.oas` from [Getting started](https://github.com/zwh42/layouttk/blob/v0.13.0/docs/en/getting-started.md). This window strictly contains the placed `PAD` on layer `7/0`.
 
 ```sh
 layouttk clip mask.oas roi-hier.oas --top TOP --layer 7/0 --window=1900,2900,3100,3600 --keep-hierarchy --format json
@@ -305,6 +311,7 @@ On an internal network, run `layouttk guide --lang en` for this guide or `layout
 | Change grid spacing | `resample` keeps physical size. `reinterpret-dbu` changes physical size and keeps the coordinate numbers. Both take `--dbu-nm`. |
 | Build a layout from a black-and-white mask or view a layout window as pixels | `raster add-mask`, `raster to-mask`, or `raster png`. Row 0 is the top of the image. |
 | Share a drawing that opens in a browser | `view svg`, `view html`, or `view fragment`. Press R in the HTML file to select DBU bounds. |
+| Inspect a 3D cross section | `view 3d` writes one new offline HTML. Press X to cut. |
 | Check GDSII units or compare content across timestamp changes | `gds units`, `gds index`, `gds hash`, and `gds timestamp`. Use `gds --help` for binary cell and record operations. |
 
 ### Combine two layers and open the result

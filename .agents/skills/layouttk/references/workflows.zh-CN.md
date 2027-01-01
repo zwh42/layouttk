@@ -106,3 +106,15 @@ layouttk view svg chip.oas selected.svg --cell TOP --window=190,90,350,150 --lay
 ### 从离线网页复制选区
 
 使用 layouttk 0.11.0 或更高版本运行 `layouttk view html chip.oas review.html --cell TOP`。在本地打开网页，在图层筛选框输入 `67/20 67/21` 并回车。按 R，拖动鼠标框住端口。点“复制坐标”得到四个 DBU 整数，可以粘贴到桌面端的同一单元。点“复制 MCP 参数”得到单元、两个角点和可见层。若隐藏了文字，还会带上 `labels=false`。核对获准读取的源文件及其摘要，补上 `path` 后调用 `layout_svg`。隐藏的数据仍在 HTML 中，只分享局部时请另存 SVG。
+
+## 7. 查看 3D 截面
+
+在桌面应用中打开 `chip.oas`，选择 20/0 和 67/20，按 ⌘4 或 Ctrl+4。原生窗口中选择 X，输入 300 DBU，确认切面穿过两层。要单独生成离线网页，请用下方 CLI 命令。
+
+先检查当前版本能否运行 `layouttk view 3d --help`，再用第 1 步的完整练习文件生成视图。
+
+```sh
+layouttk view 3d chip.oas chip.html --cell TOP --format json
+```
+
+在本机打开新生成的 HTML，按 **X**，选择 X 轴，把剖切位置移到 300 DBU，可以看到两层的截面。`report.view3d` 应列出 20/0 和 67/20 两层、两个放置图形、24 个三角形，窗口为 `[180,60,400,180]`。文字没有体积。`stack` 为空表示层高仅作示意。要保存当前画面请点 **PNG**。下载 HTML 会保留导出时的全部几何。

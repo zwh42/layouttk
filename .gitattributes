@@ -2,5 +2,6 @@
 .agents/skills/layouttk/** -text
 LICENSE text eol=lf
 docs/downloads/** -text
+docs/en/_extra/asap7-3d.html text eol=lf linguist-generated=true
 tests/fixtures/public_layouts/*.gds -text
 tests/fixtures/public_layouts/*.oas -text

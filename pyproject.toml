@@ -39,8 +39,8 @@ Homepage = "https://layouttk.readthedocs.io/"
 Documentation = "https://layouttk.readthedocs.io/"
 Repository = "https://github.com/zwh42/layouttk"
 Issues = "https://github.com/zwh42/layouttk/issues"
-"Versioned guides" = "https://github.com/zwh42/layouttk/tree/v0.12.0/docs/en"
-"Rust source" = "https://github.com/zwh42/layouttk/tree/v0.12.0/src"
+"Versioned guides" = "https://docs.rs/layouttk/0.13.0/layouttk/guides/"
+"Rust source" = "https://github.com/zwh42/layouttk/tree/v0.13.0/src"
 "Python source distribution" = "https://pypi.org/project/layouttk/#files"
 
 [tool.maturin]
@@ -65,6 +65,9 @@ include = [
     { path = "docs/images/openebl-mzi-1-0.png", format = "sdist" },
     { path = ".agents/skills/layouttk/assets/mona-lisa/*", format = "sdist" },
     { path = "docs/en/*.md", format = "sdist" },
+    { path = "docs/en/_extra/asap7-3d.html", format = "sdist" },
+    { path = "docs/zh-CN/viewer-3d.md", format = "sdist" },
+    { path = "docs/images/viewer-3d*.png", format = "sdist" },
     { path = "docs/zh-CN/engineering.md", format = "sdist" },
     { path = "docs/zh-CN/layout-exchange.md", format = "sdist" },
     { path = "docs/zh-CN/industry-workflows.md", format = "sdist" },

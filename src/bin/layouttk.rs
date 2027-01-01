@@ -352,10 +352,10 @@ enum Command {
         after_help = "Example: layouttk raster png chip.oas roi.png --cell TOP --layer 7/0 --window=0,0,100,40 --pixel-size 5\nRow 0 is the top row. Use layouttk raster <method> --help for pixel sizes and examples."
     )]
     Raster(raster::Command),
-    /// Export layer drawings as SVG or a self-contained HTML preview.
+    /// Export layer drawings as SVG or a self-contained 2D or 3D HTML preview.
     #[command(
         subcommand,
-        after_help = "Example: layouttk view html chip.oas preview.html --cell TOP\nOpen the result in a browser on the same machine. It uses no network assets."
+        after_help = "Examples: layouttk view html chip.oas preview.html --cell TOP\n          layouttk view 3d chip.oas stack.html --cell TOP\nOpen the result in a browser on the same machine. It uses no network assets."
     )]
     View(view::Command),
     /// Export or import the stored model as versioned JSON, including properties.
@@ -490,7 +490,7 @@ fn stdout_contract(path: &[&str]) -> serde_json::Value {
         ]
         | ["model", "import"]
         | ["raster", "add-mask" | "png"]
-        | ["view", "layers" | "svg" | "html" | "fragment"] => ("none", None, "report"),
+        | ["view", "layers" | "svg" | "html" | "3d" | "fragment"] => ("none", None, "report"),
         _ => ("report", None, "report"),
     };
     serde_json::json!({

@@ -1,0 +1,153 @@
+<Window x:Class="Layouttk.StackWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Layouttk"
+        Width="1160" Height="760" MinWidth="875" MinHeight="605" UseLayoutRounding="True"
+        WindowStartupLocation="CenterOwner" PreviewKeyDown="KeyPressed">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource Action}">
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="2,0"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="274"/></Grid.ColumnDefinitions>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="10">
+                <Button Content="{local:Tr 'Orbit'}" Tag="orbit" Click="Angle"/>
+                <Button Content="{local:Tr 'Top'}" Tag="top" Click="Angle"/>
+                <Button Content="{local:Tr 'Front'}" Tag="front" Click="Angle"/>
+                <Button Content="{local:Tr 'Fit'}" Click="Fit"/>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <CheckBox x:Name="ShowGrid" Content="{local:Tr 'Show Grid'}" IsChecked="True" VerticalAlignment="Center" Margin="8,0"/>
+                    <CheckBox x:Name="Glass" Content="{local:Tr 'Translucent'}" VerticalAlignment="Center" Margin="8,0"/>
+                    <Button Content="{local:Tr 'Reset'}" Click="Reset"/>
+                </StackPanel>
+                <TextBlock x:Name="Footprint" TextAlignment="Center" ToolTip="{local:Tr 'XY window size'}"
+                           TextTrimming="CharacterEllipsis" Margin="8,0" Opacity="0.8"/>
+            </DockPanel>
+            <Grid Grid.Row="1" x:Name="Surface" Background="#0B131D" ClipToBounds="True" Focusable="True"
+                  MouseDown="StartDrag" MouseMove="MoveDrag" MouseUp="EndDrag" MouseWheel="Zoom"
+                  AutomationProperties.Name="{local:Tr '3D View'}">
+                <Viewport3D x:Name="Scene" IsHitTestVisible="False" ClipToBounds="False">
+                    <Viewport3D.Camera>
+                        <OrthographicCamera x:Name="Camera" NearPlaneDistance="0.01"/>
+                    </Viewport3D.Camera>
+                    <ModelVisual3D>
+                        <ModelVisual3D.Content>
+                            <Model3DGroup>
+                                <AmbientLight Color="#8B8B8B"/>
+                                <DirectionalLight Color="#F0F0F0" Direction="-0.42,0.28,-1"/>
+                            </Model3DGroup>
+                        </ModelVisual3D.Content>
+                    </ModelVisual3D>
+                    <ModelVisual3D x:Name="Ground"/>
+                    <ModelVisual3D x:Name="Stack"/>
+                </Viewport3D>
+                <Canvas Width="92" Height="92" VerticalAlignment="Top" HorizontalAlignment="Right" IsHitTestVisible="False">
+                    <Line x:Name="DirectionX" X1="46" Y1="46" Stroke="#FF997A" StrokeThickness="1.6"/>
+                    <Line x:Name="DirectionY" X1="46" Y1="46" Stroke="#70E0BD" StrokeThickness="1.6"/>
+                    <Line x:Name="DirectionZ" X1="46" Y1="46" Stroke="#99C4FF" StrokeThickness="1.6"/>
+                    <TextBlock x:Name="TitleX" Text="X" Foreground="#FF997A" FontSize="11"/>
+                    <TextBlock x:Name="TitleY" Text="Y" Foreground="#70E0BD" FontSize="11"/>
+                    <TextBlock x:Name="TitleZ" Text="Z" Foreground="#99C4FF" FontSize="11"/>
+                    <Ellipse Canvas.Left="43.5" Canvas.Top="43.5" Width="5" Height="5" Fill="White"/>
+                </Canvas>
+                <TextBlock Text="{local:Tr 'Drag to rotate. Shift-drag to pan. Scroll to zoom. Click a layer to inspect it.'}"
+                           VerticalAlignment="Bottom" HorizontalAlignment="Left" Foreground="#D4E2EE"
+                           Background="#AD0B131D" Padding="7,4" Margin="10" TextWrapping="Wrap" IsHitTestVisible="False"/>
+            </Grid>
+            <DockPanel Grid.Row="2" Margin="12,10">
+                <TextBlock Text="{local:Tr 'Section'}" Margin="0,0,8,0"/>
+                <ComboBox x:Name="Axis" SelectedIndex="0" MinWidth="74" VerticalContentAlignment="Center"
+                          AutomationProperties.Name="{local:Tr 'Section'}">
+                    <ComboBoxItem Content="{local:Tr 'Off'}"/>
+                    <ComboBoxItem Content="X"/><ComboBoxItem Content="Y"/>
+                </ComboBox>
+                <Grid>
+                    <TextBlock x:Name="Statistics" HorizontalAlignment="Right"/>
+                    <DockPanel x:Name="CutControls" Visibility="Collapsed">
+                        <CheckBox x:Name="Flip" Content="{local:Tr 'Flip'}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Right" Text="DBU" Margin="6,0"/>
+                        <TextBox x:Name="Coordinate" Width="106" DockPanel.Dock="Right" KeyDown="SetCoordinate"
+                                 AutomationProperties.Name="{local:Tr 'Section position'}"/>
+                        <Slider x:Name="Slice" Margin="14,0" Maximum="1" Value="0.5" VerticalAlignment="Center"
+                                AutomationProperties.Name="{local:Tr 'Section position'}"/>
+                    </DockPanel>
+                </Grid>
+            </DockPanel>
+        </Grid>
+        <Border Grid.Column="1" BorderBrush="#45758798" BorderThickness="1,0,0,0" Padding="14">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top">
+                    <Button DockPanel.Dock="Right" Content="{local:Tr 'Isolate'}" Click="Only"/>
+                    <Button DockPanel.Dock="Right" Content="{local:Tr 'All'}" Click="All"/>
+                    <TextBlock Text="{local:Tr 'Layers'}" FontWeight="SemiBold" FontSize="15"/>
+                </DockPanel>
+                <TextBox DockPanel.Dock="Top" x:Name="Find" Margin="0,12,0,10"
+                         AutomationProperties.Name="{local:Tr 'Find layer'}" ToolTip="{local:Tr 'Find layer'}"/>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <DockPanel Margin="0,14,0,8">
+                        <Button DockPanel.Dock="Right" Content="{local:Tr 'Apply'}" Click="ApplyDimensions"/>
+                        <TextBlock x:Name="Selected" FontWeight="SemiBold"/>
+                    </DockPanel>
+                    <UniformGrid Columns="2">
+                        <StackPanel Margin="0,0,3,0">
+                            <TextBlock Text="{local:Tr 'Bottom (nm)'}"/>
+                            <TextBox x:Name="Elevation" AutomationProperties.Name="{local:Tr 'Bottom (nm)'}"/>
+                        </StackPanel>
+                        <StackPanel Margin="3,0,0,0">
+                            <TextBlock Text="{local:Tr 'Thickness (nm)'}"/>
+                            <TextBox x:Name="Thickness" AutomationProperties.Name="{local:Tr 'Thickness (nm)'}"/>
+                        </StackPanel>
+                    </UniformGrid>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{local:Tr 'Color'}" Margin="0,0,10,0"/>
+                        <TextBox Grid.Column="1" x:Name="Ink" AutomationProperties.Name="{local:Tr 'Color'}" ToolTip="#RRGGBB"/>
+                    </Grid>
+                    <DockPanel Margin="0,13,0,0">
+                        <TextBlock Text="{local:Tr 'Opacity'}"/>
+                        <TextBlock x:Name="AlphaText" DockPanel.Dock="Right" TextAlignment="Right" Width="50"/>
+                        <Slider x:Name="Alpha" Margin="8,0" Maximum="1" AutomationProperties.Name="{local:Tr 'Opacity'}"/>
+                    </DockPanel>
+                    <Separator Margin="0,14"/>
+                    <TextBlock x:Name="HeightMode" Text="{local:Tr 'Illustrative heights'}" FontWeight="SemiBold"/>
+                    <DockPanel Margin="0,12,0,0">
+                        <TextBlock Text="{local:Tr 'Spacing'}"/>
+                        <TextBlock x:Name="SpacingText" DockPanel.Dock="Right" TextAlignment="Right" Width="50"/>
+                        <Slider x:Name="Spacing" Margin="8,0" Maximum="1" AutomationProperties.Name="{local:Tr 'Spacing'}"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,12,0,4">
+                        <TextBlock Text="{local:Tr 'Z scale'}"/>
+                        <TextBlock x:Name="ScaleText" DockPanel.Dock="Right" TextAlignment="Right" Width="50"/>
+                        <Slider x:Name="ScaleZ" Margin="8,0" Minimum="-3" Maximum="7" AutomationProperties.Name="{local:Tr 'Z scale'}"/>
+                    </DockPanel>
+                </StackPanel>
+                <ListBox x:Name="LayerList" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="{local:Tr 'Layers'}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,3">
+                                <CheckBox VerticalAlignment="Center" IsChecked="{Binding Visible, Mode=TwoWay}" Click="VisibilityChanged"
+                                          AutomationProperties.Name="{Binding Label}"/>
+                                <Border Background="{Binding Brush}" Height="14" Width="14" CornerRadius="3" Margin="8,0"/>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Opacity="0.7" Margin="4,0"/>
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

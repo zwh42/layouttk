@@ -1,6 +1,6 @@
 # layouttk desktop engine
 
-Each native window starts its own `layouttk-engine` child process with private stdin and stdout pipes. It keeps one decoded layout and a cached Rust `SceneIndex`. The shell owns the camera, selection, rendering, platform file dialogs and commands. The worker reads local files, never opens a network listener and writes only explicitly requested new files. It exits at EOF. A restart requires another `open`.
+Each document window starts its own `layouttk-engine` child process with private stdin and stdout pipes. It keeps one decoded layout and a cached Rust `SceneIndex`. The shell owns the camera, selection, rendering, platform file dialogs and commands. The worker reads local files, never opens a network listener and writes only explicitly requested new files. It exits at EOF. A restart requires another `open`.
 
 Build and test from this directory.
 
@@ -9,11 +9,11 @@ cargo build --release --locked
 cargo test --locked --all-features
 ```
 
-The executable is `target/release/layouttk-engine` (`.exe` on Windows). It uses the library in the repository root with only the `maintenance` feature enabled. The command-line tool, Python installation and desktop runtime have separate dependency sets.
+The executable is `target/release/layouttk-engine` (`.exe` on Windows). It uses the library in the repository root with the `maintenance` and `viewer` features enabled. The command-line tool, Python installation and desktop runtime have separate dependency sets.
 
 ## Protocol v1
 
-Write one UTF-8 JSON object followed by LF per request. Read exactly one compact JSON object followed by LF per request in order. There is no startup greeting. Requests carry a signed 64-bit integer `id` and an `op`. Use monotonically increasing IDs to discard stale frames. Keep one frame in flight and coalesce camera updates while it renders. A completed `open` replaces the worker's document even if the shell discards the reply, so serialize document changes separately from viewport updates.
+Write one UTF-8 JSON object followed by LF per request. Read one compact JSON object followed by LF per request in order. Only a successful `mesh_3d` adds a length-delimited binary payload immediately after that LF. Use one buffered byte reader for both parts. There is no startup greeting. Requests carry a signed 64-bit integer `id` and an `op`. Use monotonically increasing IDs to discard stale frames. Keep one frame in flight and coalesce camera updates while it renders. A completed `open` replaces the worker's document even if the shell discards the reply, so serialize document changes separately from viewport updates.
 
 ```json
 {"id":1,"op":"open","path":"/absolute/path/to/chip.oas"}
@@ -47,7 +47,7 @@ Scan without replacing the current session. In the next request substitute the r
 
 Submit 1 to 4096 existing pairs. Set `discard_changes` only after confirmation when replacing a dirty session. Both passes compare length and modification time at the start and end. On `stale_scan` rescan and reconfirm. The stamp detects common changes, not content identity. The previously open document survives failures.
 
-`read_only: true` means a partial scene. Use `frame`, `markers`, `layer_view`, `export_layers` and `export_svg`, or open another layout. The remaining operations return `partial_view`, including source record lookup, edits, undo/redo, verification and layout copies. Filtered ordinals cannot identify full-file elements. A full open is limited to 512 MiB of input. Selective reads allow larger uncompressed files with a 512 MiB retained-data budget plus buffers and indexes. The gzip inflation limit stays at 512 MiB. Scan supports at most 100,000 distinct pairs.
+`read_only: true` means a partial scene. Use `frame`, `markers`, `layer_view`, `export_layers`, `export_svg`, `mesh_3d` and `export_3d`, or open another layout. The remaining operations return `partial_view`, including source record lookup, edits, undo/redo, verification and layout copies. Filtered ordinals cannot identify full-file elements. A full open is limited to 512 MiB of input. Selective reads allow larger uncompressed files with a 512 MiB retained-data budget plus buffers and indexes. The gzip inflation limit stays at 512 MiB. Scan supports at most 100,000 distinct pairs.
 
 ### frame
 
@@ -103,6 +103,34 @@ Run this request on a fresh `openebl-mzi.oas`. The example copies `ebeam_y_1550_
 
 Omit `path` on `layer_view` to reset. Report the matched and unmatched numeric layer tags. A profile affects display and drawing only. Resend the actual visible layers explicitly on frame and export. The single-view XML profile is limited to 4 MiB. A new drawing contains one aligned group per requested layer, regardless of the screen scale. Read `paths`, `labels`, `hidden_labels`, `vertices` and `size_bytes` on success. Reject an empty window, unknown layers and incomplete coverage. The drawing budget is 100,000 objects, 500,000 vertices, 4,096 layers, 2 MiB of strings and one million visits. Native colors and names or the active profile apply.
 
+### mesh_3d
+
+```json
+{"id":31,"op":"mesh_3d","cell":"TOP","window":[-20,-20,640,480],"layers":[[1,0]]}
+```
+
+The native 3D action sends this request once per snapshot. It uses the same cell, window, numeric pairs, optional `stack`, layer profile, exact placements and bounds as `export_3d`. It accepts no path and writes no file. On success the JSON report contains `encoding: "xy-f32le-v1"`, `byte_length`, `cell`, `window`, `dbu_nm`, `explicit_heights`, `shapes`, `vertices`, `triangles` and an ordered `layers` array. Read **exactly** `byte_length` bytes (1 byte through 32 MiB) after the LF, with no trailing separator. Coordinate bytes may contain LF. All errors and other operations remain line-only.
+
+Each layer has `pair`, `name`, `color`, `shapes`, `bottom_nm`, `thickness_nm`, `opacity`, `boxes`, `caps` and `edges`. Its bytes follow in this order, concatenated in layer order.
+
+| Count | Record in little-endian float32 | Bytes each |
+| --- | --- | ---: |
+| `boxes` | Lower-left and upper-right XY of an independent rectangle | 16 |
+| `caps` | Three XY points of a counterclockwise top triangle | 24 |
+| `edges` | Start and end XY of an oriented contour edge | 16 |
+
+Validate the sum of the byte counts before uploading. Only entirely rectangular layers with no holes use boxes. Other layers use cap triangles and directed edges, including clockwise holes. Subtract the lower window corner in integer DBU, then divide both coordinates by the longer window side. Negative Z origins are allowed. Without a stack, each layer is 14% of that longer side in nm divided by the larger of four or the number of layers. Above the first layer, masks covering at least 35% of the viewport start at 15% opacity. Spacing and Z magnification are display settings. Geometry remains local to the native window for the remainder of the session.
+
+### export_3d
+
+```json
+{"id":23,"op":"export_3d","path":"/absolute/path/to/review.html","cell":"TOP","window":[-20,-20,640,480],"layers":[[1,0]],"stack":[{"layer":[1,0],"bottom_nm":0,"thickness_nm":80}]}
+```
+
+This operation uses the open snapshot, including committed edits. It accepts an absolute path for a new local HTML file, an explicit cell, an ordered DBU window and a nonempty list of loaded numeric pairs. It uses colors and names from the active profile. Omit `stack` for illustrative heights. Otherwise supply a finite `bottom_nm` and positive `thickness_nm` for every rendered pair. The report contains `cell`, `window`, `dbu_nm`, rendered `layers`, `stack`, placed `shapes`, merged contour `vertices`, solid `triangles` and `size_bytes`. The worker never launches a browser.
+
+Text and frame proxies are excluded. The view is limited to 100,000 placed shapes, 500,000 contour vertices, 4,096 pairs and 2^41 DBU per axis. An empty or oversized selection fails without creating a partial file. The desktop shells send this request only for an explicit HTML export. The new file retains every exported pair, including layers hidden later in the browser.
+
 ### markers
 
 ```json
@@ -130,7 +158,7 @@ The report shares the CLI's `verify` fields, including separate `stored_equal` a
 
 ## Resource bounds
 
-A request including LF is limited to 1 MiB. Oversized lines are drained before the next request. Report JSON is capped at 32 MiB before the terminating LF. Error messages are capped at 8192 UTF-8 bytes before JSON escaping. Each input file is limited to 512 MiB. The decoder separately enforces the library's default 512 MiB retained OASIS data budget. Larger layouts can be filtered or clipped with the CLI before inspection. These file and decoder limits do not cap process memory.
+A request including LF is limited to 1 MiB. Oversized lines are drained before the next request. Report JSON is capped at 32 MiB before the terminating LF. A successful `mesh_3d` has a separate 32 MiB limit for binary data. Error messages are capped at 8192 UTF-8 bytes before JSON escaping. Each input file is limited to 512 MiB. The decoder separately enforces the library's default 512 MiB retained OASIS data budget. Larger layouts can be filtered or clipped with the CLI before inspection. These file and decoder limits do not cap process memory.
 
 Frames allow 25,000 items, 500,000 output vertices, two million candidate contour points, 2 MiB of strings and one million traversal steps. The scene index allows four million layer memberships across all definitions. An instance path exceeding 8192 bytes fails its frame.
 

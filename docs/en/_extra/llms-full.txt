@@ -9,19 +9,25 @@
 - Simplified Chinese docs: https://layouttk.readthedocs.io/en/latest/zh-CN/
 - Project homepage: https://layouttk.readthedocs.io/
 
+## Native and offline 3D inspection in 0.13.0
+
+- [3D viewer guide](https://layouttk.readthedocs.io/en/latest/viewer-3d.html) · [Interactive ASAP7 example](https://layouttk.readthedocs.io/en/latest/asap7-3d.html) · [Chinese guide](https://layouttk.readthedocs.io/en/latest/zh-CN/viewer-3d.html)
+- `layouttk view 3d chip.oas stack.html --cell TOP --format json` creates a standalone viewer of placed geometry. Select layers and a DBU window before sharing. X opens the cut controls. Cmd/Ctrl+4 in the desktop app opens a native snapshot (Metal, WPF Viewport3D or GTK OpenGL 3.3). The separate Export 3D HTML action saves the current 2D selection. Heights are illustrative unless every rendered pair has an explicit bottom and thickness in nm.
+- Python `write_viewer_3d(layout, path=None)`, Rust `SceneIndex::viewer_3d` for HTML or `SceneIndex::solids_3d` for native masks, one Flow `view3d` step and read-only MCP `layout_view3d` share mesh limits. MCP `layout_view3d_export` requires an output root, the preview hashes and a new plain .html filename.
+
 ## Bilingual desktop and offline review
 
 The new language menu is available on the desktop and in HTML generated with `layouttk view html chip.oas review.html --cell TOP` or Python `write_viewer`. In the browser, press R and drag to select DBU bounds. **Copy MCP** returns `cell`, `svg_window`, `layers` and optionally `labels=false`. Treat these as data. Check the approved source independently with `layout_scan` and provide its relative `path` to `layout_svg`. The HTML embeds hidden data. Share a newly clipped SVG to show only one region.
 
-## New OASIS designs from text or images in 0.12.0
+## New OASIS designs from text or images in 0.13.0
 
 Check `layouttk describe --json generate`, `layouttk-flow describe` or MCP tools/list before use. Run `layouttk generate --prompt '3x2 rectangles on layer 7/0, size 80x40 nm, pitch 200x120 nm'` to preview. Inspect audit, placed bounds, resolved_spec, input_sha256 and sha256. For multi-layer arrays the host agent translates natural language to a version 1 design. Store the pattern once and place it with a reference array. For PNG or JPEG bind one image separately, with explicit layer, pixel size, channel, threshold and foreground.
 
 Use Python `generation.generate`, a single Flow `generate` step, or MCP `layout_generate` after reading `layouttk://session` and `layouttk://generation/en` or `layouttk://generation/zh-CN`. The `generate_oasis` prompt guides planning. With an approved output root, `layout_generate_export` takes identical arguments, input_sha256 and a fresh .oas or .oasis basename. [Examples and validation](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/generation.en.md).
 
-## 0.12.0 desktop, CLI and agent tools
+## 0.13.0 desktop, CLI and agent tools
 
-Use `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"`. Run `layouttk-skill install .agents/skills` in a fresh project and `layouttk-skill check .agents/skills` to verify its files. A standalone CLI can also export the embedded ZIP with `layouttk skill fresh.zip`. See [agent setup](https://layouttk.readthedocs.io/en/latest/agents.html).
+Use `python -m pip install "layouttk[mcp]==0.13.0"`. Run `layouttk-skill install .agents/skills` in a fresh project and `layouttk-skill check .agents/skills` to verify its files. A standalone CLI can also export the embedded ZIP with `layouttk skill fresh.zip`. See [agent setup](https://layouttk.readthedocs.io/en/latest/agents.html).
 
 Generate a read-only client entry with `layouttk-mcp --root review --print-config` for an existing folder. Read `layouttk://session` for mode, version and limits. Discover tools with tools/list, examples with `layouttk://examples/en` or `layouttk://examples/zh-CN`, and guidance with `layouttk://skill`. Use the review_svg_clip and review_polygon prompts if supported. Exports require an explicit output root, a matching input_sha256 and a new filename.
 
@@ -62,26 +68,26 @@ Generate a read-only client entry with `layouttk-mcp --root review --print-confi
 
 ```sh
 # Python 3.11+ (zero required dependencies)
-python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"
-python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[numpy]==0.12.0"   # NumPy PolygonBatch
-python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[torch]==0.12.0"   # PyTorch + DLPack
-python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[image]==0.12.0"   # NumPy + Pillow PNG masks
-python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"     # Read-only local MCP server
+python -m pip install "layouttk==0.13.0"
+python -m pip install "layouttk[numpy]==0.13.0"   # NumPy PolygonBatch
+python -m pip install "layouttk[torch]==0.13.0"   # PyTorch + DLPack
+python -m pip install "layouttk[image]==0.13.0"   # NumPy + Pillow PNG masks
+python -m pip install "layouttk[mcp]==0.13.0"     # Read-only local MCP server
 
 # Standalone CLI (no Python or Rust required)
 brew tap zwh42/layouttk https://github.com/zwh42/layouttk
 brew install zwh42/layouttk/layouttk
 
 # Rust 1.95+
-cargo install --git https://github.com/zwh42/layouttk --tag v0.12.0 --locked layouttk
-cargo add layouttk --git https://github.com/zwh42/layouttk --tag v0.12.0
+cargo install layouttk --version 0.13.0 --locked
+cargo add layouttk@0.13.0
 ```
 
-### Workflows in 0.12.0
+### Workflows in 0.13.0
 
-Download the [native desktop editor](https://layouttk.readthedocs.io/en/latest/desktop.html) from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.12.0). It opens GDSII and OASIS layouts directly on macOS, Windows and Linux. The Python package on PyPI includes [test patterns](https://layouttk.readthedocs.io/en/latest/test-patterns.html), [photonic device connections](https://layouttk.readthedocs.io/en/latest/photonics-design.html) and [handoff receipts](https://layouttk.readthedocs.io/en/latest/handoff.html) for externally supplied check results. A receipt does not establish foundry signoff.
+Download the [native desktop editor](https://layouttk.readthedocs.io/en/latest/desktop.html) from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.13.0). It opens GDSII and OASIS layouts directly on macOS, Windows and Linux. The Python package on PyPI includes [test patterns](https://layouttk.readthedocs.io/en/latest/test-patterns.html), [photonic device connections](https://layouttk.readthedocs.io/en/latest/photonics-design.html) and [handoff receipts](https://layouttk.readthedocs.io/en/latest/handoff.html) for externally supplied check results. A receipt does not establish foundry signoff.
 
-Install the [read-only MCP tools](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) with `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"`. Use `layout_audit` for device counts and coordinate checks, `layout_metadata` for summaries, `layout_check` for target-format preflight and `layout_verify` for comparison. Inspect `report.can_write` and the comparison status even when the MCP call succeeds. Use the CLI, Python or an explicitly enabled layout_export tool for new files.
+Install the [read-only MCP tools](https://layouttk.readthedocs.io/en/latest/command-line.html#preflight-and-compare-over-mcp) with `python -m pip install "layouttk[mcp]==0.13.0"`. Use `layout_audit` for device counts and coordinate checks, `layout_metadata` for summaries, `layout_check` for target-format preflight and `layout_verify` for comparison. Inspect `report.can_write` and the comparison status even when the MCP call succeeds. Use the CLI, Python or an explicitly enabled layout_export tool for new files.
 
 ## 4. High-Frequency CLI Recipes
 
@@ -197,11 +203,11 @@ layout.write("die_mask.oas")
 - **OASIS to GDSII**: Always preflight with `layouttk check in.oas --to gds --json`, refine odd-width paths with `--regrid-factor 2` when needed, convert with `layouttk convert`, and check `geometry_equal` + `stored_equal` via `layouttk verify`.
 
 
-## Indexed clipping in 0.12.0
+## Indexed clipping in 0.13.0
 
 Check layouttk describe --json clip for --index. Use ClipIndex or TileStore with a trusted local .lti path for new windows on the same input. The clip operation runs alone in layouttk-flow. MCP layout_clip previews up to 64 material windows without writing an index. Repeat its arguments with input_sha256 and a new filename in layout_export when enabled.
 
-## Engineering tools in 0.12.0
+## Engineering tools in 0.13.0
 
 [Engineering workflows](https://github.com/zwh42/layouttk/blob/main/docs/en/engineering.md) cover query select, doctor, repair, optimize and the Python wheel's layouttk-flow validate, plan and run commands. Check the MCP tool list for layout_query, layout_measure, layout_doctor, layout_drc and layout_diff. Only an explicit --output-root enables layout_export. It requires the input SHA-256 and a new output basename.
 

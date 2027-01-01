@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum DesignAction { case fit, zoomIn, zoomOut, cancel, select, ruler, clip, area, polygon, vertices, deletePolygon }
+enum DesignAction { case fit, zoomIn, zoomOut, cancel, select, ruler, clip, view3D, export3D, area, polygon, vertices, deletePolygon }
 
 extension FocusedValues {
     private struct ActionKey: FocusedValueKey { typealias Value = (DesignAction) -> Void }
@@ -148,6 +148,8 @@ struct DesignEditor: View {
             case .zoomIn: zoom(2)
             case .zoomOut: zoom(0.5)
             case .clip, .area: beginClip(enterBounds: action == .area)
+            case .view3D: view3D()
+            case .export3D: view3D(export: true)
             case .select, .ruler, .polygon:
                 if editingPoints == nil {
                     tool = action == .select ? .select : (action == .ruler ? .ruler : .polygon)
@@ -162,6 +164,11 @@ struct DesignEditor: View {
             }
         })
         .toolbar {
+            ToolbarItem {
+                Button("3D View", systemImage: "cube") { view3D() }
+                    .help("Open visible layers in a local 3D view (⌘4)")
+                    .disabled(exporting || !vertices.isEmpty || firstCorner != nil || editingPoints != nil)
+            }
             ToolbarItem {
                 Button("Tool Options", systemImage: "slider.horizontal.3") { options = true }.help("Tool Options").disabled(editingPoints != nil)
             }
@@ -572,6 +579,35 @@ struct DesignEditor: View {
             selected = nil
             tool = .svg
             focused = true
+        }
+    }
+
+    private func view3D(export: Bool = false) {
+        guard !exporting, vertices.isEmpty, firstCorner == nil, editingPoints == nil, startView == nil else { return }
+        let snapshot = document, cell = editing, window = view.window
+        let visible = snapshot.clipLayers(in: cell, hidden: hidden)
+        let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers")
+        guard !visible.isEmpty else {
+            error = localText("Select at least one layer before exporting.")
+            return
+        }
+        let url: URL?
+        do {
+            url = export ? try View3D.destination() : nil
+            if export && url == nil { return }
+        } catch { self.error = error.localizedDescription; return }
+        exporting = true
+        Task {
+            defer { exporting = false }
+            do {
+                if let url {
+                    _ = try await snapshot.export3D(to: url, child: cell, layers: visible, window: window, helpers: helpers)
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                } else {
+                    let mesh = try await snapshot.mesh3D(child: cell, layers: visible, window: window, helpers: helpers)
+                    try View3D.open(mesh)
+                }
+            } catch { self.error = error.localizedDescription }
         }
     }
 

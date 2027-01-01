@@ -732,6 +732,62 @@ def write_svg_clip(layout, path, *, cell, window, layers=None, labels=True,
     )) | hashes
 
 
+def _validate_3d(window, stack, limit, tolerance_dbu):
+    from .analysis import _box
+    from .spatial import pair
+
+    if type(limit) is not int or not 1 <= limit <= 100_000:
+        raise ValueError("3D limit must be an integer in 1..100000")
+    if type(tolerance_dbu) not in (float, int) or not isfinite(tolerance_dbu) or tolerance_dbu <= 0:
+        raise ValueError("expected a positive 3D tolerance")
+    if window is not None:
+        _box(window)
+        if any(type(v) is not int for corner in window for v in corner):
+            raise ValueError("3D windows require integer DBU coordinates")
+    if stack is not None:
+        if not isinstance(stack, (list, tuple)) or not 1 <= len(stack) <= 4096:
+            raise ValueError("3D stack needs 1..4096 layers")
+        seen = set()
+        for item in stack:
+            if not isinstance(item, dict) or set(item) != {"layer", "bottom_nm", "thickness_nm"}:
+                raise ValueError("3D stack entries need layer, bottom_nm and thickness_nm")
+            tag = pair(item["layer"])
+            if tag in seen:
+                raise ValueError("duplicate 3D stack layer")
+            seen.add(tag)
+            z, h = item["bottom_nm"], item["thickness_nm"]
+            if any(type(v) not in (float, int) or not isfinite(v) for v in (z, h)) or h <= 0:
+                raise ValueError("expected finite bottom_nm and positive thickness_nm")
+
+
+def write_viewer_3d(layout, path=None, *, cell=None, window=None, layers=None,
+                    stack=None, tolerance_dbu=0.25, limit=100_000, lyp=None, lyp_sha256=None):
+    """Create a new offline 3D HTML viewer, or preview the report with path=None.
+
+    Pass a Layout or SvgClipIndex. The unique top and tight material bounds
+    are used by default. A window is two integer DBU corners in cell space.
+    Numeric layer pairs override .lyp visibility. Text is omitted. Set stack
+    to a list of dicts with layer, bottom_nm and thickness_nm for each rendered
+    pair. Without it, numeric order and illustrative heights have no process
+    meaning. The report counts placed shapes before same-layer union.
+    """
+    from ._native import SvgClipIndex
+    from .spatial import pair
+
+    _validate_3d(window, stack, limit, tolerance_dbu)
+    if window is not None:
+        window = tuple(tuple(corner) for corner in window)
+    if layers is not None:
+        layers = [pair(tag) for tag in layers]
+    data, hashes = _lyp_bytes(lyp, lyp_sha256)
+    index = layout if isinstance(layout, SvgClipIndex) else SvgClipIndex(layout)
+    return json.loads(index._viewer_3d_json(
+        cell=cell, window=window, layers=layers, lyp=data,
+        stack=None if stack is None else json.dumps(stack, allow_nan=False),
+        tolerance_dbu=tolerance_dbu, limit=limit, output=path,
+    )) | hashes
+
+
 def write_svg(layout, path, *, cell=None, **options):
     """Write a UTF-8 drawing to path."""
     Path(path).write_text(to_svg(layout, cell, **options), encoding="utf-8", newline="\n")

@@ -5,8 +5,28 @@ Open GDSII or OASIS locally, including ``.gds.gz`` and ``.oas.gz``.
 The native app includes its own engine. Python, CLI and MCP also run
 without a display.
 
-For desktop editing and SVG export use the matching 0.12.0 application
+For desktop editing and SVG export use the matching 0.13.0 application
 and engine. See :doc:`agents` for headless review.
+
+Inspect a 3D section from the current view
+------------------------------------------
+
+In layouttk 0.13.0 or later, choose
+**3D View** or press Cmd+4 on macOS and Ctrl+4 on Windows or Linux.
+This opens a native snapshot of the cell, visible pairs and current
+viewport, including selected-layer read-only sessions. macOS uses Metal,
+Windows uses WPF Viewport3D and Linux uses GTK OpenGL 3.3. No browser,
+WebView or temporary HTML is involved.
+
+.. image:: ../images/viewer-3d.png
+   :alt: Native macOS 3D view of nine layers with the XY window size and height controls
+   :width: 95%
+
+Drag to rotate, Shift-drag to pan and scroll to zoom. Click a shape to
+find its layer. Press **X** for an axis cut. Adjust the position in
+integer DBU. Heights are illustrative until supplied in nm. The separate
+**Export 3D HTML…** action writes a new offline viewer from the 2D
+window. See :doc:`viewer-3d` for controls, limits and stack JSON.
 
 Language and examples
 ----------------------
@@ -50,7 +70,7 @@ requires a new scan. Use an unchanged local copy throughout.
 The retained-data budget is 512 MiB. Buffers and indexes need more
 memory. A gzip stream must also fit the 512 MiB decompressed limit.
 For the 1 GiB test and its limitations see the
-`benchmark <https://github.com/zwh42/layouttk/blob/v0.12.0/desktop/benchmark.md>`_.
+`benchmark <https://github.com/zwh42/layouttk/blob/v0.13.0/desktop/benchmark.md>`_.
 
 Export all visible layers in one rectangle
 -------------------------------------------
@@ -174,18 +194,18 @@ revision and grid before drawing a clip. Unlocated entries have a separate count
 The example changes a public standard cell for review. Keep the result
 separate from your PDK or fabrication library.
 
-Install layouttk 0.12.0
+Install layouttk 0.13.0
 -------------------------
 
 Download the package for your platform. Compare its SHA-256 with the
 release manifest. Installers have no publisher signature or Apple
 notarization. Keep the app and its engine together.
 
-* **macOS 15+ · Apple silicon / Intel** · `DMG <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-macos-universal.dmg>`_ · `PKG <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-macos-universal.pkg>`_ · `ZIP <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-macos-universal.zip>`_
-* **Windows x64** · `Installer <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-windows-x64-setup.exe>`_ · `Portable ZIP <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-windows-x64.zip>`_
-* **Ubuntu 24.04 · GTK 4** · `DEB x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop_0.12.0-1_amd64.deb>`_ · `DEB ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop_0.12.0-1_arm64.deb>`_ · `tar.gz x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-x86_64.tar.gz>`_ · `tar.gz ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-aarch64.tar.gz>`_
-* **Enterprise Linux 8 · GTK 3** · `RPM x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-0.12.0-1.el8.x86_64.rpm>`_ · `tar.gz EL8 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
-* `Offline kit <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-offline.zip>`_ · `SHA256SUMS <https://github.com/zwh42/layouttk/releases/download/v0.12.0/SHA256SUMS>`_
+* **macOS 15+ · Apple silicon / Intel** · `DMG <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-macos-universal.dmg>`_ · `PKG <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-macos-universal.pkg>`_ · `ZIP <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-macos-universal.zip>`_
+* **Windows x64** · `Installer <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-windows-x64-setup.exe>`_ · `Portable ZIP <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-windows-x64.zip>`_
+* **Ubuntu 24.04 · GTK 4** · `DEB x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop_0.13.0-1_amd64.deb>`_ · `DEB ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop_0.13.0-1_arm64.deb>`_ · `tar.gz x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-x86_64.tar.gz>`_ · `tar.gz ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-aarch64.tar.gz>`_
+* **Enterprise Linux 8 · GTK 3** · `RPM x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-0.13.0-1.el8.x86_64.rpm>`_ · `tar.gz EL8 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
+* `Offline kit <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-offline.zip>`_ · `SHA256SUMS <https://github.com/zwh42/layouttk/releases/download/v0.13.0/SHA256SUMS>`_
 
 On macOS drag the app from the DMG into Applications or use the PKG.
 Windows setup installs for the current user. The ZIP includes the .NET
@@ -344,7 +364,7 @@ in the :doc:`command-line` guide.
 Enterprise Linux 8
 --------------------------------------
 
-Version 0.7.0 adds a separate `EL8 x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
+Version 0.7.0 adds a separate `EL8 x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
 archive. It bundles a static musl engine. Install the distribution's GTK 3
 bindings with ``sudo dnf install python3 python3-gobject python3-cairo gtk3 librsvg2``.
 Extract the whole directory and launch ``./layouttk-viewer examples/sky130-inv.gds``.

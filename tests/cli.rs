@@ -1304,6 +1304,28 @@ fn offline_agent_examples_run_in_both_languages() {
                 assert_eq!(report["layers"].as_array().unwrap().len(), 3);
                 assert_eq!(report["layers"][2]["texts"], 1);
             }
+            [
+                "view",
+                "3d",
+                "chip.oas",
+                "chip.html",
+                "--cell",
+                "TOP",
+                "--format",
+                "json",
+            ] => {
+                let data = parsed(success(root, &args));
+                let scene = &data["report"]["view3d"];
+                assert_eq!(scene["layers"], json!([[20, 0], [67, 20]]));
+                assert_eq!(scene["window"], json!([180, 60, 400, 180]));
+                assert_eq!(scene["shapes"], 2);
+                assert_eq!(scene["triangles"], 24);
+                assert!(scene["stack"].is_null());
+                assert_eq!(
+                    scene["size_bytes"],
+                    std::fs::metadata(root.join("chip.html")).unwrap().len()
+                );
+            }
             ["view", "svg", ..] => {
                 let drawing = parsed(success(root, &args));
                 let svg = &drawing["report"]["svg"];

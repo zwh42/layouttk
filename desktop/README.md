@@ -25,7 +25,19 @@ document identifiers are unchanged.
 
 A client holds camera, layer visibility, selection and ruler state. On a pan it sends a DBU window and scale. The worker prunes unrelated cell bounds and regular array ranges before producing outlines. Keep one frame in flight and discard stale replies. A proxy, a simplified path or an omitted label must never become input for saving or comparison. The worker applies revision-checked polygon edits to the in-memory definition and saves new copies only.
 
-## Try layouttk 0.12.0
+## Review visible layers in 3D
+
+Use the matching engine included in each desktop download. Choose **3D View** or **3D** (Cmd/Ctrl+4) for a native snapshot of the current cell, window and visible pairs. The worker sends a compact binary mesh once. Drag to rotate, Shift-drag to pan, scroll to zoom, click to pick a layer and press X to cut. Heights start as illustrations. [Guide](../docs/en/viewer-3d.md) · [Benchmarks](benchmark.md#native-3d)
+
+| Platform | Rendering | Offline HTML export from the 2D window |
+| --- | --- | --- |
+| macOS | MetalKit, instanced solids and on-demand GPU picking | Tools → Export 3D HTML… |
+| Windows | WPF Viewport3D, frozen indexed meshes and background sectioning | More → Export 3D HTML… |
+| Linux | GTK 4 or 3 GLArea, OpenGL 3.3 and instanced solids | More or File → Export 3D HTML… |
+
+使用桌面安装包内的配套引擎。按 ⌘4 或 Ctrl+4 在原生窗口中查看可见图层。旋转、平移和缩放复用已上传的网格。要分享当前二维视窗，请另选**导出 3D HTML…**。[中文操作说明](../docs/zh-CN/viewer-3d.md)
+
+## Try layouttk 0.13.0
 
 * Use Cmd/Ctrl+Shift+L to scan a large layout. Open selected numeric layer pairs read-only, then export a local SVG. Full-file verification and edits require the complete layout. The [layer benchmark](benchmark.md) checks the result against KLayout.
 

@@ -1,6 +1,6 @@
 # 公开版图与 Agent 工作流
 
-用公开标准单元生成 OASIS、检查硅光流片提交，或裁剪芯片封装框架。仓库内置五份有明确许可的版图输入，并记录上游提交和 SHA-256。测试使用 KLayout 独立读回。以下命令在 layouttk 仓库根目录运行。Python 示例需要 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"`。CLI 可下载独立包，或执行 `cargo install --git https://github.com/zwh42/layouttk --tag v0.12.0 --locked layouttk`。[样本来源与许可](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts) · [CLI 安装说明](command-line.md)
+用公开标准单元生成 OASIS、检查硅光流片提交，或裁剪芯片封装框架。仓库内置五份有明确许可的版图输入，并记录上游提交和 SHA-256。测试使用 KLayout 独立读回。以下命令在 layouttk 仓库根目录运行。Python 示例需要 `python -m pip install "layouttk==0.13.0"`。CLI 可下载独立包，或执行 `cargo install layouttk --version 0.13.0 --locked`。[样本来源与许可](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts) · [CLI 安装说明](command-line.md)
 
 ```sh
 mkdir -p work

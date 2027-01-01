@@ -3,7 +3,7 @@ use layouttk::{
     Array, Element, Interval, Layer, LayerName, Layout, PathEnds, Point, Repetition, Transform,
 };
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
 
@@ -37,6 +37,20 @@ impl Engine {
         assert_eq!(reply["ok"], true, "{reply}");
         assert!(reply["report"].is_object(), "{reply}");
         reply["report"].clone()
+    }
+
+    fn mesh(&mut self, request: Value) -> (Value, Vec<f32>) {
+        let report = self.report(request);
+        assert_eq!(report["encoding"], "xy-f32le-v1");
+        let mut bytes = vec![0; report["byte_length"].as_u64().unwrap() as usize];
+        self.output.read_exact(&mut bytes).unwrap();
+        let values = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| f32::from_le_bytes(*p))
+            .collect();
+        (report, values)
     }
 
     fn failure(&mut self, request: Value, code: &str) {
@@ -474,6 +488,54 @@ fn export_svg_clips_the_open_snapshot_and_never_replaces_a_file() {
 }
 
 #[test]
+fn view_3d_uses_the_open_snapshot_and_explicit_z_without_overwriting() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("source.oas");
+    let path = dir.path().join("model.html");
+    write_mask(&input, "LABEL", 0);
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":input}));
+    write_mask(&input, "REPLACED", 1000);
+    let mut req = json!({"id":2,"op":"export_3d","path":path,"cell":"TOP",
+                         "layers":[[1,0],[1,10]],"window":[310,-96,350,-78],
+                         "stack":[{"layer":[1,0],"bottom_nm":-5.0,"thickness_nm":12.0}]});
+    let mut mesh = req.clone();
+    mesh.as_object_mut().unwrap().remove("path");
+    mesh["op"] = json!("mesh_3d");
+    let (preview, xy) = engine.mesh(mesh.clone());
+    assert_eq!(preview["explicit_heights"], true);
+    assert_eq!(preview["layers"][0]["bottom_nm"], -5.0);
+    assert_eq!(preview["layers"][0]["thickness_nm"], 12.0);
+    assert_eq!(xy, [0., 0., 1., 18. / 40.]);
+    assert!(!path.exists());
+    mesh["layers"] = json!([]);
+    engine.failure(mesh, "invalid_layout");
+    let scene = engine.report(req.clone());
+    assert_eq!(scene["triangles"], preview["triangles"]);
+    assert_eq!(scene["layers"], json!([[1, 0]]));
+    assert_eq!(scene["window"], req["window"]);
+    assert_eq!(scene["stack"], req["stack"]);
+    assert_eq!(scene["shapes"], 1);
+    assert_eq!(scene["triangles"], 12);
+    let data = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(scene["size_bytes"], data.len());
+    assert!(data.contains("id=\"model\"") && !data.contains("REPLACED"));
+    engine.failure(req.clone(), "io");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), data);
+    req["path"] = json!("relative.html");
+    engine.failure(req.clone(), "invalid_request");
+    req["path"] = json!(dir.path().join("next.html"));
+    req["stack"][0]["thickness_nm"] = json!(0);
+    engine.failure(req.clone(), "invalid_layout");
+    req["stack"] = Value::Null;
+    for selection in [json!([]), json!([[1, 10]]), json!([[99, 0]])] {
+        req["layers"] = selection;
+        engine.failure(req.clone(), "invalid_layout");
+    }
+    assert!(!dir.path().join("next.html").exists());
+}
+
+#[test]
 fn delivery_edits_one_definition_in_a_new_copy_and_keeps_the_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("input.gds.gz");
@@ -875,8 +937,84 @@ fn scan_preserves_session_and_partial_reviews_never_masquerade_as_complete_layou
     assert_eq!(result["paths"], 1);
     assert_eq!(result["labels"], 0);
     assert!(!std::fs::read_to_string(svg).unwrap().contains("PORT"));
+    let scene = engine.report(
+        json!({"id":181,"op":"export_3d","path":dir.path().join("partial.html"),
+                      "cell":"TOP","layers":[[1,0]],"window":[310,-96,350,-78]}),
+    );
+    assert_eq!(scene["triangles"], 12);
+    assert_eq!(scene["layers"], json!([[1, 0]]));
+    let (preview, xy) = engine.mesh(json!({"id":182,"op":"mesh_3d","cell":"TOP",
+                      "layers":[[1,0]],"window":[310,-96,350,-78]}));
+    assert_eq!(preview["triangles"], 12);
+    assert_eq!(xy.len(), 4);
     let complete = engine.report(json!({"id":19,"op":"open","path":input}));
     assert!(complete["read_only"].is_null());
     assert_eq!(complete["layers"].as_array().unwrap().len(), 2);
     engine.report(json!({"id":20,"op":"check","to":"gds"}));
+}
+
+#[test]
+fn mesh_stream_preserves_holes_winding_and_frame_boundaries() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("ring.oas");
+    let mut layout = Layout::new("RING", 1e-9).unwrap();
+    let cell = layout.add_cell("TOP").unwrap();
+    // Four strips enclose an 8 x 8 hole. A second layer spans the full clip.
+    for (n, x0, y0, x1, y1) in [
+        (1, 0, 0, 16, 4),
+        (1, 0, 12, 16, 16),
+        (1, 0, 4, 4, 12),
+        (1, 12, 4, 16, 12),
+        (2, 0, 0, 16, 16),
+    ] {
+        cell.elements.push(Element::Polygon {
+            layer: Layer {
+                number: n,
+                datatype: 0,
+            },
+            points: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                .map(|(x, y)| Point { x, y })
+                .to_vec(),
+        });
+    }
+    layouttk::write(&layout, &input).unwrap();
+    let mut engine = Engine::start();
+    engine.report(json!({"id":1,"op":"open","path":input}));
+    let query =
+        json!({"id":2,"op":"mesh_3d","cell":"TOP","layers":[[1,0],[2,0]],"window":[0,0,16,16]});
+    let (report, data) = engine.mesh(query.clone());
+    assert_eq!(report["explicit_heights"], false);
+    assert_eq!(report["shapes"], 5);
+    assert_eq!(report["vertices"], 12);
+    assert_eq!(report["layers"][0]["boxes"], 0);
+    assert_eq!(report["layers"][0]["edges"], 8);
+    assert_eq!(report["layers"][1]["boxes"], 1);
+    assert_eq!(report["layers"][1]["opacity"], 0.15);
+    let caps = report["layers"][0]["caps"].as_u64().unwrap() as usize;
+    assert_eq!(data.len(), caps * 6 + 8 * 4 + 4);
+    let double_area: f32 = data[..caps * 6]
+        .as_chunks::<6>()
+        .0
+        .iter()
+        .map(|t| {
+            let area = (t[2] - t[0]) * (t[5] - t[1]) - (t[3] - t[1]) * (t[4] - t[0]);
+            assert!(area > 0.);
+            area
+        })
+        .sum();
+    assert_eq!(double_area, 1.5);
+    let edges = &data[caps * 6..caps * 6 + 32];
+    assert_eq!(
+        edges
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|t| t[0] * t[3] - t[1] * t[2])
+            .sum::<f32>(),
+        double_area
+    );
+    assert_eq!(&data[data.len() - 4..], &[0., 0., 1., 1.]);
+    assert_eq!(engine.mesh(query), (report, data));
+    engine
+        .report(json!({"id":3,"op":"frame","cell":"TOP","window":[0,0,16,16],"dbu_per_pixel":1.0}));
 }

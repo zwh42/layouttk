@@ -6,7 +6,7 @@
 
 ## 生成并读回 OASIS
 
-在 layouttk 0.12.0 中调用 `generation.generate(spec, *, image=None, output=None, input_sha256=None, limit=1_000_000, oas_budget_bytes=536870912)`。返回值是根据 OASIS 字节重新解码的独立 `Layout` 和可转为 JSON 的报告。修改返回的版图不会改变报告或文件。
+在 layouttk 0.13.0 中调用 `generation.generate(spec, *, image=None, output=None, input_sha256=None, limit=1_000_000, oas_budget_bytes=536870912)`。返回值是根据 OASIS 字节重新解码的独立 `Layout` 和可转为 JSON 的报告。修改返回的版图不会改变报告或文件。
 
 ```python
 from layouttk import generation
@@ -27,6 +27,12 @@ assert saved["sha256"] == preview["sha256"]
 
 省略 `output` 可预演。可选输入摘要覆盖规范化的设计与图片原始字节。只允许新建 `.oas` 或 `.oasis` 文件。`limit` 分别约束非根放置次数和放置后的图形与文字总数，`oas_budget_bytes` 约束读回时保留的数据量。可从 `generation.LIMITS` 读取默认值和输入上限。Rust 端启用 `generation` 特性后，使用 `layouttk::generation::Request` 的 `from_prompt` 或 `from_json`，调用 `generate` 后检查 `report()`，用 `save_new` 将同一份字节写入新文件。
 
+## 用 Python 查看 3D 层叠
+
+`write_viewer_3d(layout, path=None, *, cell=None, window=None, layers=None, stack=None, tolerance_dbu=0.25, limit=100_000, lyp=None, lyp_sha256=None)`
+
+传入 `Layout` 或 `SvgClipIndex` 快照。省略 `path` 可预演，也可以提供新的 `.html` 路径。默认使用唯一的顶层单元和所选实体的紧包围盒。`window` 使用两个整数 DBU 角点，`layers` 使用数值层号组合。可选的 `stack` 列表中，每个字典有 `layer`、`bottom_nm` 和 `thickness_nm`。返回报告含 `cell`、`window`、`dbu_nm`、`layers`、`stack`、`shapes`、`vertices`、`triangles`、`size_bytes`，使用图层配置时也返回 `lyp_sha256`。层高仅作示意时 `stack` 为 `None`。详见[可运行示例](viewer-3d.md)。
+
 ## 按需读取 SVG 所用图层
 
 `scan_layers(path, *, budget_bytes=536870912)` 返回字典，字段为 `format`、`dbu_nm`、`cells`、`top_cells`、`references` 和 `layers`。各行包含 `number`、`datatype`、`shapes`、`texts`。重复记录按一条计算。其他层同样经过解析校验。最多统计 100,000 个不同层对。
@@ -45,7 +51,7 @@ report = write_svg_clip(index, "selected.svg", cell="EBeam_LukasChrostowski_MZI"
 assert (report["paths"], report["labels"], report["hidden_labels"]) == (32, 8, 4)
 ```
 
-## 0.12.0 窗口导图和改点
+## 0.13.0 窗口导图和改点
 
 [两份版图实例](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)给出可运行代码和独立核验方法。
 

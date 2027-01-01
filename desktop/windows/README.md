@@ -8,6 +8,10 @@ Choose **English / 中文** at the bottom right to switch between the system def
 
 可在右下角切换简体中文、英文或跟随系统。切换时保留当前选择和未保存的修改，安装程序沿用 Windows 的语言。
 
+In layouttk 0.13.0, **3D** (Ctrl+4) opens the current window and visible layers directly in WPF Viewport3D. WPF uses the available rendering tier. Mesh construction runs in the background and camera changes reuse frozen geometry. Press **X** to cut. To share the original visible geometry, choose **Export 3D HTML…** under More in the main window. [Controls and limits](../../docs/en/viewer-3d.md)
+
+按 Ctrl+4 在原生窗口中查看当前可见图层，按 X 剖切。Windows 使用 WPF Viewport3D，后台生成网格，切换视角时复用。在主窗口选择**导出 3D HTML…** 可另存离线网页。[中文操作说明](../../docs/zh-CN/viewer-3d.md)
+
 ## Build and run
 
 On Windows x64 install the .NET 10 SDK, Rust 1.95+ with the MSVC toolchain and
@@ -26,7 +30,7 @@ The samples include a SKY130 inverter and the [SiEPIC openEBL interferometer](..
 
 Press Ctrl+Shift+L for a stored layer count and read-only selection. Choose one or more numeric pairs before exporting a window with Ctrl+3 or Ctrl+J. A full open is required to edit or verify a file.
 
-## Install and edit with layouttk 0.12.0
+## Install and edit with layouttk 0.13.0
 
 The per-user setup program installs the self-contained application under LocalAppData. Uninstall an existing copy of this version first, or extract the portable ZIP and run `Layouttk.exe`. The installer has no publisher signature. Remove the installer build using the Start menu or Windows Settings. The uninstaller deletes the packaged files. Save layouts in a separate folder. Use Python 3.11+ and NSIS 3 (with `makensis` on PATH) to package the output of the build above.
 

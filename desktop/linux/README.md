@@ -30,7 +30,11 @@ Preview labels may be shortened or suppressed to avoid overlap. Dashed outlines 
 
 Press Ctrl+Shift+L for a stored layer count and read-only selection. Choose one or more numeric pairs before exporting a window with Ctrl+3 or Ctrl+J. A full open is required to edit or verify a file.
 
-## Edit and deliver from layouttk 0.12.0
+In layouttk 0.13.0, **3D** (Ctrl+4) opens the current window and visible layers directly in Gtk.GLArea. The 3D view uses desktop OpenGL 3.3 and GTK’s libepoxy. Mesa software rendering is supported. Without a suitable context the 2D app and offline export remain available. Press **X** to cut. To share the original visible geometry, choose **Export 3D HTML…** under More (GTK 4) or File (GTK 3) in the main window. [Controls and limits](../../docs/en/viewer-3d.md)
+
+按 Ctrl+4 在原生窗口中查看当前可见图层，按 X 剖切。Linux 使用 GTK GLArea 和 OpenGL 3.3。驱动不可用时仍可查看二维版图和导出网页。在主窗口选择**导出 3D HTML…** 可另存离线网页。[中文操作说明](../../docs/zh-CN/viewer-3d.md)
+
+## Edit and deliver from layouttk 0.13.0
 
 | Task | Interaction |
 | --- | --- |
@@ -76,6 +80,10 @@ done
 ```
 
 ## Enterprise Linux 8 x86_64 (GTK 3)
+
+Use Ctrl+4 for native 3D (OpenGL 3.3 with libepoxy) and X for a cut. Heights are illustrative. File → Export 3D HTML… creates a separate offline file.
+
+按 Ctrl+4 打开原生 3D 视图（OpenGL 3.3 和 libepoxy），按 X 剖切。默认层高仅作示意。选择“文件 → 导出 3D HTML…”另存离线网页。
 
 Use the separate `layouttk-desktop-linux-el8-x86_64.tar.gz` archive on RHEL 8
 or a compatible desktop. Extract the directory and keep all files together.

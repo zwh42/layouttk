@@ -1,16 +1,15 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zwh42/layouttk/v0.12.0/brand/lockup-dark.png">
-    <img src="https://raw.githubusercontent.com/zwh42/layouttk/v0.12.0/brand/lockup-light.png" width="320" alt="layouttk">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zwh42/layouttk/v0.13.0/brand/lockup-dark.png">
+    <img src="https://raw.githubusercontent.com/zwh42/layouttk/v0.13.0/brand/lockup-light.png" width="250" alt="layouttk">
   </picture>
 </h1>
-<p align="center"><strong>芯片、掩模与光子器件的 GDSII / OASIS 版图工具</strong></p>
 <p align="center">
-  <a href="README.md">English</a> · <strong>简体中文</strong> ·
+  <strong>芯片、掩模与光子器件的 GDSII / OASIS 版图工具</strong><br>
+  <a href="README.md">English</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/">中文手册</a> ·
-  <a href="https://github.com/zwh42/layouttk/releases/tag/v0.12.0">下载 0.12.0</a> ·
   <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/gallery.html">示例集</a> ·
-  <a href="https://layouttk.readthedocs.io/en/latest/zh-CN/roadmap.html">路线图</a>
+  <a href="https://github.com/zwh42/layouttk/releases/tag/v0.13.0">下载</a>
 </p>
 <p align="center">
   <a href="https://pypi.org/project/layouttk/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/layouttk?logo=pypi&amp;logoColor=white"></a>
@@ -18,40 +17,86 @@
   <a href="https://github.com/zwh42/layouttk/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/zwh42/layouttk/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
-**layouttk** 用于打开 GDSII 和 OASIS 版图，量测放置后的几何，修改多边形顶点，核对版本差异。原生桌面应用、Python、命令行和 Agent 工具共用 Rust 内核，坐标使用整数数据库单位（DBU）。
+<p align="center">
+  <a href="https://layouttk.readthedocs.io/en/latest/asap7-3d.html"><img src="docs/images/viewer-3d-zh.png" alt="macOS 原生 Metal 视图中的 ASAP7 触发器，九层图形展开显示，右侧可逐层调整高度" width="100%"></a>
+  <br>
+  <a href="https://layouttk.readthedocs.io/en/latest/asap7-3d.html"><strong>打开网页版交互示例</strong></a> · <sub>上图为 macOS 原生窗口 · ASAP7 触发器 · 9 层 · 185 个图形 · 示意层高</sub>
+</p>
 
-[桌面操作](#gui) · [安装 Python 库或 CLI](#installation) · [第一个版图示例](#first-layout) · [自动化与 MCP](#automation) · [行业调研](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/industry-workflows.md)
+<p align="center">
+  <a href="#viewer-3d">3D 视图</a> · <a href="#gui">桌面应用</a> · <a href="#installation">安装</a> · <a href="#first-layout">快速入门</a> · <a href="#automation">自动化</a>
+</p>
+
+构建层级版图，量测放置后的图形，核对两版文件的差异。桌面应用、Python、命令行和 MCP 共用 Rust 内核，以整数数据库单位（DBU）保存坐标。
+
+<a name="viewer-3d"></a>
+
+## 查看 3D 版图
+
+**原生桌面。** 打开版图，选好可见图层。macOS 按 **⌘4**，Windows 和 Linux 按 **Ctrl+4**。拖动旋转，点选图形定位图层，按 **X** 剖切。三端分别用 Metal、WPF 3D 和 GTK OpenGL 渲染当前窗口，无需 WebView，也不生成临时 HTML。[操作及限制](docs/zh-CN/viewer-3d.md) · [性能实测](desktop/benchmark.md#native-3d)
+
+**离线网页。** 在主窗口选择**导出 3D HTML…**，或在仓库根目录使用[独立 CLI](#installation) 运行下方命令。用浏览器打开 `inverter.html`，可画斜线剖切、导入层高表或保存 PNG。
+
+```sh
+layouttk view 3d tests/fixtures/public_layouts/sky130-inv.gds inverter.html
+```
+
+换成自己的文件时，用 `layouttk view 3d chip.oas chip.html --cell TOP`。默认高度仅作示意，可[指定以纳米为单位的层高](docs/zh-CN/viewer-3d.md)。仓库中的[交互示例](docs/en/_extra/asap7-3d.html)也可离线打开。
+
+<details>
+<summary>复现九层触发器视图，查看剖面</summary>
+
+```sh
+layouttk view 3d tests/fixtures/public_layouts/asap7-stdcell.gds.gz asap7.html \
+  --cell DFFHQNx3_ASAP7_75t_R --layer 2/0 --layer 7/0 --layer 10/0 --layer 16/0 \
+  --layer 17/0 --layer 18/0 --layer 19/0 --layer 20/0 --layer 21/0
+```
+
+![在 Y = 540 DBU 处剖切触发器](docs/images/viewer-3d-section-zh.png)
+
+选择 **剖切 → Y**，将位置设为 `540` DBU。**PNG** 保存当前画面，**HTML** 保存导出时的所有图层，包含后来在网页里隐藏的层。[ASAP7 来源和 BSD 许可证](https://github.com/zwh42/layouttk/blob/main/tests/fixtures/public_layouts/README.md)。
+
+</details>
 
 <a name="gui"></a>
 
 ## 在桌面上审图、改点
 
-**体验桌面版。** 启动页可切换简体中文和英文。打开干涉仪，框选导出多层 SVG。也可以打开反相器，选择多边形后按 **Q** 修改顶点。[安装与快捷键](https://layouttk.readthedocs.io/en/latest/zh-CN/desktop.html)
+在启动页选择简体中文或英文。两个内置示例可以直接上手。
 
-**离线审图。** 运行 `layouttk view html chip.oas review.html --cell TOP`，在浏览器中打开网页。按 **R** 框选后可复制 DBU 坐标或 [MCP 参数](docs/zh-CN/agents.md)。隐藏的图层仍保留在 HTML 中。若只想分享选区，请发送裁好的 SVG。
+| 想做什么 | 如何操作 |
+| --- | --- |
+| 分享局部图形 | 打开 SiEPIC 干涉仪，筛选 `1/0 1/10 1/99`，用**框选 SVG** 拖出选区。 |
+| 修改顶点 | 打开 SKY130 反相器，选中多边形，按 **Q** 修改坐标并另存副本。 |
+| 打开大文件 | 按 **⌘⇧L** 或 **Ctrl+Shift+L** 扫描文件，只读打开选定图层。 |
 
-**layouttk 0.12.0** · [安装与使用](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/desktop.rst) · [复现三个操作](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)
-
-![打开三个图层，在硅光分光器上框选 55 乘 30 微米的 SVG](https://raw.githubusercontent.com/zwh42/layouttk/v0.12.0/docs/images/svg-clip-desktop-zh.png)
-
-**给同事看一个局部。** 打开 SiEPIC 干涉仪，在图层搜索框输入 `1/0 1/10 1/99` 并按回车。选 **框选 SVG**，拖出一个矩形。也可按 ⌘J 或 Ctrl+J 粘贴精确窗口坐标。[导出的 SVG](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/splitter.svg) 在同一坐标系下保留分层。附上 [KLayout 图层表](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/ports.lyp) 和 [DBU 窗口](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/review.json)，接收方就能复现这张图。
-
-**只改一个顶点。** 打开反相器示例，按 **Q**，点击带编号的点，修改 X 或 Y，再保存副本。**P** 逐点绘制，**空格** 轮换重叠图形，**Delete** 删除选中记录。选择「所有实例」会同时改动共享定义的每个放置。查看[坐标编辑器](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/images/polygon-editor-zh.png)和[移动 10 nm 后的核验记录](https://github.com/zwh42/layouttk/blob/main/docs/downloads/vertex/review.json)。
-
-**同一个器件放了两次，只改其中一个。** 从顶层点选要改的多边形，按 **Q**，保留[仅此处](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/images/instance-editor-zh.png)。在 SiEPIC 样例里，程序只复制一个分光器单元。用 KLayout [逐层核对结果](https://github.com/zwh42/layouttk/blob/main/docs/downloads/instance/review.json)，另一个分光器保持不变。
-
-**大文件先选层。** 按 **Cmd+Shift+L** 或 **Ctrl+Shift+L** 统计存储的图形和文字，选中所需层对后只读打开。在 M4 上测试一份 1 GiB 的合成 GDSII 文件，扫描和打开 67/0 层的中位时间各为 1.54 秒，三轮测得的引擎峰值内存均低于 20 MiB。 [方法与记录](https://github.com/zwh42/layouttk/blob/v0.12.0/desktop/benchmark.md)
+**layouttk 0.13.0** · [安装与使用](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/desktop.rst) · [复现三个操作](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)
 
 | 系统 | 桌面下载 |
 | --- | --- |
-| macOS 15+ · Apple silicon / Intel | [DMG](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-macos-universal.dmg) · [PKG](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-macos-universal.pkg) · [ZIP](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-macos-universal.zip) |
-| Windows x64 | [安装程序](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-windows-x64-setup.exe) · [便携 ZIP](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-windows-x64.zip) |
-| Ubuntu 24.04 · GTK 4 | [DEB x86_64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop_0.12.0-1_amd64.deb) · [DEB ARM64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop_0.12.0-1_arm64.deb) · [tar.gz x86_64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-x86_64.tar.gz) · [tar.gz ARM64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-aarch64.tar.gz) |
-| Enterprise Linux 8 · GTK 3 | [RPM x86_64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-0.12.0-1.el8.x86_64.rpm) · [tar.gz EL8](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-el8-x86_64.tar.gz) |
+| macOS 15+ · Apple silicon / Intel | [DMG](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-macos-universal.dmg) · [PKG](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-macos-universal.pkg) · [ZIP](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-macos-universal.zip) |
+| Windows x64 | [安装程序](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-windows-x64-setup.exe) · [便携 ZIP](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-windows-x64.zip) |
+| Ubuntu 24.04 · GTK 4 | [DEB x86_64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop_0.13.0-1_amd64.deb) · [DEB ARM64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop_0.13.0-1_arm64.deb) · [tar.gz x86_64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-x86_64.tar.gz) · [tar.gz ARM64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-aarch64.tar.gz) |
+| Enterprise Linux 8 · GTK 3 | [RPM x86_64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-0.13.0-1.el8.x86_64.rpm) · [tar.gz EL8](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-el8-x86_64.tar.gz) |
 
-[完整离线包](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-offline.zip) · [SHA256SUMS](https://github.com/zwh42/layouttk/releases/download/v0.12.0/SHA256SUMS) · 安装包没有发行者签名或 Apple 公证。请核对摘要，并按所在组织的安装要求操作。
+[完整离线包](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-offline.zip) · [SHA256SUMS](https://github.com/zwh42/layouttk/releases/download/v0.13.0/SHA256SUMS) · 安装包没有发行者签名或 Apple 公证。请核对摘要，并按所在组织的安装要求操作。
 
-![macOS 上的 layouttk 显示 SiEPIC 干涉仪，左右分别是单元与图层列表和选中波导的实例信息](https://raw.githubusercontent.com/zwh42/layouttk/v0.12.0/docs/images/desktop-macos-zh.png)
+<details>
+<summary>桌面截图、离线二维审图与修改核验</summary>
+
+![打开三个图层，在硅光分光器上框选 55 乘 30 微米的 SVG](https://raw.githubusercontent.com/zwh42/layouttk/v0.13.0/docs/images/svg-clip-desktop-zh.png)
+
+**给同事看一个局部。** 打开 SiEPIC 干涉仪，在图层搜索框输入 `1/0 1/10 1/99` 并按回车。选 **框选 SVG**，拖出一个矩形。也可按 ⌘J 或 Ctrl+J 粘贴精确窗口坐标。[导出的 SVG](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/splitter.svg) 在同一坐标系下保留分层。附上 [KLayout 图层表](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/ports.lyp) 和 [DBU 窗口](https://github.com/zwh42/layouttk/blob/main/docs/downloads/splitter/review.json)，接收方就能复现这张图。
+
+**只改一个顶点。** 打开反相器示例，按 **Q**，点击带编号的点，修改 X 或 Y，再保存副本。**P** 逐点绘制，**空格** 轮换重叠图形，**Delete** 删除选中记录。选择「所有实例」会同时改动共享定义的每个放置。查看[坐标编辑器](https://github.com/zwh42/layouttk/blob/v0.13.0/docs/images/polygon-editor-zh.png)和[移动 10 nm 后的核验记录](https://github.com/zwh42/layouttk/blob/main/docs/downloads/vertex/review.json)。
+
+**同一个器件放了两次，只改其中一个。** 从顶层点选要改的多边形，按 **Q**，保留[仅此处](https://github.com/zwh42/layouttk/blob/v0.13.0/docs/images/instance-editor-zh.png)。在 SiEPIC 样例里，程序只复制一个分光器单元。用 KLayout [逐层核对结果](https://github.com/zwh42/layouttk/blob/main/docs/downloads/instance/review.json)，另一个分光器保持不变。
+
+**大文件先选层。** 按 **Cmd+Shift+L** 或 **Ctrl+Shift+L** 统计存储的图形和文字，选中所需层对后只读打开。在 M4 上测试一份 1 GiB 的合成 GDSII 文件，扫描和打开 67/0 层的中位时间各为 1.54 秒，三轮测得的引擎峰值内存均低于 20 MiB。 [方法与记录](https://github.com/zwh42/layouttk/blob/v0.13.0/desktop/benchmark.md)
+
+**离线审图。** 运行 `layouttk view html chip.oas review.html --cell TOP`，在浏览器中打开网页。按 **R** 框选后可复制 DBU 坐标或 [MCP 参数](docs/zh-CN/agents.md)。隐藏的图层仍保留在 HTML 中。若只想分享选区，请发送裁好的 SVG。
+
+![macOS 上的 layouttk 显示 SiEPIC 干涉仪，左右分别是单元与图层列表和选中波导的实例信息](https://raw.githubusercontent.com/zwh42/layouttk/v0.13.0/docs/images/desktop-macos-zh.png)
 
 **试着追溯一条波导。** 打开随附的 `openebl-mzi.oas`，只显示 `1/0` 层，点选上方折返的波导。右侧面板列出单元名、实例路径，以及图形在单元内和放置后的两组坐标范围。切换到量尺工具即可测量间距。
 
@@ -59,28 +104,36 @@
 
 请完整解压桌面包，保留随附的本地引擎，无需另装 CLI。常规 Linux 包使用 GTK 4.10+，EL8 包使用 GTK 3。[安装依赖、快捷键与版本比较](https://layouttk.readthedocs.io/en/latest/zh-CN/desktop.html)
 
+[行业调研与设计取舍](docs/zh-CN/industry-workflows.md)
+
+</details>
+
 <a name="installation"></a>
 
 ## 安装 Python 库、CLI、Rust 库或 MCP
 
-从 [GitHub Release](https://github.com/zwh42/layouttk/releases/tag/v0.12.0) 获取 **0.12.0**。独立 CLI 无需安装 Python、Node.js、KLayout 或 Homebrew 库。Linux 使用静态 musl，Windows 静态链接 C 运行库，macOS 使用系统库。页首 PyPI 和 crates.io 徽章分别显示对应软件源的版本。
+从 [GitHub Release](https://github.com/zwh42/layouttk/releases/tag/v0.13.0) 获取 **0.13.0**。独立 CLI 无需安装 Python、Node.js、KLayout 或 Homebrew 库。Linux 使用静态 musl，Windows 静态链接 C 运行库，macOS 使用系统库。
+
+<details>
+<summary>按平台选择 0.13.0 安装包与安装命令</summary>
 
 | 用途 | 安装命令或下载链接 |
 | --- | --- |
-| [Python 库](https://github.com/zwh42/layouttk/releases/tag/v0.12.0) | `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"`，支持 CPython 3.11 及以上版本。核心几何运算与文件读写无需第三方 Python 依赖。 |
-| [独立命令行工具](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | [macOS arm64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-aarch64-apple-darwin.tar.gz) · [macOS Intel](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-x86_64-apple-darwin.tar.gz) · [Windows x64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-x86_64-unknown-linux-musl.tar.gz) · [Linux ARM64](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-aarch64-unknown-linux-musl.tar.gz) |
-| [npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.tgz) | Node.js 18+ · `npm install -g ./layouttk-0.12.0.tgz` |
-| [Rust 库](https://github.com/zwh42/layouttk/tree/v0.12.0) | 用 `cargo add layouttk --git https://github.com/zwh42/layouttk --tag v0.12.0` 添加依赖，或用 `cargo install --git https://github.com/zwh42/layouttk --tag v0.12.0 --locked layouttk` 安装 CLI。需要 Rust 1.95 及以上版本。 |
-| [MCP & Skill](https://layouttk.readthedocs.io/en/latest/zh-CN/agents.html) | `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"` · [MCPB](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.mcpb) · [Skill ZIP](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-agent-examples.zip) |
+| [Python 库](https://pypi.org/project/layouttk/0.13.0/) | `python -m pip install "layouttk==0.13.0"`，支持 CPython 3.11 及以上版本。核心几何运算与文件读写无需第三方 Python 依赖。 |
+| [独立命令行工具](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html) | [macOS arm64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-aarch64-apple-darwin.tar.gz) · [macOS Intel](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-x86_64-apple-darwin.tar.gz) · [Windows x64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-x86_64-pc-windows-msvc.zip) · [Linux x86_64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-x86_64-unknown-linux-musl.tar.gz) · [Linux ARM64](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-aarch64-unknown-linux-musl.tar.gz) |
+| [npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0.tgz) | Node.js 18+ · `npm install -g ./layouttk-0.13.0.tgz` |
+| [Rust 库](https://crates.io/crates/layouttk/0.13.0) | 用 `cargo add layouttk@0.13.0` 添加依赖，或用 `cargo install layouttk --version 0.13.0 --locked` 安装 CLI。需要 Rust 1.95 及以上版本。 |
+| [MCP & Skill](https://layouttk.readthedocs.io/en/latest/zh-CN/agents.html) | `python -m pip install "layouttk[mcp]==0.13.0"` · [MCPB](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0.mcpb) · [Skill ZIP](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-agent-examples.zip) |
+
+</details>
 
 <details>
 <summary>Python 可选依赖、Homebrew、离线安装与源码构建</summary>
 
-- 数组运算可安装 `layouttk[numpy]`，张量运算可安装 `layouttk[torch]`。图像工作流用 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[image]==0.12.0"` 安装 NumPy 和 Pillow。
+- 数组运算可安装 `layouttk[numpy]`，张量运算可安装 `layouttk[torch]`。图像工作流用 `python -m pip install "layouttk[image]==0.13.0"` 安装 NumPy 和 Pillow。
 - 在 macOS 或 Linux（x86_64 和 ARM64）上使用 Homebrew 时，先运行 `brew tap zwh42/layouttk https://github.com/zwh42/layouttk`，再运行 `brew install zwh42/layouttk/layouttk`。
-- 从 [GitHub Release](https://github.com/zwh42/layouttk/releases/tag/v0.12.0) 下载 macOS（ARM64 或 x86_64）、Linux（ARM64 或 x86_64，glibc 2.28+）或 Windows x64 的 wheel。用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。
+- 从 [GitHub Release](https://github.com/zwh42/layouttk/releases/tag/v0.13.0) 下载 macOS（ARM64 或 x86_64）、Linux（ARM64 或 x86_64，glibc 2.28+）或 Windows x64 的 wheel。用 `python -m pip install --no-index --no-deps PATH_TO_WHEEL.whl` 离线安装。
 - Linux x86_64 静态 CLI 面向 Linux 3.2 及以上版本，无需 AVX 或 AVX2。CLI 压缩包内含中英文指南、命令参数说明和 Agent Skill。
-- 在仓库根目录运行 `cargo install --locked --path .` 构建 CLI，运行 `python -m pip install .` 构建 Python 库。
 
 </details>
 
@@ -146,6 +199,7 @@ python examples/test_patterns/line_space.py work/lines --variants
 | 创建图形与组合图层 | `create`、`edit`、`boolean` | `shapes`、`templates`、`FlexPath`、`RobustPath`、`Region` |
 | 与数值计算程序交换多边形 | `query polygons --placed` | `PolygonBatch.from_layout()`、`PolygonBatch.from_region()` |
 | 渲染窗口或导出预览 | `raster png`、`view html` | `raster.to_mask()`、`raster.write_png()`、`to_svg()`、`write_viewer()` |
+| 查看层高与截面 | `view 3d` | `write_viewer_3d()` |
 
 处理大文件时，`inventory` 直接扫描记录，无需构造全部几何对象。`clip` 通过两遍扫描跳过窗口外的阵列区块。参见[筛层基准](docs/benchmarks.md)和[一亿次放置的视窗测试](desktop/benchmark.md)。
 
@@ -249,7 +303,7 @@ fn extract() -> layouttk::Result<()> {
 }
 ```
 
-`layouttk::file_workflows::{inventory, verify, clip_file}` 提供文件扫描、交付核验和两遍扫描裁片功能。[Rust API 源码](https://github.com/zwh42/layouttk/tree/v0.12.0/src)
+`layouttk::file_workflows::{inventory, verify, clip_file}` 提供文件扫描、交付核验和两遍扫描裁片功能。[Rust API](https://docs.rs/layouttk/0.13.0/layouttk/)
 
 </details>
 
@@ -257,7 +311,7 @@ fn extract() -> layouttk::Result<()> {
 
 ## 用文字或图片生成 OASIS 阵列
 
-使用 0.12.0 发行包中的独立 CLI。第一条命令预演 6 个矩形，第二条将一条紧凑阵列引用写入新文件，第三条预演自己提供的 PNG。
+使用 0.13.0 发行包中的独立 CLI。第一条命令预演 6 个矩形，第二条将一条紧凑阵列引用写入新文件，第三条预演自己提供的 PNG。
 
 ```sh
 layouttk generate --prompt '在 7/0 层生成 3 列 2 行矩形阵列，尺寸 80×40 nm，周期 200×120 nm'
@@ -271,7 +325,7 @@ layouttk generate --image logo.png --prompt '在 67/20 层生成图片，像素 
 
 运行 `layouttk-skill install .agents/skills` 安装新项目的 Skill。装好 MCP 依赖后，用 `layouttk-mcp --root review --print-config` 为已有目录生成只读客户端配置。先读 `layouttk://session`。处理已有版图时先用 `layout_scan` 扫描。使用 `layout_svg` 预演导图，`layout_clip` 预演版图裁片，`layout_markers` 定位 KLayout 标记，`layout_polygon` 读取改动前的顶点。导出编辑副本需启用输出目录，向 `layout_export` 提供核对过的输入摘要和新文件名。[仓库 Skill](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk) · [带独立读回的 MCP 示例](https://github.com/zwh42/layouttk/blob/main/examples/public_layouts/polygon_edit.py)
 
-需要用 `layout_drc` 检查几何规则时，在服务所在环境运行 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp,drc]==0.12.0"`，再重启 Python 服务。[MCPB 0.12.0 扩展](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.mcpb)使用基础 MCP 依赖，预演裁图与读取 KLayout 标记均可直接使用。
+需要用 `layout_drc` 检查几何规则时，在服务所在环境运行 `python -m pip install "layouttk[mcp,drc]==0.13.0"`，再重启 Python 服务。[MCPB 0.13.0 扩展](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0.mcpb)使用基础 MCP 依赖，预演裁图与读取 KLayout 标记均可直接使用。
 
 用 `--format json` 获取结构化 CLI 结果，或用 `layouttk batch job.jsonl` 按顺序执行多个任务。运行 `layouttk describe --json query bounds` 和 `layouttk guide --lang zh-CN` 离线查看参数和指南。
 
@@ -285,7 +339,7 @@ layouttk generate --image logo.png --prompt '在 67/20 层生成图片，像素 
 
 迁移 gdspy 或 gdstk 脚本时，请核对单位、角度约定和取整规则。用 KLayout 独立读回输出文件，分别检查标签、属性、实例位置和填充几何。
 
-[工具对比](https://layouttk.readthedocs.io/en/latest/zh-CN/alternatives.html) · [gdspy 功能对照](docs/gdspy-coverage.md) · [硅光交付](docs/zh-CN/silicon-photonics.md) · [三平台验证](docs/ci.md) · [发布流程](docs/releasing.md)
+[工具对比](https://layouttk.readthedocs.io/en/latest/zh-CN/alternatives.html) · [gdspy 功能对照](docs/gdspy-coverage.md) · [硅光交付](docs/zh-CN/silicon-photonics.md) · [三平台验证](docs/ci.md) · [发布流程](docs/releasing.md) · [路线图](https://layouttk.readthedocs.io/en/latest/zh-CN/roadmap.html)
 
 <details>
 <summary>格式覆盖范围与技术边界</summary>
@@ -300,5 +354,7 @@ layouttk generate --image logo.png --prompt '在 67/20 层生成图片，像素 
 </details>
 
 ## 许可证与致谢
+
+3D 视图的图层控制和剖切交互参考了 [LithoView](https://github.com/AuroralDiffraction/LithoView-GDS-Renderer)。网格由 layouttk 的 Rust 几何内核生成。
 
 项目使用 [MIT 许可证](LICENSE)。设计致敬 **Lucas H. Gabrielli 及 [gdspy](https://github.com/heitzmann/gdspy) / [gdstk](https://github.com/heitzmann/gdstk) 贡献者**（矢量字体派生自 `gdspy.Text`，Hobby 样条参考 `gdspy` 方程），以及 **Matthias Köfferlein 与 [KLayout](https://www.klayout.de/doc/programming/database_api.html) 社区**（图层、层级查询、区域运算接口与独立读回验证）。[Attribution](NOTICE) · [Third-party licenses](THIRD-PARTY-LICENSES.txt)

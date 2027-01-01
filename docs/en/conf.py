@@ -33,6 +33,11 @@ DEFAULT_OG_IMAGE_ALT_EN = "layouttk for GDSII and OASIS layout design and inspec
 DEFAULT_OG_IMAGE_ALT_ZH = "layouttk 芯片与光子版图设计和审图工具"
 
 PAGE_OG_IMAGES = {
+    "viewer-3d": (
+        RAW_BASE + "docs/images/viewer-3d.png",
+        "Nine layers of an ASAP7 flip-flop in the layouttk 3D viewer",
+        "layouttk 3D 视图中的九层 ASAP7 触发器",
+    ),
     "raster-images": (
         RAW_BASE + ".agents/skills/layouttk/assets/mona-lisa/mona-lisa-klayout.png",
         "Binary NumPy image converted to OASIS with layouttk and opened in KLayout",
@@ -56,6 +61,7 @@ PAGE_OG_IMAGES = {
 }
 
 DESCRIPTIONS = {
+    "viewer-3d": "Inspect GDSII or OASIS in native 3D, isolate layers, edit heights in nm and cut at an integer DBU coordinate. Export an offline HTML model to share.",
     "desktop": "Select layers, drag an SVG clip, edit polygon coordinates with Q and open KLayout markers on macOS, Windows and Linux.",
     "layout-exchange": "Clip a photonic splitter to SVG, isolate one placement, edit a SKY130 vertex and check both edits with KLayout. Follow the same samples through desktop, CLI, Python and MCP.",
     "industry-workflows": "Compare layout viewing, editing, conversion and handoff tasks using tool manuals, KLayout source code and practitioner reports.",
@@ -84,6 +90,7 @@ DESCRIPTIONS = {
     "upstream-research-and-roadmap": "Read the initial layouttk milestones and the gdspy, gdstk, and KLayout evidence behind its file and geometry behavior.",
 }
 CHINESE_DESCRIPTIONS = {
+    "viewer-3d": "在原生 3D 窗口中查看 GDSII 或 OASIS，隔离图层、调整纳米层高、在整数 DBU 坐标处剖切，也可导出离线网页。",
     "desktop": "用 macOS、Windows 和 Linux 原生桌面工具框选多层 SVG、用 Q 修改多边形坐标、定位 KLayout 标记并另存版图。",
     "layout-exchange": "用两份公开版图框选 SVG、单独修改一个分光器、编辑 SKY130 的顶点，并用 KLayout 逐层核对差异。",
     "industry-workflows": "对照产业软件、工程师论坛和 KLayout 源码，了解 GDSII、OASIS 审图、改点、转换和交付的风险与验收标准。",
@@ -113,7 +120,7 @@ ALTERNATIVES_FAQS_EN = [
     ),
     (
         "How does layouttk differ from KLayout?",
-        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.12.0 provides a bilingual desktop editor, multilayer SVG clips and offline HTML review. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
+        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.13.0 provides native 3D inspection, a bilingual desktop editor, multilayer SVG clips and offline HTML review. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
     ),
     (
         "How do I convert OASIS to GDSII without silent data loss?",
@@ -140,7 +147,7 @@ ALTERNATIVES_FAQS_ZH = [
     ),
     (
         "layouttk 和 KLayout 有什么区别？可以一起用吗？",
-        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.12.0 提供双语桌面编辑器，支持框选导出多层 SVG 和离线 HTML 审图。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
+        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.13.0 提供双语桌面编辑器，支持原生 3D 审图、框选导出多层 SVG 和离线 HTML 审图。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
     ),
     (
         "如何把 OASIS 无损转换为 GDSII，避免静默丢数据？",
@@ -170,6 +177,21 @@ def use_local_guide_links(app, docname, source):
     source[0] = GUIDE_LINK.sub(lambda m: f"]({m[1].replace('_', '-')}.md)", source[0])
     source[0] = source[0].replace(f"]({VISUAL_WORKFLOWS})", "](python-visual-workflows.rst)")
     source[0] = source[0].replace("](https://layouttk.readthedocs.io/en/latest/agents.html)", "](agents.md)")
+    source[0] = source[0].replace("](https://layouttk.readthedocs.io/en/latest/viewer-3d.html)", "](viewer-3d.md)")
+    if docname == "viewer-3d":
+        source[0] = source[0].replace(RAW_BASE + "docs/images/", "../images/")
+
+
+def use_bundled_3d_demo(app, doctree, docname):
+    """Both offline manuals share the HTML file copied from the English extras."""
+    if docname != "viewer-3d" or app.builder.name != "html":
+        return
+    from docutils import nodes
+
+    prefix = "../" if app.config.language == "zh_CN" else ""
+    for link in doctree.findall(nodes.reference):
+        if link.get("refuri") == "https://layouttk.readthedocs.io/en/latest/asap7-3d.html":
+            link["refuri"] = prefix + "asap7-3d.html"
 
 
 def _plain_title(context, pagename, chinese):
@@ -363,5 +385,6 @@ def configure_extra_files(app, config):
 def setup(app):
     app.connect("config-inited", configure_extra_files)
     app.connect("source-read", use_local_guide_links)
+    app.connect("doctree-resolved", use_bundled_3d_demo)
     app.connect("html-page-context", page_metadata)
     app.connect("build-finished", write_sitemap)

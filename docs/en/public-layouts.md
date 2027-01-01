@@ -1,6 +1,6 @@
 # Public layouts and agent workflows
 
-Use these examples to generate an OASIS file from a published standard cell, inspect a silicon-photonics submission, or crop a chip wrapper. The repository includes five small, licensed layout inputs, upstream revisions, SHA-256 hashes, and a KLayout readback test suite. Run the commands from the root of a layouttk checkout. The Python examples require `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"`. Install the standalone CLI or use `cargo install --git https://github.com/zwh42/layouttk --tag v0.12.0 --locked layouttk`. [Fixture provenance and licenses](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts) · [CLI installation](https://layouttk.readthedocs.io/en/latest/command-line.html)
+Use these examples to generate an OASIS file from a published standard cell, inspect a silicon-photonics submission, or crop a chip wrapper. The repository includes five small, licensed layout inputs, upstream revisions, SHA-256 hashes, and a KLayout readback test suite. Run the commands from the root of a layouttk checkout. The Python examples require `python -m pip install "layouttk==0.13.0"`. Install the standalone CLI or use `cargo install layouttk --version 0.13.0 --locked`. [Fixture provenance and licenses](https://github.com/zwh42/layouttk/tree/main/tests/fixtures/public_layouts) · [CLI installation](https://layouttk.readthedocs.io/en/latest/command-line.html)
 
 ```sh
 mkdir -p work

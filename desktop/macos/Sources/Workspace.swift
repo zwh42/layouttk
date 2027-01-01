@@ -25,6 +25,7 @@ final class Workspace {
     var metadata: Inventory?
     var readOnly: Bool { metadata?.readOnly == true }
     var complete: Bool { file != nil && !readOnly && loading == nil }
+    var canView3D: Bool { file != nil && !visible.isEmpty && edits.points.isEmpty && loading == nil }
     var cell = ""
     var cells: [String: Cell] = [:]
     var expanded: Set<[String]> = []
@@ -401,6 +402,31 @@ final class Workspace {
         autoFit = false
         viewport.fit(area, padding: 0.09)
         requestFrame()
+    }
+
+    func view3D(export: Bool = false, using show: @escaping (Mesh3D) throws -> Void = { try View3D.open($0) }) {
+        guard let engine, canView3D else { return }
+        let token = epoch, root = cell, window = viewport.window, layers = Array(visible)
+        let url: URL?
+        do {
+            url = export ? try View3D.destination() : nil
+            guard (!export || url != nil), token == epoch else { return }
+        } catch { self.error = error.localizedDescription; return }
+        loading = localText("Building 3D view…")
+        Task {
+            defer { if token == epoch { loading = nil } }
+            do {
+                if let url {
+                    _ = try await engine.export3D(to: url, cell: root, window: window, layers: layers)
+                    if token == epoch { savedArtifact = url; tool = .inspect }
+                } else {
+                    let mesh = try await engine.mesh3D(cell: root, window: window, layers: layers)
+                    if token == epoch { try show(mesh) }
+                }
+            } catch {
+                if token == epoch { self.error = error.localizedDescription }
+            }
+        }
     }
 
     func exportSVG(window: [Int]) {

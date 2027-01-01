@@ -1,0 +1,9 @@
+{"case": "contacts", "rectangles": 100000, "bytes": 1600000, "open_ms": 1.43, "median_mesh_ms": 64.56, "mesh_ms": [65.82, 64.51, 64.68, 64.56, 64.27], "worker_peak_mib": 117.703}
+{"cell":"TOP","frames":60,"gpu":"Apple M4","gpu_median_ms":7.0799583045300096,"gpu_p95_ms":9.5023749745450914,"height":1000,"msaa":4,"shapes":100000,"width":1600}
+{"cell":"EBeam_LukasChrostowski_MZI","frames":60,"gpu":"Apple M4","gpu_median_ms":1.3752083468716592,"gpu_p95_ms":1.8057083361782134,"height":1000,"msaa":4,"shapes":550,"width":1600}
+{"case": "contacts", "rectangles": 100000, "bytes": 1600000, "open_ms": 1.47, "median_mesh_ms": 65.35, "mesh_ms": [66.88, 64.8, 65.35, 65.92, 64.72], "worker_peak_mib": 117.719}
+{"cell":"TOP","frames":60,"gpu":"Apple M4","gpu_median_ms":7.2942500119097531,"gpu_p95_ms":10.20058331778273,"height":1000,"msaa":4,"shapes":100000,"width":1600}
+{"cell":"EBeam_LukasChrostowski_MZI","frames":60,"gpu":"Apple M4","gpu_median_ms":1.3755416439380497,"gpu_p95_ms":1.7034999909810722,"height":1000,"msaa":4,"shapes":550,"width":1600}
+{"case": "contacts", "rectangles": 100000, "bytes": 1600000, "open_ms": 1.43, "median_mesh_ms": 65.19, "mesh_ms": [66.02, 64.93, 65.19, 65.2, 64.98], "worker_peak_mib": 117.734}
+{"cell":"TOP","frames":60,"gpu":"Apple M4","gpu_median_ms":7.4948958354070783,"gpu_p95_ms":10.024291696026921,"height":1000,"msaa":4,"shapes":100000,"width":1600}
+{"cell":"EBeam_LukasChrostowski_MZI","frames":60,"gpu":"Apple M4","gpu_median_ms":1.3879791658837348,"gpu_p95_ms":1.722208340652287,"height":1000,"msaa":4,"shapes":550,"width":1600}

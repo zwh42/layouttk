@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>layouttk 3D</title>
+<style>/*@styles*/</style>
+</head>
+<body>
+<header>
+  <button id="panel" aria-controls="layers" aria-expanded="true" data-tip="Layer controls">
+    <svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg>
+  </button>
+  <div class="brand"><!--@brand--></div>
+  <h1 dir="auto" id="cell"></h1>
+  <button id="section" aria-pressed="false" data-tip="Cross section (X)">
+    <svg viewBox="0 0 20 20"><path d="m2 6 8-4 8 4-8 4Zm0 4 8 4 8-4M2 14l8 4 8-4"/><path d="M10 0v20" stroke-dasharray="2 2"/></svg>
+    <span data-i18n="Section"></span>
+  </button>
+  <button id="save" data-tip="Save the original HTML with all included layers">
+    <svg viewBox="0 0 20 20"><path d="M3.5 2.5h8l5 5v10h-13zM11 3v5h5M10 9v6m-2.5-2.5L10 15l2.5-2.5"/></svg>
+    <span>HTML</span>
+  </button>
+  <button id="snapshot" data-tip="Save view as PNG">
+    <svg viewBox="0 0 20 20"><path d="M3 12v4.5h14V12M10 2v10m-4-4 4 4 4-4"/></svg>
+    <span>PNG</span>
+  </button>
+  <select id="language" data-tip="Language">
+    <option value="en">English</option><option value="zh-CN">简体中文</option>
+  </select>
+</header>
+<aside id="layers">
+  <section class="settings">
+    <div class="row"><h2 data-i18n="Layer stack"></h2>
+      <input type="file" id="stack-file" hidden accept=".json,application/json">
+      <button id="load-stack" data-tip="Load layer heights from JSON">
+        <svg viewBox="0 0 20 20"><path d="M10 13V2m-4 4 4-4 4 4M3 11v5h14v-5"/></svg>
+      </button>
+      <button id="save-stack" data-tip="Save current layer heights as JSON">
+        <svg viewBox="0 0 20 20"><path d="M3 11v5h14v-5M10 2v10m-4-4 4 4 4-4"/></svg>
+      </button>
+      <button id="reset" data-tip="Restore layers and camera">
+        <svg viewBox="0 0 20 20"><path d="M3 4v5h5M3 9a7 7 0 1 1 2 6"/></svg>
+        <span data-i18n="Reset"></span>
+      </button>
+    </div>
+    <div id="heights" aria-live="polite"></div>
+    <div id="stack-error" role="alert" hidden></div>
+    <label class="slider"><span data-i18n="Explode"></span>
+      <input id="spread" type="range" min="0" max="100" step="1"><output id="gap" for="spread"></output>
+    </label>
+    <label class="slider"><span data-i18n="Z scale"></span>
+      <input id="scale" type="range" min="-3" max="7" step="0.1"><output id="factor" for="scale"></output>
+    </label>
+    <div class="switches">
+      <label><input id="translucent" type="checkbox"><span data-i18n="Translucent"></span></label>
+      <label><input id="grid" type="checkbox" checked><span data-i18n="Grid"></span></label>
+    </div>
+  </section>
+  <div class="row list-title">
+    <h2 data-i18n="Layers"></h2><output id="count"></output>
+    <button id="show" data-i18n="All"></button>
+    <button id="hide" data-i18n="None"></button>
+  </div>
+  <div class="filter">
+    <svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.75"/><path d="m13 13 4 4"/></svg>
+    <input type="search" id="find" spellcheck="false" autocomplete="off" data-tip="Find a layer">
+  </div>
+  <div class="columns"><span data-i18n="Layer / type"></span><span data-i18n="Shapes"></span></div>
+  <div id="rows"><p id="no-match" hidden data-i18n="No matching layers"></p></div>
+  <section id="editor" hidden>
+    <div class="row"><h2 id="selected"></h2>
+      <button id="isolate" data-i18n="Isolate"></button>
+      <button id="close" data-tip="Deselect layer">×</button>
+    </div>
+    <div class="fields">
+      <label><span data-i18n="Bottom (nm)"></span><input id="bottom" type="number" step="any" required></label>
+      <label><span data-i18n="Thickness (nm)"></span><input id="thickness" type="number" step="any" min="0" required></label>
+    </div>
+    <label class="slider"><span data-i18n="Opacity"></span><input id="alpha" type="range" min="5" max="100"><output id="opacity" for="alpha"></output></label>
+  </section>
+  <div class="stats"><span id="shapes"></span><span id="dbu"></span></div>
+</aside>
+<main>
+  <div id="stage">
+    <canvas id="ground" aria-hidden="true"></canvas>
+    <canvas id="scene" tabindex="0" data-tip="Drag to orbit, Shift-drag to pan, scroll to zoom"></canvas>
+    <canvas id="overlay" aria-hidden="true"></canvas>
+    <div class="tools" role="group" data-tip="Camera">
+      <button id="orbit" aria-pressed="true" data-tip="Orbit view (1)">
+        <svg viewBox="0 0 20 20"><path d="m10 1.5 7.5 4.25v8.5L10 18.5l-7.5-4.25v-8.5ZM10 10l7.5-4.25M10 10 2.5 5.75M10 10v8.5"/></svg>3D
+      </button>
+      <button id="top" aria-pressed="false" data-tip="Top view (2)" data-i18n="Top"></button>
+      <button id="front" aria-pressed="false" data-tip="Front view (3)" data-i18n="Front"></button>
+      <div class="divider"></div>
+      <button id="fit" data-tip="Fit view (F)">
+        <svg viewBox="0 0 20 20"><path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4"/><rect x="6.5" y="6.5" width="7" height="7" rx="1"/></svg>
+      </button>
+      <button id="out" data-tip="Zoom out">−</button>
+      <button id="in" data-tip="Zoom in">+</button>
+    </div>
+    <button id="empty" hidden data-i18n="Show all layers"></button>
+    <div id="notice" hidden role="alert"></div>
+    <div id="hint" hidden></div>
+    <div id="line-controls" class="tools" hidden>
+      <span data-i18n="Drag a line on the top view"></span>
+      <button id="cancel-line" data-i18n="Cancel"></button>
+    </div>
+  </div>
+  <section id="profile" hidden>
+    <div class="row">
+      <h2 data-i18n="Cross section"></h2>
+      <button id="x" aria-pressed="true">X</button>
+      <button id="y" aria-pressed="false">Y</button>
+      <button id="oblique" aria-pressed="false" data-tip="Draw a section line at any angle">
+        <svg viewBox="0 0 20 20"><circle cx="4" cy="16" r="2"/><path d="M5.5 14.5l9-9"/><circle cx="16" cy="4" r="2"/></svg>
+      </button>
+      <input id="slice" type="range" min="0" step="1" data-tip="Cut position">
+      <button id="position" data-tip="Enter an exact DBU position"></button>
+      <input id="coordinate" type="text" inputmode="numeric" autocomplete="off" data-tip="Cut position in DBU" hidden>
+      <button id="flip" data-tip="Show the other side">
+        <svg viewBox="0 0 20 20"><path d="M2 7h15l-4-4m5 10H3l4 4"/></svg>
+      </button>
+      <button id="close-section" data-tip="Close section">×</button>
+    </div>
+    <canvas id="plot" data-tip="Cross section"></canvas>
+  </section>
+  <footer>
+    <output id="status" aria-live="polite"></output>
+    <span id="extent"></span>
+  </footer>
+</main>
+<template id="layer-row">
+  <div class="layer">
+    <button class="eye" aria-pressed="true">
+      <svg viewBox="0 0 20 20"><path d="M1.5 10Q10-3 18.5 10 10 23 1.5 10Z"/><circle cx="10" cy="10" r="3"/><path class="slash" d="m2 2 16 16"/></svg>
+    </button>
+    <input type="color">
+    <button class="select" aria-pressed="false"><span></span><small></small></button>
+  </div>
+</template>
+<script type="application/json" id="model">/*@model*/</script>
+<script>
+'use strict';
+/*@render*/
+/*@controls*/
+</script>
+</body>
+</html>

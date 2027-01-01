@@ -1,6 +1,6 @@
 [package]
 name = "layouttk"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Generate, inspect and verify GDSII and OASIS layouts with integer-grid geometry, indexed viewports and hierarchical clipping"
@@ -23,9 +23,10 @@ required-features = ["cli"]
 [features]
 default = ["cli"]
 maintenance = ["dep:serde_json"]
+viewer = ["dep:serde_json"]
 generation = ["dep:png", "dep:zune-jpeg", "dep:regex-lite", "dep:serde_json", "dep:sha2"]
-cli = ["dep:clap", "maintenance", "generation"]
-python = ["dep:pyo3", "maintenance", "generation"]
+cli = ["dep:clap", "maintenance", "generation", "viewer"]
+python = ["dep:pyo3", "maintenance", "generation", "viewer"]
 
 [dependencies]
 num-bigint = "0.5"

@@ -8,7 +8,7 @@ then rerun checks and prepare a tapeout package through the CLI or MCP.
 All interfaces should agree on physical dimensions, instance positions and
 diagnostics for the same file.
 
-Version 0.12.0
+Version 0.13.0
 ----------------------
 
 * Preview a new OASIS pattern array from English, Chinese or a PNG or JPEG

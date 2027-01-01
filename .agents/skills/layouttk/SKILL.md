@@ -1,6 +1,6 @@
 ---
 name: layouttk
-description: Create OASIS (.oas) from natural language, repeated patterns, multi-layer cell arrays or a local PNG/JPEG. 用自然语言生成版图、图案阵列，或将图片转成 OASIS 掩膜。Use layouttk for local GDSII and OASIS inspection, layer extraction, SVG clips, KLayout .lyp and .lyrdb review, vertex edits, conversion, verification, JSONL batches and Python geometry or masks.
+description: Create OASIS (.oas) from natural language, repeated patterns, multi-layer cell arrays or a local PNG/JPEG. 用自然语言生成版图、图案阵列、离线 3D 视图，或将图片转成 OASIS 掩膜。Use layouttk for local GDSII and OASIS inspection, offline 3D viewers, layer extraction, SVG clips, KLayout .lyp and .lyrdb review, vertex edits, conversion, verification, JSONL batches and Python geometry or masks.
 ---
 
 # layouttk
@@ -37,6 +37,14 @@ Use layouttk 0.10.0 or later for these operations. Check `layouttk --version`, `
 - Use `layouttk query polygon chip.oas --cell WG --element 0`. Start with `report.result.points` in local DBU. The stored element index starts at zero. For replace or delete pass that layer and exact ordered points as `expected`. For one placement, take the full path from `query select`, check each zero-based [cell, record, repetition ordinal] step and pass it as `occurrence` to `edit_polygon_at`. For all placements, verify this scope before using `edit_polygon`. Write to a new path, then query again and compare. Never edit a display proxy.
 - For Flow use `scan` without a cell, or `svg`, `layers`, `polygon`, `markers` or `convert` as a single operation. MCP previews are `layout_scan`, `layout_svg`, `layout_layers`, `layout_polygon`, `layout_markers` and `layout_check`. Convert a marker window to two corners for `svg_window`. Repeat the preview options on `layout_export` with `input_sha256`, `lyp_sha256` if used and a new filename. For one placement reuse the `layout_query` path in `occurrence`, in both check and export, and inspect `instance`. Require explicit all-placement scope before `confirm_shared=true`. Never combine the two. See [automation checks](references/automation.md).
 - Check conversion diagnostics first. Only expand repetitions within an agreed budget. Only strip local text styles when the recipient accepts anchor-only text. Compare placed geometry and storage independently.
+
+## Inspect a layout in 3D
+
+For interactive desktop work in layouttk 0.13.0 or later, open the cell, set the visible layers and viewport, then press Cmd/Ctrl+4. This uses Metal, WPF Viewport3D or GTK OpenGL 3.3 locally. Press X and enter a DBU coordinate to cut. The window is a snapshot. Reopen after editing. Use **Export 3D HTML…** in the 2D window only for a requested new file.
+
+Check `layouttk view 3d --help` first. Run `layouttk view 3d chip.oas chip.html --cell TOP --format json` with a new name. Use `--layer 7/0` (repeatable) and `--window=0,0,1000,500` to restrict shared data. Inspect `report.view3d` for the DBU window, pairs, shape and triangle counts. A size limit requires a smaller selection. The HTML contains every exported pair even after hiding it in the browser.
+
+Report heights as illustrative unless the user provides an explicit stack. Never infer process layers from numbers. A `--stack` JSON array like `[{"layer":[7,0],"bottom_nm":0,"thickness_nm":40}]` must cover every rendered pair. Text has no volume. Use geometry verification for sign-off. For Python use `write_viewer_3d(layout, "chip.html", cell="TOP")`. For Flow use a single `{"op":"view3d"}` step with `"cell":"TOP"` at job level. Where available, MCP `layout_view3d` previews counts only. With an output root repeat the arguments and hashes (`input_sha256` and any `lyp_sha256`) on `layout_view3d_export` with a new `filename` ending in `.html`.
 
 ## File metadata
 

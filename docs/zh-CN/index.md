@@ -4,6 +4,7 @@
 
 ```{container} quicklinks
 [桌面应用](desktop.rst)
+[3D 视图](viewer-3d.md)
 [Python](getting-started.md)
 [命令行](command-line.md)
 [Agent 与 MCP](agents.md)
@@ -13,6 +14,7 @@
 
 ## 用示例版图试一遍
 
+- **查看 3D 截面。** 打开 [ASAP7 示例](viewer-3d.md)，选中图层后按 **X** 剖切。桌面应用按 ⌘4 或 Ctrl+4 打开原生窗口。
 - **导出三层 SVG。** 打开干涉仪，在图层搜索框输入 `1/0 1/10 1/99` 并回车，选“框选 SVG”，拖出矩形。
 - **修改一个顶点。** 打开反相器，按 **Q**，选择顶点，输入新坐标，保存副本。[实操指南](layout-exchange.md)用 Python、命令行和 MCP 重复这两个操作，再用 KLayout 读回核对。
 - **查看大文件。** 按 ⌘⇧L 或 Ctrl+Shift+L，只读打开所选图层。[行业调研](industry-workflows.md)说明适用范围和限制。
@@ -39,6 +41,7 @@ gallery
 command-line
 agents
 desktop
+viewer-3d
 layout-exchange
 python-api
 Rust API <https://docs.rs/layouttk/latest/layouttk/>

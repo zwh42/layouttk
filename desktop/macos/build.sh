@@ -19,6 +19,15 @@ plutil -lint "$contents/Info.plist"
 plutil -lint desktop/macos/Resources/zh-Hans.lproj/Localizable.strings
 plutil -lint desktop/macos/Resources/en.lproj/Localizable.strings
 cp -R desktop/macos/Resources/{en,zh-Hans}.lproj "$resources/"
+# Precompile when Xcode's optional Metal toolchain is available. Other build
+# hosts ship the same source for the system Metal compiler on first use.
+cp desktop/macos/Resources/Layout3D.metal "$resources/"
+if xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+    xcrun -sdk macosx metal -mmacosx-version-min=15.0 -c "$resources/Layout3D.metal" -o "$out/Layout3D.air"
+    xcrun -sdk macosx metallib "$out/Layout3D.air" -o "$resources/Layout3D.metallib"
+else
+    rm -f "$resources/Layout3D.metallib"
+fi
 cp brand/{mark-light,lockup-light,lockup-dark}.png desktop/artwork/{photonic,inverter}.png "$resources/"
 cp tests/fixtures/public_layouts/openebl-mzi.oas tests/fixtures/public_layouts/licenses/SiEPIC-MIT.txt "$resources/"
 cp tests/fixtures/public_layouts/sky130-inv.gds tests/fixtures/public_layouts/licenses/SKY130-Apache-2.0.txt "$resources/"

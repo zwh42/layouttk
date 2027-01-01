@@ -2,7 +2,7 @@
 
 **layouttk 的目标是让工程师用同一套工具设计、审阅和交付 GDSII / OASIS 版图。** 以一次试流片为例，工程师先用 Python 扫描参数、生成测试图形或光子器件，在独立桌面应用中检查尺寸和层级，再用 CLI 或 MCP 重跑检查并准备交付包。各入口对同一份文件应给出一致的物理尺寸、实例位置和诊断。
 
-## 0.12.0 交付范围
+## 0.13.0 交付范围
 
 - 从中英文短句、图形描述或 PNG、JPEG 生成 OASIS，在[命令行](command-line.md)和 [Agent](agents.md) 中先核对网格、图层、轮廓范围与阵列引用，再写入新文件。
 - 独立 CLI 内含示例。在 macOS、Windows 上仅需系统库，在 Linux 上静态链接 musl。MCPB 附带同版 Python wheel。

@@ -75,6 +75,7 @@ class Viewer(Gtk.Window):
         item(files, "New layout (1 nm grid)", lambda _: self.load(None))
         item(files, "Open selected layers…   Ctrl+Shift+L", lambda _: self.choose(selected_layers=True))
         item(files, "Save layout copy…", self.copy, True)
+        item(files, "Export 3D HTML…", lambda _: self.view_3d(export=True))
         if EXAMPLE.is_file():
             item(files, "Open photonics example", lambda _: self.load(EXAMPLE))
         if INVERTER.is_file():
@@ -107,6 +108,7 @@ class Viewer(Gtk.Window):
         self.clip_box = None
         self.connect("key-press-event", self.escape)
         toolbar.pack_start(self.clip, False, False, 0)
+        tool("3D", self.view_3d, "Open visible layers in a local 3D view (Ctrl+4)")
         for control in self.complete_controls:
             control.set_sensitive(False)
         box.pack_start(Gtk.Separator(), False, False, 0)
@@ -454,6 +456,9 @@ class Viewer(Gtk.Window):
         if event.keyval == Gdk.KEY_3 and event.state & Gdk.ModifierType.CONTROL_MASK:
             self.clip.set_active(not self.clip.get_active())
             return True
+        if event.keyval == Gdk.KEY_4 and event.state & Gdk.ModifierType.CONTROL_MASK:
+            self.view_3d()
+            return True
         if event.keyval == Gdk.KEY_Escape:
             self.clip.set_active(False)
             self.drag = self.clip_box = None
@@ -476,6 +481,34 @@ class Viewer(Gtk.Window):
     def enter_area(self, *_):
         if self.cells.get_active_text() and not self.engine.running and self.editor.can_switch():
             AreaDialog(self).present()
+
+    def view_3d(self, *_, export=False):
+        from native3d import open_view, save_html
+
+        cell = self.cells.get_active_text()
+        if not cell or self.engine.running or not self.editor.can_switch():
+            return
+        layers = [b.pair for b in self.layers.get_children() if b.get_active()]
+        if not layers:
+            self.status.set_text(tr("Select at least one layer before exporting."))
+            return
+        self.status.set_text(tr("Building 3D view…"))
+
+        def ready(report, error):
+            if error:
+                self.status.set_text(error)
+            elif not report:
+                self.status.set_text("")
+            elif export:
+                self.status.set_text(tr("Saved 3D HTML"))
+            else:
+                self.status.set_text(tr("3D View"))
+                open_view(self, report)
+
+        if export:
+            save_html(self, cell, self.camera.window, layers, ready)
+        else:
+            self.engine.view_3d(cell, self.camera.window, layers, ready)
 
     def export_svg(self, window):
         cell = self.cells.get_active_text()

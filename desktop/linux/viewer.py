@@ -319,6 +319,8 @@ class Viewer(Gtk.ApplicationWindow):
             action("layers-" + mode, lambda mode=mode: self.layer_view(mode))
         action("copy", self.save_copy, "<Control><Shift>e")
         action("svg", self.svg_mode, "<Control>3", state=False)
+        action("view-3d", self.view_3d, "<Control>4")
+        action("html-3d", lambda: self.view_3d(export=True))
         action("area", self.enter_area, "<Control>j")
         action("svg-labels", lambda _: None, state=True)
         action("svg-transparent", lambda _: None, state=False)
@@ -360,7 +362,9 @@ class Viewer(Gtk.ApplicationWindow):
         bar.pack_end(self.options)
         bar.pack_end(self.editor.toggle)
         clip = tool("svg", "Drag a rectangle to export visible layers (Ctrl+3)", title="SVG Clip", toggle=True)
+        preview = tool("view-3d", "Open visible layers in a local 3D view (Ctrl+4)", "3D")
         ruler = tool("ruler", "Measure two points (Ctrl+M)", title="Measure", toggle=True)
+        bar.pack_end(preview)
         bar.pack_end(clip)
         bar.pack_end(ruler)
         zoom = box(
@@ -371,7 +375,7 @@ class Viewer(Gtk.ApplicationWindow):
         )
         zoom.add_css_class("linked")
         bar.pack_end(zoom)
-        self.document_controls = [browse, sidebar, self.options, self.editor.toggle, clip, ruler, zoom]
+        self.document_controls = [browse, sidebar, self.options, self.editor.toggle, preview, clip, ruler, zoom]
         for button in self.document_controls:
             button.set_visible(False)
         return bar
@@ -381,6 +385,7 @@ class Viewer(Gtk.ApplicationWindow):
         files.append(tr("New layout (1 nm grid)"), "win.new")
         files.append(tr("Open selected layers…"), "win.open-layers")
         files.append(tr("Save layout copy…"), "win.copy")
+        files.append(tr("Export 3D HTML…"), "win.html-3d")
         menu.append_section(None, files)
         inspect.append(tr("Compare with…"), "win.compare")
         inspect.append(tr("Load markers (.lyrdb)…"), "win.markers")
@@ -467,6 +472,8 @@ class Viewer(Gtk.ApplicationWindow):
             "layers-save",
             "layers-reset",
             "svg",
+            "view-3d",
+            "html-3d",
             "area",
             "svg-labels",
             "svg-transparent",
@@ -629,6 +636,33 @@ class Viewer(Gtk.ApplicationWindow):
     def enter_area(self):
         if self.cell and not self.busy and self.editor.can_switch():
             AreaDialog(self).present()
+
+    def view_3d(self, export=False):
+        from native3d import open_view, save_html
+
+        if self.busy or not self.cell or not self.editor.can_switch():
+            return
+        layers = sorted(self.nav.visible_layers)
+        if not layers:
+            self.error(tr("Select at least one layer before exporting."))
+            return
+
+        def ready(report, error):
+            self._busy(False)
+            self.refresh()
+            if error:
+                self.error(error)
+            elif report and not export:
+                open_view(self, report)
+            elif report:
+                self._detail(tr("Saved 3D HTML"))
+
+        self._busy(True)
+        self.summary.set_text(tr("Building 3D view…"))
+        if export:
+            save_html(self, self.cell, self.canvas.view.window, layers, ready)
+        else:
+            self.engine.view_3d(self.cell, self.canvas.view.window, layers, ready)
 
     def export_svg(self, window):
         if self.busy:

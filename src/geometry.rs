@@ -173,7 +173,7 @@ impl Frame {
 
 // Subtract an origin before multiplying, so large absolute positions do not
 // cause loss of precision. Callers use a frame-bounded ring.
-fn signed_twice_area(ring: &[Point]) -> i128 {
+pub(crate) fn signed_twice_area(ring: &[Point]) -> i128 {
     let o = ring[0];
     ring[1..]
         .windows(2)
@@ -235,11 +235,19 @@ pub fn normalize_ring(mut ring: Ring) -> Result<Region> {
         return Ok(vec![rectangle(lo, hi)?]);
     }
     if ring.len() == 3 {
-        let area2 = signed_twice_area(&ring);
-        if area2 == 0 {
+        // Fast-path triangles haven't gone through Frame::new yet. Their
+        // cross product can require more than i128 over the full DBU range.
+        let delta = |a, b| i128::from(a) - i128::from(b);
+        let winding = cross_sign(
+            delta(ring[1].x, ring[0].x),
+            delta(ring[1].y, ring[0].y),
+            delta(ring[2].x, ring[0].x),
+            delta(ring[2].y, ring[0].y),
+        );
+        if winding == 0 {
             return Ok(Vec::new());
         }
-        if area2 < 0 {
+        if winding < 0 {
             ring.reverse();
         }
         return Ok(vec![ring]);

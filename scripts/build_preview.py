@@ -270,6 +270,10 @@ def page(out, zh):
 <div class="row"><h2>{native}</h2><a href="SHA256SUMS">{t("核对 SHA-256", "Verify SHA-256")}</a></div>
 <p class="lead">{t("桌面版自带引擎。安装包无发行者签名或 Apple 公证。打开大文件时可按 ⌘⇧L 或 Ctrl+Shift+L 选择部分图层，只读查看并导出 SVG。",
                     "The desktop app bundles its engine. Installers lack publisher signing and Apple notarization. For large files use ⌘⇧L or Ctrl+Shift+L to open selected layers for review and SVG export.")}</p>
+<div class="samples">
+<a href="docs/asap7-3d.html">{t("打开离线 ASAP7 3D 示例", "Open the offline ASAP7 3D example")}</a>
+<a href="{docs}/viewer-3d.html">{t("原生 3D 视图与剖切（⌘4 或 Ctrl+4）", "Native 3D and cross sections (⌘4 or Ctrl+4)")}</a>
+</div>
 <div class="rows">{render_desktop}</div>
 <p class="note">{t("Linux 命令中的 FILE 请换成软件包的文件名（去掉后缀）。安装后运行",
                   "On Linux replace FILE with the package name without its extension. Launch with")}

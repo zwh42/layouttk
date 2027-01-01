@@ -1,12 +1,43 @@
 """Exercise the installed client, local worker and copy dialog on both GTK versions."""
 
+import os
+import struct
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from ui_text import language, tr
 from delivery import AreaDialog, CopyDialog, GTK4, MarkerDialog
 from drawing import Camera, LayerFilter, parse_area
+
+
+def check_section_edge(area):
+    """Cut at the near edge of a triangular prism and pick its front face."""
+    from native3d import Stack
+    from stack_gl import Renderer
+    area.make_current()
+    area.attach_buffers()
+    a, b, c = (0, 0), (1, 0), (.5, 1)
+    data = struct.pack("<18f", *(a+b+c + a+b + b+c + c+a))
+    layer = dict(boxes=0, caps=1, edges=3, color="#00ff00", bottom_nm=0, thickness_nm=10, opacity=1)
+    state = Stack(dict(window=[0, 0, 100, 100], dbu_nm=1, explicit_heights=True, layers=[layer]))
+    state.preset("front")
+    gpu = Renderer(data)
+    w, h = area.get_allocated_width(), area.get_allocated_height()
+    try:
+        def pick():
+            return gpu.draw(state, w, h, area.get_scale_factor(), (w/2, h/2))
+        assert pick() == 0
+        state.axis, state.slice = 2, 0
+        assert pick() == -1  # The plane touches the prism but removes all of it.
+        state.flip = True
+        assert pick() == 0
+        assert gpu.gl.GetError() == 0
+    finally:
+        gpu.close()
+        area.queue_render()
 
 
 def exercise_delivery(window, path, items, cell, rectangle):
@@ -65,6 +96,100 @@ def exercise_delivery(window, path, items, cell, rectangle):
         report = results.pop()
         assert report["paths"] and not report["labels"] and report["window"] == rectangle
         assert ET.parse(str(svg)).find(".//*[@id='background']") is None
+
+        html = Path(tmp) / "scene.html"
+        window.engine.request("export_3d", collect, path=str(html), window=rectangle,
+                              layers=layers, cell=cell)
+        yield
+        scene = results.pop()
+        assert scene["triangles"] and scene["window"] == rectangle and scene["cell"] == cell
+        assert scene["size_bytes"] == html.stat().st_size and 'id="model"' in html.read_text()
+        window.engine.view_3d(cell, rectangle, layers, collect)
+        yield
+        mesh = results.pop()
+        assert mesh["triangles"] == scene["triangles"] and mesh["window"] == rectangle
+        assert mesh["byte_length"] == len(mesh["data"])
+        assert [item["pair"] for item in mesh["layers"]] == scene["layers"]
+        # Quartz runs the GTK smoke test offscreen. Linux exercises the actual
+        # GLArea including hardware or Mesa software GL when available.
+        def launch():
+            if GTK4:
+                window.lookup_action("view-3d").activate(None)
+            else:
+                window.view_3d()
+
+        if sys.platform == "darwin":
+            with patch("native3d.NativeView.present"):
+                launch()
+                yield
+        else:
+            launch()
+            yield
+        view = window.stack_preview
+        assert view.source["cell"] == cell and view.stack.layers
+        if sys.platform != "darwin":
+            for _ in range(40):
+                if view.frames or view.failure:
+                    break
+                yield
+            assert view.frames or (view.failure and not os.getenv("LAYOUTTK_REQUIRE_GL")), view.failure
+        gpu = view.renderer
+        view.isolate(0)
+        assert sum(layer["visible"] for layer in view.stack.layers) == 1
+        view.select(0)
+        view.bottom.set_text("-9")
+        view.thickness.set_text("3.5")
+        view.apply()
+        assert view.stack.layers[0]["bottom_nm"] == -9
+        view.thickness.set_text("-1")
+        view.apply()
+        assert view.stack.layers[0]["thickness_nm"] == 3.5
+        view.axis.set_active(1)
+        view.flip.set_active(True)
+        assert view.stack.cut()[0] == -1
+        view.view("top")
+        view.zoom(1)
+        assert view.stack.zoom > 1
+        before = view.frames
+        yield
+        if gpu:
+            for _ in range(20):
+                if view.frames > before:
+                    break
+                yield
+            view.area.make_current()
+            assert view.renderer is gpu and view.frames > before and gpu.gl.GetError() == 0
+            check_section_edge(view.area)
+            # Hit a real box in top view using the actual ID shader and
+            # framebuffer. Motion and zoom must not replace the VBO.
+            boxes = []
+            for layer in view.stack.layers:
+                for i in range(layer["boxes"]):
+                    a, b, x, y = struct.unpack_from("<4f", view.source["data"], layer["offset"] + i*16)
+                    boxes.append(((x-a)*(y-b), (x+a)/2, (y+b)/2, layer["index"]))
+            if boxes and len(view.rows) > 1:
+                _, x, y, target = max(boxes)
+                view.reset()
+                view.view("top")
+                view.isolate(target)
+                view.select((target+1) % len(view.rows))
+                w, h = view.area.get_allocated_width(), view.area.get_allocated_height()
+                sx, sy = view.stack.size
+                scale = min(.86*w/sx, .82*h/sy)
+                view.start_drag(w/2+(x-sx/2)*scale, h/2-(y-sy/2)*scale, 1, 0)
+                view.end_drag()
+                for _ in range(20):
+                    yield
+                    if view.pick is None and view.index == target:
+                        break
+                assert view.index == target and view.renderer is gpu, (view.index, target)
+                print("GPU pick verified", flush=True)
+            print("Native 3D GLArea · " + gpu.name, flush=True)
+        view.reset()
+        assert view.stack.axis == 0 and all(item["visible"] for item in view.stack.layers)
+        view.close()
+        yield
+        print("Native 3D viewport, mesh and layer controls passed", flush=True)
 
         # A layer sidecar has to work independently of the current layout basename.
         style = str(Path(tmp) / "review.lyp")

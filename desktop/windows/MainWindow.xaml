@@ -39,6 +39,7 @@
                     <ContextMenu Placement="Bottom">
                         <MenuItem Header="{local:Tr 'Open selected layers…'}" Click="OpenLayersClicked" InputGestureText="Ctrl+Shift+L"/>
                         <Separator/>
+                        <MenuItem Header="{local:Tr 'Export 3D HTML…'}" Click="Save3D"/>
                         <MenuItem x:Name="PhotonicsMenu" Header="{local:Tr 'Open photonics example'}" Click="ExampleClicked"/>
                         <MenuItem x:Name="InverterMenu" Header="{local:Tr 'Edit inverter example'}" Click="InverterClicked"/>
                     </ContextMenu>
@@ -69,6 +70,8 @@
                               ToolTip="{local:Tr 'Mark two points to measure distance (M). Press Escape to clear.'}"/>
                 <ToggleButton Margin="2,0,0,0" Content="{local:Tr 'SVG Clip'}" x:Name="SvgButton" Click="ToggleSvg"
                               ToolTip="{local:Tr 'Drag a rectangle to export visible layers (Ctrl+3). Esc cancels.'}"/>
+                <Button Margin="2,0,0,0" Content="3D" Click="Preview3D" AutomationProperties.Name="{local:Tr '3D View'}"
+                        ToolTip="{local:Tr 'Open visible layers in a local 3D view (Ctrl+4)'}"/>
             </StackPanel>
         </WrapPanel>
         <Grid Grid.Row="1" x:Name="Workspace" Visibility="Collapsed">
@@ -148,7 +151,7 @@
             </Grid>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
             <local:LayoutCanvas Grid.Column="2" x:Name="Canvas" AutomationProperties.Name="{local:Tr 'Layout viewport'}"
-                                AutomationProperties.HelpText="{local:Tr 'Arrows pan. Plus and minus zoom. Enter selects the center. F fits. M measures. P draws a polygon. Space cycles overlapping shapes. Q edits vertices. Ctrl+3 exports an SVG region.'}"/>
+                                AutomationProperties.HelpText="{local:Tr 'Arrows pan. Plus and minus zoom. Enter selects the center. F fits. M measures. P draws a polygon. Space cycles overlapping shapes. Q edits vertices. Ctrl+3 exports an SVG region. Ctrl+4 opens a 3D view.'}"/>
             <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
             <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="12,8,16,14">

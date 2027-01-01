@@ -14,6 +14,7 @@ private extension Tool {
 @MainActor
 final class LayoutDelegate: NSObject, NSApplicationDelegate {
     weak var workspace: Workspace?
+    func applicationWillTerminate(_ notification: Notification) { View3D.close() }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         workspace?.mayDiscardEdits() == false ? .terminateCancel : .terminateNow
     }
@@ -99,6 +100,12 @@ struct LayoutApp: App {
                 Button(language.text("Export SVG Clip")) {
                     if let designAction { designAction(.clip) } else { model.switchTool(.svg) }
                 }.keyboardShortcut("3").disabled(designAction == nil && (model.file == nil || model.loading != nil))
+                Button(language.text("3D View")) {
+                    if let designAction { designAction(.view3D) } else { model.view3D() }
+                }.keyboardShortcut("4").disabled(designAction == nil && !model.canView3D)
+                Button(language.text("Export 3D HTML…")) {
+                    if let designAction { designAction(.export3D) } else { model.view3D(export: true) }
+                }.disabled(designAction == nil && !model.canView3D)
                 Button(language.text("Go to Area or Export SVG…")) {
                     if let designAction { designAction(.area) } else { model.enterArea() }
                 }.keyboardShortcut("j").disabled(designAction == nil && (model.file == nil || model.loading != nil))
@@ -225,6 +232,9 @@ struct WorkspaceView: View {
                 .disabled(model.file == nil || model.loading != nil)
         }
         ToolbarItemGroup {
+            Button("3D View", systemImage: "cube") { model.view3D() }
+                .help("Open visible layers in a local 3D view (⌘4)")
+                .disabled(!model.canView3D)
             Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom(1 / 1.5) }.help("Zoom Out (⌘−)")
             Button("Zoom In", systemImage: "plus.magnifyingglass") { model.zoom(1.5) }.help("Zoom In (⌘=)")
             Button("Fit Cell", systemImage: "arrow.up.left.and.arrow.down.right") { model.fit() }.help("Fit Cell (⌘0)")

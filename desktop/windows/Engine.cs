@@ -25,7 +25,46 @@ internal sealed record Layer(uint Number, uint Datatype, string? Name, string? C
 {
     public override string ToString() => $"{Number}/{Datatype}";
 }
+
+// Keep numeric pair queries exact in both the 2D sidebar and the 3D inspector.
+internal sealed class LayerFilter
+{
+    private readonly HashSet<string> pairs = [];
+    private readonly List<string> names = [];
+    public bool Active => pairs.Count + names.Count > 0;
+
+    public LayerFilter(string query)
+    {
+        foreach (string word in query.Replace(',', ' ').Replace('，', ' ')
+                     .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (word.All(c => char.IsAsciiDigit(c) || c == '/')) pairs.Add(word);
+            else names.Add(word);
+        }
+    }
+
+    public bool Matches(uint number, uint datatype, string? name) =>
+        !Active || pairs.Contains($"{number}") || pairs.Contains($"{number}/") ||
+        pairs.Contains($"{number}/{datatype}") ||
+        names.Any(word => name?.Contains(word, StringComparison.OrdinalIgnoreCase) == true);
+}
+
 internal sealed record SvgReport(long[] Window, uint[][] Layers, int Paths, int Labels, int HiddenLabels, int SizeBytes);
+internal sealed record View3DReport(string Cell, long[] Window, uint[][] Layers, int Shapes, int Vertices,
+                                    int Triangles, int SizeBytes);
+internal sealed record MeshLayer(uint[] Pair, string? Name, string Color, int Shapes, int Boxes, int Caps,
+    int Edges, double BottomNm, double ThicknessNm, double Opacity);
+internal sealed record Mesh3D(string Encoding, int ByteLength, string Cell, long[] Window, double DbuNm,
+    bool ExplicitHeights, int Shapes, int Vertices, int Triangles, MeshLayer[] Layers)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public byte[] Data { get; set; } = [];
+
+    public bool Valid => Encoding == "xy-f32le-v1" && ByteLength is > 0 and <= 33554432 &&
+        Window.Length == 4 && DbuNm > 0 && Layers.Length is > 0 and <= 4096 &&
+        Layers.All(l => l.Pair.Length == 2 && l.ThicknessNm > 0 && l.Boxes >= 0 && l.Caps >= 0 && l.Edges >= 0) &&
+        Layers.Sum(l => 16L * l.Boxes + 24L * l.Caps + 16L * l.Edges) == ByteLength;
+}
 internal sealed record Frame(Item[] Items, bool Truncated);
 internal sealed record Item(string Kind, uint[] Layer, long[][] Points, string? Text,
     string Cell, int Element, string Path, long[]? LocalBounds, JsonElement? Occurrence = null);
@@ -55,6 +94,7 @@ internal sealed class Engine : IDisposable
     private sealed record Reply<T>(long Id, bool Ok, T? Report, string? Error);
 
     private readonly SemaphoreSlim pipe = new(1);
+    private readonly byte[] buffer = new byte[65536];
     private Process? process;
     private long counter;
     private bool disposed;
@@ -139,6 +179,12 @@ internal sealed class Engine : IDisposable
     public Task<LayerView> ExportLayers(string path, uint[][] layers) =>
         Send<LayerView>(id => new { id, op = "export_layers", path = Path.GetFullPath(path), layers });
 
+    public Task<Mesh3D> Mesh(string cell, long[] window, uint[][] layers) =>
+        Send<Mesh3D>(id => new { id, op = "mesh_3d", cell, window, layers });
+
+    public Task<View3DReport> Export3D(string path, string cell, long[] window, uint[][] layers) =>
+        Send<View3DReport>(id => new { id, op = "export_3d", path = Path.GetFullPath(path), cell, window, layers });
+
     public Task<SvgReport> ExportSvg(string path, string cell, long[] window, uint[][] layers,
                                      bool labels = true, bool transparent = false) =>
         Send<SvgReport>(id => new { id, op = "export_svg", path = Path.GetFullPath(path),
@@ -173,16 +219,42 @@ internal sealed class Engine : IDisposable
             var json = JsonSerializer.Serialize(request(id), Json);
             await process.StandardInput.WriteAsync(json + "\n").ConfigureAwait(false);
             await process.StandardInput.FlushAsync().ConfigureAwait(false);
-            string line = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false)
-                ?? throw new IOException(Ui.T("The layout engine stopped. Reopen the file to retry."));
-            var reply = await Task.Run(() => JsonSerializer.Deserialize<Reply<T>>(line, Json));
-            if (reply is null || reply.Id != id)
-                throw new IOException(Ui.T("The layout engine returned an unexpected response."));
+            // Use the same byte stream for the header and its optional binary
+            // frame. A StreamReader can consume part of the mesh as UTF-8.
+            var output = process.StandardOutput.BaseStream;
+            using var line = new MemoryStream();
+            int n, end;
+            while (true)
+            {
+                n = await output.ReadAsync(buffer).ConfigureAwait(false);
+                if (n == 0) throw new IOException(Ui.T("The layout engine stopped. Reopen the file to retry."));
+                end = Array.IndexOf(buffer, (byte)10, 0, n);
+                line.Write(buffer, 0, end < 0 ? n : end);
+                if (line.Length > 32 * 1024 * 1024) throw Unexpected();
+                if (end >= 0) break;
+            }
+            var reply = await Task.Run(() => JsonSerializer.Deserialize<Reply<T>>(
+                line.GetBuffer().AsSpan(0, (int)line.Length), Json)).ConfigureAwait(false);
+            if (reply is null || reply.Id != id) throw Unexpected();
             if (!reply.Ok || reply.Report is null)
                 throw new InvalidDataException(Ui.T(reply.Error ?? "The operation failed."));
+            if (reply.Report is Mesh3D mesh)
+            {
+                int tail = n - end - 1;
+                if (!mesh.Valid || tail > mesh.ByteLength) throw Unexpected();
+                mesh.Data = new byte[mesh.ByteLength];
+                Buffer.BlockCopy(buffer, end + 1, mesh.Data, 0, tail);
+                await output.ReadExactlyAsync(mesh.Data.AsMemory(tail)).ConfigureAwait(false);
+            }
             return reply.Report;
         }
         finally { pipe.Release(); }
+    }
+
+    private IOException Unexpected()
+    {
+        if (process is { HasExited: false }) process.Kill();
+        return new IOException(Ui.T("The layout engine returned an unexpected response."));
     }
 
     public void Dispose()

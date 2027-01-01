@@ -1,6 +1,6 @@
 # Review a splitter and edit one inverter vertex
 
-This guide uses layouttk 0.12.0. All operations run locally. Use an empty output directory and keep the original stream file, layer map and report together.
+This guide uses layouttk 0.13.0. All operations run locally. Use an empty output directory and keep the original stream file, layer map and report together.
 
 | Task | Result to check |
 | --- | --- |

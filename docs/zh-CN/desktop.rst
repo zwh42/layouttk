@@ -2,9 +2,27 @@
 ============================
 
 直接在本机打开 GDSII、OASIS，也能打开 ``.gds.gz`` 和 ``.oas.gz``。
-桌面版自带引擎，无需浏览器、网络服务或 MCP。Python、CLI 和 MCP 可以在无显示器的机器上运行。
+桌面版自带引擎，二维和三维审图都无需浏览器、网络服务或 MCP。Python、CLI 和 MCP 可以在无显示器的机器上运行。
 
-请将 0.12.0 客户端和随附引擎放在一起。无图形环境也可按 :doc:`agents` 审阅版图。
+请将 0.13.0 客户端和随附引擎放在一起。无图形环境也可按 :doc:`agents` 审阅版图。
+
+查看当前窗口的 3D 截面
+------------------------
+
+在 layouttk 0.13.0 或更高版本中选择 **3D 视图**，
+macOS 按 ⌘4，Windows 和 Linux 按 Ctrl+4。新窗口显示当前单元、
+可见图层和视窗的独立快照，只读选层时也可用。macOS 用 Metal，
+Windows 用 WPF Viewport3D，Linux 用 GTK OpenGL 3.3。
+打开 3D 不会启动浏览器或生成临时 HTML。
+
+.. image:: ../images/viewer-3d-zh.png
+   :alt: macOS 原生窗口中的九层触发器、实际 XY 窗口尺寸和层高控件
+   :width: 95%
+
+拖动旋转，按住 Shift 拖动平移，滚轮缩放，点击图形定位图层。
+按 **X** 剖切，输入整数 DBU 坐标定位。默认层高仅作示意，可按 nm 调整。
+在二维窗口另选 **导出 3D HTML…** 可生成新的离线网页。操作方法、
+限制及层高 JSON 见 :doc:`viewer-3d`。
 
 切换语言与打开示例
 --------------------
@@ -38,7 +56,7 @@ Mac 按 **Cmd+Shift+L**，Windows 或 Linux 按 **Ctrl+Shift+L**，选择文件�
 文件大小或修改时间变化会要求重新扫描。操作过程中请使用不再修改的本地副本。
 
 保留数据的预算为 512 MiB，索引和缓冲区另占内存。gzip 解压后仍限 512 MiB。
-1 GiB 测试及限制见 `性能记录 <https://github.com/zwh42/layouttk/blob/v0.12.0/desktop/benchmark.md>`_。
+1 GiB 测试及限制见 `性能记录 <https://github.com/zwh42/layouttk/blob/v0.13.0/desktop/benchmark.md>`_。
 
 一张 SVG 保留框内所有可见层
 --------------------------------
@@ -139,17 +157,17 @@ Mac 按 **Cmd+Shift+L**，Windows 或 Linux 按 **Ctrl+Shift+L**，选择文件�
 
 本例修改公开标准单元仅用于演示。请将结果与 PDK 和生产用库分开。
 
-安装 layouttk 0.12.0
+安装 layouttk 0.13.0
 ------------------------
 
 选择对应系统的安装包，下载后核对 SHA-256。安装包没有发行者签名或 Apple 公证。
 解压使用时请保留应用和随附的引擎。
 
-* **macOS 15+ · Apple silicon / Intel** · `DMG <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-macos-universal.dmg>`_ · `PKG <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-macos-universal.pkg>`_ · `ZIP <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-macos-universal.zip>`_
-* **Windows x64** · `安装程序 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-windows-x64-setup.exe>`_ · `便携 ZIP <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-windows-x64.zip>`_
-* **Ubuntu 24.04 · GTK 4** · `DEB x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop_0.12.0-1_amd64.deb>`_ · `DEB ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop_0.12.0-1_arm64.deb>`_ · `tar.gz x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-x86_64.tar.gz>`_ · `tar.gz ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-aarch64.tar.gz>`_
-* **Enterprise Linux 8 · GTK 3** · `RPM x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-0.12.0-1.el8.x86_64.rpm>`_ · `tar.gz EL8 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
-* `完整离线包 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-offline.zip>`_ · `SHA256SUMS <https://github.com/zwh42/layouttk/releases/download/v0.12.0/SHA256SUMS>`_
+* **macOS 15+ · Apple silicon / Intel** · `DMG <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-macos-universal.dmg>`_ · `PKG <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-macos-universal.pkg>`_ · `ZIP <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-macos-universal.zip>`_
+* **Windows x64** · `安装程序 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-windows-x64-setup.exe>`_ · `便携 ZIP <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-windows-x64.zip>`_
+* **Ubuntu 24.04 · GTK 4** · `DEB x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop_0.13.0-1_amd64.deb>`_ · `DEB ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop_0.13.0-1_arm64.deb>`_ · `tar.gz x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-x86_64.tar.gz>`_ · `tar.gz ARM64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-aarch64.tar.gz>`_
+* **Enterprise Linux 8 · GTK 3** · `RPM x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-0.13.0-1.el8.x86_64.rpm>`_ · `tar.gz EL8 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_
+* `完整离线包 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-offline.zip>`_ · `SHA256SUMS <https://github.com/zwh42/layouttk/releases/download/v0.13.0/SHA256SUMS>`_
 
 macOS 可以把 DMG 中的应用拖到“应用程序”，也可以使用 PKG。
 Windows 安装程序仅安装到当前用户。便携 ZIP 已包含 .NET 运行时，解压后启动 ``Layouttk.exe``。
@@ -279,7 +297,7 @@ Ctrl+Shift+O 比较另一份文件。从 **更多** 菜单进行格式预检。
 Enterprise Linux 8
 ---------------------------
 
-另有独立压缩包 `EL8 x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_，
+另有独立压缩包 `EL8 x86_64 <https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-desktop-linux-el8-x86_64.tar.gz>`_，
 内含静态 musl 引擎。运行 ``sudo dnf install python3 python3-gobject python3-cairo gtk3 librsvg2``，
 完整解压后在包目录内运行 ``./layouttk-viewer examples/sky130-inv.gds``。
 支持选择单元、分层、平移、缩放、适配、预检和比较报告。GTK 3 版也可拾取、用 Q 改点、定位标记和框选 SVG。标尺和交互差异跳转请用 GTK 4 版。

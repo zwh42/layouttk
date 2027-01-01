@@ -628,6 +628,36 @@ class _SvgResult(_TaskResult):
     report: _SvgReport
 
 
+@with_config(ConfigDict(extra="forbid"))
+class _LayerHeight(TypedDict):
+    layer: _Tag
+    bottom_nm: Annotated[float, Field(strict=True, allow_inf_nan=False)]
+    thickness_nm: _Tolerance
+
+
+_Stack = Annotated[list[_LayerHeight], Field(min_length=1, max_length=4096)]
+_ViewLimit = Annotated[int, Field(strict=True, ge=1, le=100_000)]
+
+
+class _View3dReport(TypedDict):
+    cell: str
+    window: list[int]
+    dbu_nm: float
+    layers: list[list[int]]
+    stack: list[_LayerHeight] | None
+    shapes: int
+    vertices: int
+    triangles: int
+    size_bytes: int
+    lyp_sha256: NotRequired[str]
+    file: NotRequired[str]
+    sha256: NotRequired[str]
+
+
+class _View3dResult(_TaskResult):
+    report: _View3dReport
+
+
 class _Artifact(TypedDict):
     instance: NotRequired[_InstanceEdit]
     occurrence: NotRequired[_Occurrence]
@@ -689,6 +719,11 @@ def _server(
             "placement_limit": placement_limit,
             "coordinates": "integer DBU, positive Y up, scale by dbu_nm for nm",
             "layer": "[number, datatype]",
+            "view3d": {
+                "shapes": min(placement_limit, 100_000), "vertices": 500_000, "layers": 4096,
+                "z": "illustrative unless stack specifies bottom_nm and thickness_nm",
+                "output": "new offline .html only",
+            },
             "generation": {
                 **generation.LIMITS,
                 "max_image_bytes": min(max_file_bytes, generation.MAX_IMAGE_BYTES),
@@ -922,7 +957,7 @@ def _server(
     def snapshot(path):
         return flow.snapshot(source_file(path), oas_budget_bytes=oas_budget_bytes)
 
-    def svg_snapshot(path, layers, read_layers):
+    def view_snapshot(path, layers, read_layers):
         if not read_layers:
             return snapshot(path)
         if not layers:
@@ -1193,12 +1228,43 @@ def _server(
         Set read_layers=true with explicit layers to discard other geometry while reading.
         """
         with _tool_errors():
-            digest, layout = svg_snapshot(path, layers, read_layers)
+            digest, layout = view_snapshot(path, layers, read_layers)
             return result(digest, flow.write_svg_clip(
                 layout, None, cell=cell, window=svg_window, layers=layers,
                 lyp=source_file(lyp) if lyp is not None else None,
                 labels=labels, transparent=transparent, limit=min(limit, placement_limit),
             ))
+
+    def view3d(path, cell, window, layers, stack, tolerance_dbu, limit, lyp, read_layers,
+               *, target=None, input_sha256=None, lyp_sha256=None):
+        digest, layout = view_snapshot(path, layers, read_layers)
+        if target is not None:
+            if input_sha256 != digest:
+                raise ValueError("input fingerprint mismatch")
+            if (lyp is None) != (lyp_sha256 is None):
+                raise ValueError("lyp and lyp_sha256 must be supplied together")
+        report = flow.write_viewer_3d(
+            layout, target, cell=cell, window=window, layers=layers, stack=stack,
+            tolerance_dbu=tolerance_dbu, limit=min(limit, placement_limit),
+            lyp=source_file(lyp) if lyp is not None else None, lyp_sha256=lyp_sha256,
+        )
+        if target is not None:
+            report.update(file=str(target), sha256=flow.fingerprint(target))
+        return result(digest, report)
+
+    @server.tool(structured_output=True, annotations=read_only)
+    def layout_view3d(
+        path: str, cell: str | None = None, window: tuple[_Corner, _Corner] | None = None,
+        layers: _Layers | None = None, stack: _Stack | None = None,
+        tolerance_dbu: _Tolerance = 0.25, limit: _ViewLimit = 100_000,
+        lyp: str | None = None, read_layers: StrictBool = False,
+    ) -> _View3dResult:
+        """Preview an offline 3D mask viewer. Omit cell for a unique top. Window uses two DBU corners.
+        Heights are illustrative unless stack covers every rendered pair. Text is excluded.
+        Use read_layers with explicit pairs. Repeat options and hashes on layout_view3d_export.
+        """
+        with _tool_errors():
+            return view3d(path, cell, window, layers, stack, tolerance_dbu, limit, lyp, read_layers)
 
     def check_filename(filename):
         if (
@@ -1209,6 +1275,28 @@ def _server(
             raise ValueError("use a plain output filename")
 
     if output_root is not None:
+
+        @server.tool(
+            structured_output=True,
+            annotations=ToolAnnotations(
+                read_only_hint=False, destructive_hint=False, open_world_hint=False
+            ),
+        )
+        def layout_view3d_export(
+            path: str, filename: str, input_sha256: str,
+            cell: str | None = None, window: tuple[_Corner, _Corner] | None = None,
+            layers: _Layers | None = None, stack: _Stack | None = None,
+            tolerance_dbu: _Tolerance = 0.25, limit: _ViewLimit = 100_000,
+            lyp: str | None = None, read_layers: StrictBool = False, lyp_sha256: str | None = None,
+        ) -> _View3dResult:
+            """Write a new offline .html file in the output root. Repeat layout_view3d's
+            options, input_sha256 and any lyp_sha256. All exported pairs stay in the file.
+            """
+            with _tool_errors():
+                check_filename(filename)
+                return view3d(path, cell, window, layers, stack, tolerance_dbu, limit, lyp,
+                              read_layers, target=output_root / filename,
+                              input_sha256=input_sha256, lyp_sha256=lyp_sha256)
 
         @server.tool(
             structured_output=True,
@@ -1306,7 +1394,7 @@ def _server(
                     if (not cell or windows is not None or converting or optimize or simplify
                             or deduplicate or fold_cells or keep_hierarchy or output_vertex_limit != 4_000_000):
                         raise ValueError("SVG requires a cell and no layout-writing options")
-                    digest, layout = svg_snapshot(path, layers, read_layers)
+                    digest, layout = view_snapshot(path, layers, read_layers)
                     if input_sha256 != digest:
                         raise ValueError("input fingerprint mismatch")
                     target = output_root / filename

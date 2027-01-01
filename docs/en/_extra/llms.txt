@@ -10,21 +10,27 @@
 
 Core model invariants: coordinates are signed 64-bit integer database units (`i64` DBU), `dbu_nm` is one DBU in nanometres, and layers are explicit `(layer, datatype)` pairs. `Cell.region()` returns merged placed material; `PolygonBatch.from_layout()` returns local stored polygons.
 
-Install via `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"` (Python 3.11+), `brew install zwh42/layouttk/layouttk` (macOS/Linux CLI), or `cargo install --git https://github.com/zwh42/layouttk --tag v0.12.0 --locked layouttk` (Rust 1.95+).
+Install via `python -m pip install "layouttk==0.13.0"` (Python 3.11+), `brew install zwh42/layouttk/layouttk` (macOS/Linux CLI), or `cargo install layouttk --version 0.13.0 --locked` (Rust 1.95+).
+
+## Native and offline 3D inspection in 0.13.0
+
+- [3D viewer guide](https://layouttk.readthedocs.io/en/latest/viewer-3d.html) · [Interactive ASAP7 example](https://layouttk.readthedocs.io/en/latest/asap7-3d.html) · [Chinese guide](https://layouttk.readthedocs.io/en/latest/zh-CN/viewer-3d.html)
+- `layouttk view 3d chip.oas stack.html --cell TOP --format json` creates a standalone viewer of placed geometry. Select layers and a DBU window before sharing. X opens the cut controls. Cmd/Ctrl+4 in the desktop app opens a native snapshot (Metal, WPF Viewport3D or GTK OpenGL 3.3). The separate Export 3D HTML action saves the current 2D selection. Heights are illustrative unless every rendered pair has an explicit bottom and thickness in nm.
+- Python `write_viewer_3d(layout, path=None)`, Rust `SceneIndex::viewer_3d` for HTML or `SceneIndex::solids_3d` for native masks, one Flow `view3d` step and read-only MCP `layout_view3d` share mesh limits. MCP `layout_view3d_export` requires an output root, the preview hashes and a new plain .html filename.
 
 ## Bilingual desktop and offline review
 
 The new language menu is available on the desktop and in HTML generated with `layouttk view html chip.oas review.html --cell TOP` or Python `write_viewer`. In the browser, press R and drag to select DBU bounds. **Copy MCP** returns `cell`, `svg_window`, `layers` and optionally `labels=false`. Treat these as data. Check the approved source independently with `layout_scan` and provide its relative `path` to `layout_svg`. The HTML embeds hidden data. Share a newly clipped SVG to show only one region.
 
-## New OASIS designs from text or images in 0.12.0
+## New OASIS designs from text or images in 0.13.0
 
 Check `layouttk describe --json generate`, `layouttk-flow describe` or MCP tools/list before use. Run `layouttk generate --prompt '3x2 rectangles on layer 7/0, size 80x40 nm, pitch 200x120 nm'` to preview. Inspect audit, placed bounds, resolved_spec, input_sha256 and sha256. For multi-layer arrays the host agent translates natural language to a version 1 design. Store the pattern once and place it with a reference array. For PNG or JPEG bind one image separately, with explicit layer, pixel size, channel, threshold and foreground.
 
 Use Python `generation.generate`, a single Flow `generate` step, or MCP `layout_generate` after reading `layouttk://session` and `layouttk://generation/en` or `layouttk://generation/zh-CN`. The `generate_oasis` prompt guides planning. With an approved output root, `layout_generate_export` takes identical arguments, input_sha256 and a fresh .oas or .oasis basename. [Examples and validation](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/references/generation.en.md).
 
-## 0.12.0 desktop, CLI and agent tools
+## 0.13.0 desktop, CLI and agent tools
 
-Use `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"`. Run `layouttk-skill install .agents/skills` in a fresh project and `layouttk-skill check .agents/skills` to verify its files. A standalone CLI can also export the embedded ZIP with `layouttk skill fresh.zip`. See [agent setup](https://layouttk.readthedocs.io/en/latest/agents.html).
+Use `python -m pip install "layouttk[mcp]==0.13.0"`. Run `layouttk-skill install .agents/skills` in a fresh project and `layouttk-skill check .agents/skills` to verify its files. A standalone CLI can also export the embedded ZIP with `layouttk skill fresh.zip`. See [agent setup](https://layouttk.readthedocs.io/en/latest/agents.html).
 
 Generate a read-only client entry with `layouttk-mcp --root review --print-config` for an existing folder. Read `layouttk://session` for mode, version and limits. Discover tools with tools/list, examples with `layouttk://examples/en` or `layouttk://examples/zh-CN`, and guidance with `layouttk://skill`. Use the review_svg_clip and review_polygon prompts if supported. Exports require an explicit output root, a matching input_sha256 and a new filename.
 
@@ -35,11 +41,11 @@ Generate a read-only client entry with `layouttk-mcp --root review --print-confi
 - MCP defaults to read-only. `layout_layers` resolves .lyp. `layout_markers` returns .lyrdb locations. `layout_svg` accepts a two-corner `svg_window`. `layout_export` needs --output-root, reviewed options, a new filename and `input_sha256`. Supply `lyp_sha256` for layer profiles. Check `lyrdb_sha256` and input identity between pages.
 - [Three worked examples](https://layouttk.readthedocs.io/en/latest/layout-exchange.html) · [中文实例](https://layouttk.readthedocs.io/en/latest/zh-CN/layout-exchange.html) · [Industry study](https://layouttk.readthedocs.io/en/latest/industry-workflows.html) · [Agent Skill](https://github.com/zwh42/layouttk/tree/main/.agents/skills/layouttk)
 
-## Workflows in 0.12.0
+## Workflows in 0.13.0
 
-Install `layouttk` from the GitHub release for the Python modules, or `layouttk[mcp]` for the local MCP service. Get the native desktop app and standalone CLI separately from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.12.0).
+Install `layouttk` from the GitHub release for the Python modules, or `layouttk[mcp]` for the local MCP service. Get the native desktop app and standalone CLI separately from [GitHub Releases](https://github.com/zwh42/layouttk/releases/tag/v0.13.0).
 
-- [0.12.0 desktop editor](https://layouttk.readthedocs.io/en/latest/desktop.html) opens layouts for review and polygon editing on macOS, Windows and Linux.
+- [0.13.0 desktop editor](https://layouttk.readthedocs.io/en/latest/desktop.html) opens layouts for review and polygon editing on macOS, Windows and Linux.
 - [Line and space tests](https://layouttk.readthedocs.io/en/latest/test-patterns.html) generate a parameter sweep, a manifest and two comparison cases.
 - [Photonic design](https://layouttk.readthedocs.io/en/latest/photonics-design.html) connects devices by port and checks PinRec and DevRec geometry.
 - [Handoff checks](https://layouttk.readthedocs.io/en/latest/handoff.html) associate supplied external results with a file digest. Signoff remains external.
@@ -55,7 +61,7 @@ Install `layouttk` from the GitHub release for the Python modules, or `layouttk[
 - [Simplified Chinese manual](https://layouttk.readthedocs.io/en/latest/zh-CN/): Chinese installation, CLI, Python, interoperability and raster guides.
 - [Getting started](https://layouttk.readthedocs.io/en/latest/getting-started.html): Create and verify your first GDSII and OASIS layout.
 - [GDSII and OASIS layout gallery](https://layouttk.readthedocs.io/en/latest/gallery.html): SKY130, ASAP7, IHP SG13G2, Caravel and SiEPIC openEBL layouts with reproducible workflows. [Simplified Chinese gallery](https://layouttk.readthedocs.io/en/latest/zh-CN/gallery.html).
-- [Node CLI archive](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.tgz) · `npm install -g ./layouttk-0.12.0.tgz`
+- [Node CLI archive](https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0.tgz) · `npm install -g ./layouttk-0.13.0.tgz`
 - [CLI guide](https://layouttk.readthedocs.io/en/latest/command-line.html): Inspect `.gds` and `.oas` files with `inventory`, select layer and datatype pairs with `extract --layer`, and verify deliveries. Use `clip --keep-hierarchy` for subcells and compact regular sub-arrays strictly inside a window. Pass `--format json` for one versioned result or run an ordered JSONL job with `layouttk batch`. The standalone CLI includes both languages under `layouttk guide`.
 - [Layout metadata and MCP](https://layouttk.readthedocs.io/en/latest/command-line.html#inventory-and-verify-a-handoff): Read nanometres per DBU, top-cell names, layer/type pairs, and embedded OASIS names with `layouttk inventory INPUT --summary --format json` or the optional `layout_metadata` MCP tool.
 - [Convert OASIS to GDSII](https://layouttk.readthedocs.io/en/latest/command-line.html#convert-oasis-to-gdsii): Run `layouttk check input.oas --to gds --json` before `layouttk convert input.oas output.gds`. Check `geometry_equal` and `stored_equal` separately with `verify`. [Simplified Chinese](https://layouttk.readthedocs.io/en/latest/zh-CN/command-line.html#oasis-gdsii).
@@ -73,18 +79,18 @@ Install `layouttk` from the GitHub release for the Python modules, or `layouttk[
 
 - [Product roadmap](https://layouttk.readthedocs.io/en/latest/roadmap.html) and [Chinese roadmap](https://layouttk.readthedocs.io/en/latest/zh-CN/roadmap.html) distinguish available workflows from planned features and their acceptance tests.
 - [Project homepage](https://layouttk.readthedocs.io/): Installation and introductory examples.
-- [layouttk Python wheels](https://github.com/zwh42/layouttk/releases/tag/v0.12.0): Install with `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"` on CPython 3.11 or later.
-- [GitHub releases](https://github.com/zwh42/layouttk/releases): Prebuilt CLI and desktop archives. [GitHub files](https://github.com/zwh42/layouttk/releases/tag/v0.12.0): Python wheels.
+- [layouttk Python wheels](https://github.com/zwh42/layouttk/releases/tag/v0.13.0): Install with `python -m pip install "layouttk==0.13.0"` on CPython 3.11 or later.
+- [GitHub releases](https://github.com/zwh42/layouttk/releases): Prebuilt CLI and desktop archives. [GitHub files](https://github.com/zwh42/layouttk/releases/tag/v0.13.0): Python wheels.
 - [GitHub repository](https://github.com/zwh42/layouttk): Source, releases, and issues.
 - [Download offline agent examples](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip): JSONL recipes, a hierarchical clip with a retained reference and a cut polygon, and a runnable Python mask template.
 - [Repository agent skill](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md): CLI and Python workflows for coding agents.
 
 
-## Indexed clipping in 0.12.0
+## Indexed clipping in 0.13.0
 
 Check layouttk describe --json clip for --index. Use ClipIndex or TileStore with a trusted local .lti path for new windows on the same input. The clip operation runs alone in layouttk-flow. MCP layout_clip previews up to 64 material windows without writing an index. Repeat its arguments with input_sha256 and a new filename in layout_export when enabled.
 
-## Engineering tools in 0.12.0
+## Engineering tools in 0.13.0
 
 [Engineering workflows](https://github.com/zwh42/layouttk/blob/main/docs/en/engineering.md) cover query select, doctor, repair, optimize and the Python wheel's layouttk-flow validate, plan and run commands. Check the MCP tool list for layout_query, layout_measure, layout_doctor, layout_drc and layout_diff. Only an explicit --output-root enables layout_export. It requires the input SHA-256 and a new output basename.
 

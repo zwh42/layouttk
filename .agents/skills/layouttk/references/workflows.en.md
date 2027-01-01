@@ -106,3 +106,15 @@ Expect two cells, one reference, two stored shapes and one text across three pai
 ### From a local HTML selection
 
 With layouttk 0.11.0 or later, run `layouttk view html chip.oas review.html --cell TOP`. Open it locally, enter `67/20 67/21` in the layer filter and press Enter. Press R and drag across the port. **Copy bounds** gives four DBU integers for the same desktop cell. **Copy MCP** gives two corners, visible pairs, the cell and, if text is hidden, `labels=false`. Confirm the approved input and its digest before adding `path` and calling `layout_svg`. To share only that region, export a new SVG. Hidden data stays in the HTML.
+
+## 7. Open a 3D cross section
+
+In the desktop app, open `chip.oas`, select 20/0 and 67/20 and press Cmd/Ctrl+4. In the native window choose X and enter 300 DBU. Both layers should remain visible across the cut. For a separate offline file use the following CLI workflow.
+
+Check that `layouttk view 3d --help` is available in your build. Use the full practice file from step 1.
+
+```sh
+layouttk view 3d chip.oas chip.html --cell TOP --format json
+```
+
+Open the new HTML locally. Press **X**, select the X axis and move the cut to 300 DBU. Both layers cross this plane. The report under `report.view3d` should show layers 20/0 and 67/20, two placed shapes, 24 triangles and the window `[180,60,400,180]`. The label adds no volume. A null `stack` means the heights are illustrative. Use **PNG** for the current picture. The HTML download retains all original geometry.

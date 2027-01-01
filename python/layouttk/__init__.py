@@ -37,7 +37,10 @@ from .paths import Curve, FlexPath, L1Path, Path, PathBuilder, PolyPath, RobustP
 from .polygons import Polygon, PolygonSet
 from .region import Region
 from .text import add_polygon_text, polygon_text
-from .viewer import review_markers, scan_layers, svg_fragment, to_svg, write_layer_view, write_svg, write_svg_clip, write_viewer
+from .viewer import (
+    review_markers, scan_layers, svg_fragment, to_svg, write_layer_view,
+    write_svg, write_svg_clip, write_viewer, write_viewer_3d,
+)
 
 from . import analysis, generation, handoff, patterns, photonics, raster, shapes, templates
 
@@ -105,4 +108,5 @@ __all__ = [
     "write_svg",
     "write_svg_clip",
     "write_viewer",
+    "write_viewer_3d",
 ]

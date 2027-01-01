@@ -131,6 +131,16 @@ struct Smoke {
         let profile = scratch.appendingPathComponent(UUID().uuidString + ".lyp")
         defer { try? FileManager.default.removeItem(at: profile) }
         let visible = [[1, 0], [1, 10]]
+        let html = scratch.appendingPathComponent(UUID().uuidString + ".html")
+        defer { try? FileManager.default.removeItem(at: html) }
+        let scene = try await engine.export3D(to: html, cell: top, window: box, layers: visible)
+        let mesh = try await engine.mesh3D(cell: top, window: box, layers: visible)
+        precondition(mesh.valid && mesh.layers.map(\.pair) == visible && mesh.window == box)
+        precondition(mesh.bytes?.count == mesh.byteLength && mesh.triangles == scene.triangles)
+        precondition(mesh.vertices == scene.vertices && mesh.shapes == scene.shapes)
+        let htmlData = try Data(contentsOf: html)
+        precondition(scene.layers == visible && scene.triangles > 0 && scene.window == box)
+        precondition(htmlData.count == scene.sizeBytes && String(decoding: htmlData, as: UTF8.self).contains("id=\"scene\""))
         let snapshot = try await engine.exportLayers(to: profile, layers: visible)
         precondition(snapshot.layers.filter { $0.visible == true }.map(\.id) == visible)
         let loaded = try await engine.layerView(profile)
@@ -246,6 +256,17 @@ struct Smoke {
         let xml = try String(contentsOf: clip, encoding: .utf8)
         precondition(xml.contains("#59E2AC") && xml.contains("#55D9F6") && !xml.contains("background"))
         precondition(!xml.contains("layer-7-2") && !xml.contains("layer-12-0"))
+        let html = scratch.appendingPathComponent(UUID().uuidString + ".html")
+        defer { try? FileManager.default.removeItem(at: html) }
+        let scene = try await project.export3D(to: html, child: nil, layers: layers,
+            window: [-1400, -400, 2500, 3300], helpers: helpers)
+        // Only the boxes have physical area. Hidden paths and text add no solids.
+        precondition(scene.cell == project.top && scene.layers == [[1, 0]] && scene.shapes == 2)
+        let mesh = try await project.mesh3D(child: nil, layers: layers, window: scene.window, helpers: helpers)
+        precondition(mesh.valid && mesh.cell == project.top && mesh.layers.map(\.pair) == scene.layers)
+        precondition(mesh.layers.first?.color == "#59E2AC" && mesh.triangles == scene.triangles)
+        let page = try String(contentsOf: html, encoding: .utf8)
+        precondition(page.contains("#59E2AC"))
         do {
             _ = try await project.exportSVG(to: clip, child: "PAD", layers: [[1, 0]],
                 window: [120, 15, 650, 325], labels: false, transparent: false, helpers: helpers)

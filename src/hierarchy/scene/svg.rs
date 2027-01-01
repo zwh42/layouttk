@@ -66,7 +66,7 @@ impl SvgClip {
     }
 }
 
-fn clipped(ring: Ring, window: Window) -> Result<Region> {
+pub(super) fn clipped(ring: Ring, window: Window) -> Result<Region> {
     let Some(bounds) = Window::bounds(&ring) else {
         return Ok(Vec::new());
     };

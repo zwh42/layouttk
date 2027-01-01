@@ -9,6 +9,7 @@
 //!
 //! - [Agent setup](agents/) covers the Skill, MCP client setup, permissions and offline use.
 //! - [Review, edit and exchange layouts](layout_exchange/) follows a splitter and an inverter through the GUI, scripts and KLayout.
+//! - [3D viewer](viewer_3d/) explains offline models, cross sections and optional layer heights in nanometres.
 //! - [Industry workflows](industry_workflows/) compares viewer, editor and signoff tasks with practitioner feedback.
 //! - [Engineering workflows](engineering/) covers measurement, rules, indexed tiles, repair, routing and agent jobs.
 //! - [Public layouts and agent workflows](public_layouts/) covers standard-cell generation, rasterization, and pattern boxes.
@@ -65,3 +66,10 @@ pub mod upstream_research_and_roadmap {}
 
 #[doc = include_str!("../docs/en/silicon-photonics.md")]
 pub mod silicon_photonics {}
+
+#[cfg_attr(feature = "viewer", doc = include_str!("../docs/en/viewer-3d.md"))]
+#[cfg_attr(
+    not(feature = "viewer"),
+    doc = "Enable the `viewer` feature for [offline 3D review](https://layouttk.readthedocs.io/en/latest/viewer-3d.html)."
+)]
+pub mod viewer_3d {}
