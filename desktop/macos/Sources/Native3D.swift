@@ -74,7 +74,7 @@ final class StackSession {
         canvas.onToggle = { [weak self] key in
             guard let self else { return }
             switch key {
-            case "x": self.section(self.options.axis == 0 ? 1 : 0)
+            case "x": self.sectionAxis = self.sectionAxis == 0 ? 1 : 0
             case "g": self.options.grid.toggle()
             case "t": self.options.translucent.toggle()
             default: break
@@ -86,14 +86,17 @@ final class StackSession {
         }
     }
 
-    func section(_ axis: Int) {
-        var next = options
-        next.axis = axis
-        next.slice = 0.5
-        // Initially remove the side facing the observer, then keep that choice
-        // fixed as the camera orbits.
-        next.flip = axis == 1 ? sin(canvas.camera.yaw) < 0 : cos(canvas.camera.yaw) > 0
-        options = next
+    // Apply the same camera-relative cut for the picker and the X shortcut.
+    var sectionAxis: Int {
+        get { options.axis }
+        set {
+            var next = options
+            next.axis = newValue
+            next.slice = 0.5
+            // Remove the side facing the observer, then hold it fixed while orbiting.
+            next.flip = newValue == 1 ? sin(canvas.camera.yaw) < 0 : cos(canvas.camera.yaw) > 0
+            options = next
+        }
     }
 
     var rows: [Int] {
@@ -182,7 +185,7 @@ private struct StackPanel: View {
                     }
                 Divider()
                 HStack(spacing: 12) {
-                    Picker("Section", selection: Binding(get: { state.options.axis }, set: state.section)) {
+                    Picker("Section", selection: $state.sectionAxis) {
                         Text("Off").tag(0)
                         Text(verbatim: "X").tag(1)
                         Text(verbatim: "Y").tag(2)

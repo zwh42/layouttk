@@ -197,7 +197,11 @@ import SwiftUI
             state.selected = nil
             canvas.identify(at: point)
             try await ready { state.selected == 0 }
-            state.options.axis = 1
+            state.sectionAxis = 2
+            precondition(canvas.options.axis == 2 && canvas.options.flip)
+            state.options.slice = 0.25
+            state.sectionAxis = 1
+            precondition(canvas.options.axis == 1 && !canvas.options.flip && canvas.options.slice == 0.5)
             state.options.slice = 0
             canvas.identify(at: point)
             try await ready { state.selected == nil }
