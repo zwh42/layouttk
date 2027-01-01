@@ -42,9 +42,9 @@ struct StackOptions {
         spanNm = span * mesh.dbuNm
         size = SIMD2(width, height) / span
         var offset = 0
-        layers = mesh.layers.map {
-            defer { offset += $0.byteCount }
-            return StackLayer($0, offset: offset)
+        layers = mesh.layers.map { layer in
+            defer { offset += layer.byteCount }
+            return StackLayer(layer, offset: offset)
         }
         spread = layers.count > 1 && !mesh.explicitHeights ? 0.24 : 0
     }
