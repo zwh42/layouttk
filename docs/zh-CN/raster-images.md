@@ -2,6 +2,29 @@
 
 `layouttk.raster` 可以将二维 NumPy 掩膜写入指定版图层，也可将 GDSII 或 OASIS 的局部窗口读成布尔数组或 PNG。调用方负责灰度转换与阈值。安装 `layouttk[numpy]` 可交换掩膜。安装 `layouttk[image]` 另带 Pillow，可写 PNG。示例需 layouttk 0.2.0 或更高版本。
 
+## 直接读取 PNG 或 JPEG
+
+图片和短句分开传入。生成操作无需安装 Python 可选图像依赖。下面从内置 Skill 解出[示例 JPEG](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg) 到临时目录。使用自己的图片时，将路径传给 `image` 即可。
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from layouttk import generation, skill
+
+spec = "在 67/20 层生成 2 列 1 行图片阵列，像素 10 nm，灰度阈值 128，保留亮部，周期 3.5 微米"
+with TemporaryDirectory() as folder:
+    sample = Path(skill.install(folder)["directory"]) / "assets/mona-lisa/mona-lisa.jpg"
+    layout, preview = generation.generate(spec, image=sample)
+assert preview["image"]["filled_pixels"] == 29_714
+assert preview["image"]["rectangles"] == 2_667
+assert preview["audit"]["layers"][0]["placed_polygons"] == 5_334
+```
+
+传入一张静态 PNG 或 JPEG，按存储顺序读像素，不做 EXIF 旋转。第 0 行在上方，局部原点是含空白边缘的完整图片左下角，每个像素占边长为 `pixel_size` DBU 的正方形。上例第一份图片的完整窗口是 `((0, 0), (3300, 4920))`，每像素 10 DBU。读回比对时使用该窗口，材料边界可能更小。
+
+通道为解码后的 8 位 `red`、`green`、`blue`、`alpha` 或 `luma`。灰度取 `(299*R + 587*G + 114*B + 500) // 1000`。颜色和灰度通道忽略全透明像素，其余像素不与背景混色。选择 alpha 时原图必须带透明通道。阈值范围 0 到 255，亮部 `light` 取大于等于阈值的像素，暗部 `dark` 取低于阈值的像素。短句可以直接写“灰度值 ≥ 128”“红色通道 > 127”“蓝色通道 < 64”或“透明度 ≤ 63”。等效阈值与明暗方向见 `preview["image"]`。相邻行中起止位置相同的水平连续段合并为矩形，结果为空时报错。原文件至多 32 MiB，单边至多 65,536 像素，总计至多 16,777,216 像素，重复放置前至多 262,144 个合并矩形。
+
 ## 写入掩膜并逐像素核对
 
 这个例子生成带孔图案，写入 `67/20`，读回后比较裁剪窗口和原数组的对应切片。

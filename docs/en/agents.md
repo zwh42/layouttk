@@ -4,11 +4,11 @@ Start with one folder containing copies of approved examples. The server runs lo
 
 ## Choose one MCP connection
 
-- **MCPB** For an MCPB 0.4 host with `uv`, download the [layouttk-0.11.0.mcpb](https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0.mcpb), compare its SHA-256 with [SHA256SUMS](https://github.com/zwh42/layouttk/releases/download/v0.11.0/SHA256SUMS), install the extension and choose the review folder. On first use, uv needs access to the pinned layouttk package and its dependencies. This extension always opens read-only.
+- **MCPB** For an MCPB 0.4 host with `uv`, download the [layouttk-0.12.0.mcpb](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.mcpb), compare its SHA-256 with [SHA256SUMS](https://github.com/zwh42/layouttk/releases/download/v0.12.0/SHA256SUMS), install the extension and choose the review folder. The bundle contains the five tested layouttk wheels. On first use, uv installs the matching wheel and fetches the MCP SDK and its dependencies from your package index. This extension always opens read-only.
 - **Python** Use a virtual environment with CPython 3.11 or later. Run the following in a new working directory. On an isolated network, first mirror the wheel and all `mcp` dependencies.
 
 ```sh
-python -m pip install "layouttk[mcp]==0.11.0"
+python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"
 mkdir review
 layouttk-mcp --version
 layouttk-mcp --root review --print-config
@@ -18,7 +18,7 @@ Copy just the `layouttk` entry into your client's `mcpServers` object. If the cl
 
 Give tools a path relative to the review folder, such as `openebl-mzi.oas`. An absolute path within the folder also works. Missing paths and paths outside that folder receive the same error. Check the name and copy authorized inputs into the review folder before trying again.
 
-**Geometric rules require a separate backend.** The [registered MCPB extension](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.zwh42%2Flayouttk/versions/0.11.0) and the `mcp` extra expose 15 read-only tools. Without KLayout, 14 run directly and `layout_drc` returns installation guidance. For width, spacing or enclosure checks, use the Python connection above and run `python -m pip install "layouttk[mcp,drc]==0.11.0"` in that environment. Restart the server. On an offline host, mirror the KLayout wheel too. SVG clipping, polygon inspection and reading `.lyrdb` markers work with the `mcp` extra alone.
+**Geometric rules require a separate backend.** The [MCPB extension](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.mcpb) and the 0.12.0 `mcp` extra expose 16 read-only tools. Without KLayout, 15 run directly and `layout_drc` returns installation guidance. For width, spacing or enclosure checks, use the Python connection above and run `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp,drc]==0.12.0"` in that environment. Restart the server. On an offline host, mirror the KLayout wheel too. SVG clipping, polygon inspection and reading `.lyrdb` markers work with the `mcp` extra alone.
 
 ## Install the matching Skill
 
@@ -30,7 +30,7 @@ layouttk-flow --version
 
 The first command creates `.agents/skills/layouttk`. It refuses to replace an existing directory. Move an older Skill aside before upgrading. Pass a user-level skills directory instead to share across projects. The check compares every bundled file and reports the version and archive hash. Restart the agent to load `SKILL.md`. The Skill uses the standalone CLI for command examples. Install it separately when needed.
 
-Without Python, run `layouttk skill layouttk-agent-examples.zip` with a fresh output name or get the [offline Skill](https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-agent-examples.zip). Extract its `layouttk` folder into a skills directory. The CLI archive also includes `skills/layouttk`. Run the six exercises in `references/workflows.en.md` on copies.
+Without Python, run `layouttk skill layouttk-agent-examples.zip` with a fresh output name or get the [offline Skill](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-agent-examples.zip). Extract its `layouttk` folder into a skills directory. The CLI archive also includes `skills/layouttk`. Run the six exercises in `references/workflows.en.md` on copies.
 
 ## Check what the agent can do
 
@@ -38,6 +38,7 @@ Read `layouttk://session` first. It lists the installed version, permissions, in
 
 | Read-only task | Tools |
 | --- | --- |
+| New OASIS design preview | `layout_generate` |
 | Inventory, counts and grid | `layout_metadata`, `layout_scan`, `layout_audit` |
 | Selection, measurements and exact local vertices | `layout_query`, `layout_measure`, `layout_polygon` |
 | Diagnosis, rules and report navigation | `layout_doctor`, `layout_drc`, `layout_markers` |
@@ -45,6 +46,32 @@ Read `layouttk://session` first. It lists the installed version, permissions, in
 | Preview a layer profile, an SVG or a layout clip | `layout_layers`, `layout_svg`, `layout_clip` |
 
 The other resources are `layouttk://skill`, `layouttk://examples/en` and `layouttk://examples/zh-CN`. Hosts that expose prompts can offer `review_svg_clip` and `review_polygon`. Otherwise use the tools directly.
+
+## Generate a pattern array or an image mask
+
+With the 0.12.0 server, check `tools/list` for `layout_generate` and read `layouttk://generation/en` or `layouttk://generation/zh-CN`. The `generate_oasis` prompt gives hosts instructions for translating free-form requests. The offline parser accepts a smaller set of complete English and Chinese descriptions. It runs locally without model credentials.
+
+Pass the following object to `layout_generate`. This needs no source layout.
+
+```json
+{"spec":"3x2 rectangles on layer 7/0, size 80x40 nm, pitch 200x120 nm, origin (-20,10) nm"}
+```
+
+Expect one array reference in `TOP`, six placements of `PATTERN` and `report.bounds` of `[[-20,10],[460,170]]` on the default 1 nm grid. Read `report.resolved_spec` to see the translated integer DBU design. Check `report.audit.cells` and `report.audit.layers` against the request. A 200 nm pitch with 80 nm width gives a 120 nm edge gap. Clarify which dimension the user means by spacing.
+
+MCP hosts without a shell can read `layouttk://generation/assets/pattern-array.json` and `layouttk://generation/assets/image-array.json` directly. Edit a copy of the object and pass it as `spec`. Neither resource reads the review directory.
+
+For a two-layer pad, send the contents of [pattern-array.json](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/assets/pattern-array.json) as the `spec` object. The inset square on 8/1 shares the pad cell. Both layers must have six placed shapes. For custom designs use local coordinates for each motif and place it with a `reference` in the parent. The step vectors are in parent DBU. Keep one root, unit magnification and rotations in multiples of 90 degrees.
+
+For a mask, put an approved image in the read root. Bind it separately from the specification. This [sample JPEG](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/assets/mona-lisa/mona-lisa.jpg) has 330 columns and 492 rows.
+
+```json
+{"spec":"2x1 images on layer 67/20, pixel 10 nm, luma threshold 128, light, pitch 3.5 um","image":"mona-lisa.jpg"}
+```
+
+The selected mask contains 29,714 pixels per copy. Check `report.image` and sample the original full window, including any empty margins. The agent must obtain the scale, layer, channel, cutoff and polarity. For a dimensioned sketch, reconstruct known geometry explicitly. A thresholded photo cannot determine missing physical dimensions.
+
+Preview writes nothing. When the user requests a file and `--output-root` is enabled, repeat the same arguments with `layout_generate_export`, the returned `input_sha256` and a fresh `filename` such as `pads.oas`. Only a basename ending in `.oas` or `.oasis` is accepted. A changed design or image fails the fingerprint check. Compare `report.sha256` with the preview and reopen independently with KLayout. Inspect the generated file in any desktop client. File readback does not establish process compliance.
 
 ## Reproduce the splitter clip
 
@@ -81,6 +108,6 @@ mkdir deliverables
 layouttk-mcp --root review --output-root deliverables --print-config
 ```
 
-Use this second configuration only for an approved export. It adds a sixteenth tool, `layout_export`. Repeat the reviewed options with `filename` set to a new leaf name such as `splitter.svg` and include the exact `input_sha256`. Also supply the checked `lyp_sha256` when using a profile. Changed inputs and existing filenames fail. Inspect the SVG groups and bounds. For layout edits, query the complete file with `layout_polygon`, preview with `layout_check` and confirm the occurrence or shared scope before writing. Independently read back the copy in KLayout.
+Use this second configuration only for an approved export. It enables `layout_export` for existing layouts. It also enables `layout_generate_export` for a new design. Repeat the reviewed options with `filename` set to a new leaf name such as `splitter.svg` and include the exact `input_sha256`. Also supply the checked `lyp_sha256` when using a profile. Changed inputs and existing filenames fail. Inspect the SVG groups and bounds. For layout edits, query the complete file with `layout_polygon`, preview with `layout_check` and confirm the occurrence or shared scope before writing. Independently read back the copy in KLayout.
 
 [Walkthrough and independent readbacks](https://layouttk.readthedocs.io/en/latest/layout-exchange.html) · [CLI and MCP arguments](https://layouttk.readthedocs.io/en/latest/command-line.html)

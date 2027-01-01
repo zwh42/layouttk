@@ -80,6 +80,7 @@ jobs:
           codesign --verify --deep --strict "$app"
           test -x "$app/Contents/MacOS/layouttk"
           test -x "$app/Contents/Helpers/layouttk-engine"
+          python3 scripts/check_native_deps.py "$app"/Contents/Helpers/layouttk-{engine,create}
           universal="$PWD/target/desktop/universal/layouttk.app"
           LAYOUTTK_TEST_APP="$universal" bash desktop/macos/package.sh
           stage="$RUNNER_TEMP/layouttk-desktop-macos-universal"
@@ -90,6 +91,7 @@ jobs:
           ditto -x -k "target/desktop/layouttk-desktop-macos-universal.zip" "$RUNNER_TEMP/universal-check"
           extracted="$RUNNER_TEMP/universal-check/layouttk-desktop-macos-universal/layouttk.app"
           codesign --verify --deep --strict "$extracted"
+          python3 scripts/check_native_deps.py "$extracted"/Contents/Helpers/layouttk-{engine,create}
           lipo "$extracted/Contents/MacOS/layouttk" -verify_arch arm64
           lipo "$extracted/Contents/MacOS/layouttk" -verify_arch x86_64
 
@@ -115,6 +117,7 @@ jobs:
           fi
           python3 desktop/linux/package.py --only "$(dpkg --print-architecture)"
           tar -C "$RUNNER_TEMP" -xzf "target/desktop/$PACKAGE.tar.gz"
+          python3 scripts/check_native_deps.py "$RUNNER_TEMP/$PACKAGE/layouttk-engine"
           python3 desktop/check_volume.py "$RUNNER_TEMP/$PACKAGE/layouttk-engine"
           cd "$RUNNER_TEMP/$PACKAGE"
           export LAYOUTTK_LANGUAGE=en
@@ -144,12 +147,16 @@ jobs:
       - name: Publish the self-contained Windows application with .NET 10
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
         run: |
           Set-Content -Path global.json -Value '{"sdk":{"version":"10.0.100","rollForward":"latestFeature"}}'
           ./desktop/windows/build.ps1
           $out = "target/desktop/$env:PACKAGE"
           New-Item -ItemType Directory -Force target/desktop | Out-Null
           Move-Item target/windows $out
+          python scripts/check_native_deps.py "$out/layouttk-engine.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected desktop engine DLL dependency.' }
           python desktop/check_volume.py "$out/layouttk-engine.exe"
           if ($LASTEXITCODE -ne 0) { throw 'Desktop file export check failed.' }
           Copy-Item docs/en/desktop.rst "$out/README.rst"
@@ -240,6 +247,7 @@ jobs:
           sudo apt-get install -y musl-tools
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target x86_64-unknown-linux-musl
           bash desktop/linux/build-el8.sh
+          python3 scripts/check_native_deps.py desktop/engine/target/x86_64-unknown-linux-musl/release/layouttk-engine
           python3 desktop/linux/package.py --only el8
       - name: Smoke-test both formats in EL8 user space
         run: |

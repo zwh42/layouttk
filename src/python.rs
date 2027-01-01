@@ -1341,6 +1341,49 @@ fn _publish_new(py: Python<'_>, staged: PathBuf, target: PathBuf) -> PyResult<()
     })
 }
 
+fn generation_request(spec: &str, prompt: bool) -> crate::Result<crate::generation::Request> {
+    if prompt {
+        crate::generation::Request::from_prompt(spec)
+    } else {
+        crate::generation::Request::from_json(spec.as_bytes())
+    }
+}
+
+#[pyfunction]
+fn _validate_generation(spec: &str, prompt: bool, has_image: bool) -> PyResult<()> {
+    Ok(generation_request(spec, prompt)?.validate(has_image)?)
+}
+
+#[pyfunction]
+#[pyo3(signature=(spec, prompt, image, limits, output, input_sha256))]
+fn _generate_oasis(
+    py: Python<'_>,
+    spec: &str,
+    prompt: bool,
+    image: Option<&[u8]>,
+    limits: (usize, usize),
+    output: Option<PathBuf>,
+    input_sha256: Option<&str>,
+) -> PyResult<(PyLayout, String)> {
+    py.detach(|| {
+        let result = generation_request(spec, prompt)?.generate(image, limits.0, limits.1)?;
+        if let Some(expected) = input_sha256 {
+            result.check_input(expected)?;
+        }
+        let report = serde_json::to_string(result.report())
+            .map_err(|err| LayoutError::new_err(err.to_string()))?;
+        if let Some(path) = output {
+            result.save_new(path)?;
+        }
+        Ok((
+            PyLayout {
+                inner: result.into_layout(),
+            },
+            report,
+        ))
+    })
+}
+
 #[pyfunction]
 fn _skill_archive(py: Python<'_>) -> Bound<'_, PyBytes> {
     PyBytes::new(py, crate::skill::archive())
@@ -1353,6 +1396,8 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySvgClipIndex>()?;
     m.add_function(wrap_pyfunction!(_scan_layers_json, m)?)?;
     m.add_function(wrap_pyfunction!(_skill_archive, m)?)?;
+    m.add_function(wrap_pyfunction!(_validate_generation, m)?)?;
+    m.add_function(wrap_pyfunction!(_generate_oasis, m)?)?;
     m.add_function(wrap_pyfunction!(_publish_new, m)?)?;
     m.add_function(wrap_pyfunction!(_inventory_summary_json, m)?)?;
     m.add_function(wrap_pyfunction!(metadata::_verify_json, m)?)?;
@@ -1367,5 +1412,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.py().get_type::<UnsupportedFeatureError>(),
     )?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    m.add("_GENERATION_LIMITS", crate::generation::limits())?;
     Ok(())
 }

@@ -2461,3 +2461,159 @@ fn offline_skill_is_bundled_and_never_replaces_existing_files() {
     assert!(!run(root, &["skill", "layout.gds"]).status.success());
     assert!(!root.join("layout.gds").exists());
 }
+
+#[test]
+fn generate_previews_pins_and_replays_designs_without_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let prompt = "在 7/0 层生成 3 列 2 行的矩形阵列，尺寸 80×40 nm，周期 200×120 nm";
+    let info = parsed(success(root, &["describe", "--json", "generate"]));
+    assert_eq!(info["report"]["cli"]["stdin"]["format"], "json");
+    assert_eq!(
+        info["report"]["cli"]["limits"],
+        json!(layouttk::generation::limits())
+    );
+    let plan = parsed(success(root, &["generate", "--prompt", prompt]));
+    let report = &plan["report"];
+    assert_eq!(report["bounds"], json!([[0, 0], [480, 160]]));
+    assert_eq!(root.read_dir().unwrap().count(), 0);
+    let spec = &report["resolved_spec"];
+    let digest = report["input_sha256"].as_str().unwrap();
+    let args = [
+        "generate",
+        "-",
+        "-o",
+        "pads.oas",
+        "--input-sha256",
+        digest,
+        "--format",
+        "json",
+    ];
+    let saved = parsed(json_stdin(root, &args, spec));
+    assert_eq!(saved["report"]["file"], "pads.oas");
+    assert_eq!(saved["report"]["sha256"], report["sha256"]);
+    let before = std::fs::read(root.join("pads.oas")).unwrap();
+    for output in [
+        json_stdin(root, &args, spec),
+        run(
+            root,
+            &[
+                "generate",
+                "--prompt",
+                prompt,
+                "--input-sha256",
+                "stale",
+                "-o",
+                "other.oas",
+            ],
+        ),
+        run(
+            root,
+            &[
+                "generate",
+                "--prompt",
+                prompt,
+                "--limit",
+                "5",
+                "-o",
+                "other.oas",
+            ],
+        ),
+        run(
+            root,
+            &["generate", "--prompt", "missing units", "-o", "other.oas"],
+        ),
+        run(root, &["generate", "--prompt", prompt, "-o", "other.gds"]),
+    ] {
+        assert!(!output.status.success());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&output.stdout).unwrap()["status"],
+            "error"
+        );
+    }
+    assert_eq!(std::fs::read(root.join("pads.oas")).unwrap(), before);
+    assert_eq!(root.read_dir().unwrap().count(), 1);
+    let job = json!({"id":"array","args":["generate","-","-o","copy.oas"],"input":spec});
+    let replay = parsed(json_stdin(root, &["batch"], &job));
+    assert_eq!(replay["report"]["input_sha256"], digest);
+    assert_eq!(std::fs::read(root.join("copy.oas")).unwrap(), before);
+}
+
+#[test]
+fn generate_and_existing_mask_commands_share_pixel_geometry() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let pixels = json!([
+        [true, true, false],
+        [true, true, false],
+        [false, true, true]
+    ]);
+    let mask = json!({"pixels":pixels,"pixel_size":5,"dbu_nm":1});
+    parsed(json_stdin(
+        root,
+        &[
+            "raster", "add-mask", "-", "ref.oas", "--cell", "TOP", "--layer", "2/1", "--format",
+            "json",
+        ],
+        &mask,
+    ));
+    success(
+        root,
+        &[
+            "raster",
+            "png",
+            "ref.oas",
+            "input.png",
+            "--cell",
+            "TOP",
+            "--layer",
+            "2/1",
+            "--window=0,0,15,15",
+            "--pixel-size",
+            "5",
+        ],
+    );
+    let prompt = "在 2/1 层生成图片，像素 5 nm，灰度阈值 128，保留亮部";
+    let generated = parsed(success(
+        root,
+        &[
+            "generate",
+            "--image",
+            "input.png",
+            "--prompt",
+            prompt,
+            "--output",
+            "result.oas",
+        ],
+    ));
+    assert_eq!(generated["report"]["image"]["rectangles"], 2);
+    let comparison = parsed(success(
+        root,
+        &[
+            "raster",
+            "to-mask",
+            "result.oas",
+            "--cell",
+            "TOP",
+            "--layer",
+            "2/1",
+            "--window=0,0,15,15",
+            "--pixel-size",
+            "5",
+        ],
+    ));
+    assert_eq!(comparison["report"]["pixels"], pixels);
+    std::fs::write(
+        root.join("spec.json"),
+        include_bytes!("../.agents/skills/layouttk/assets/pattern-array.json"),
+    )
+    .unwrap();
+    let from_file = parsed(success(
+        root,
+        &["generate", "spec.json", "-o", "layers.oas"],
+    ));
+    assert_eq!(
+        from_file["report"]["audit"]["layers"][1]["placed_shapes"],
+        6
+    );
+}

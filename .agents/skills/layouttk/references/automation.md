@@ -62,7 +62,7 @@ Use the [two-guide exercise](workflows.en.md#5-edit-the-right-guide-only) and [r
 
 ## Install and inspect the agent interface
 
-Use `python -m pip install "layouttk[mcp]==0.11.0"` with Python 3.11 or later. On an offline host use a vetted local wheelhouse containing the extra dependencies. `layouttk-skill install .agents/skills` creates a new `layouttk` subdirectory. `layouttk-skill check .agents/skills` compares the installed files. Standalone CLI users can run `layouttk skill local.zip` and extract the archive into a new directory.
+Use `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"` with Python 3.11 or later. On an offline host use a vetted local wheelhouse containing the extra dependencies. `layouttk-skill install .agents/skills` creates a new `layouttk` subdirectory. `layouttk-skill check .agents/skills` compares the installed files. Standalone CLI users can run `layouttk skill local.zip` and extract the archive into a new directory.
 
 ```sh
 layouttk-mcp --root . --print-config

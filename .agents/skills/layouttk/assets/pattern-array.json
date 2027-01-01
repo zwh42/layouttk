@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "CONTACTS",
+  "dbu_nm": 1,
+  "cells": [
+    {
+      "name": "TOP",
+      "elements": [
+        {
+          "kind": "reference", "target": "PAD", "origin": [-20, 10],
+          "array": {"columns": 3, "rows": 2, "column_step": [200, 0], "row_step": [0, 120]}
+        }
+      ]
+    },
+    {
+      "name": "PAD",
+      "elements": [
+        {"kind": "rectangle", "layer": [7, 0], "corner1": [0, 0], "corner2": [80, 40]},
+        {"kind": "rectangle", "layer": [8, 1], "corner1": [30, 10], "corner2": [50, 30]}
+      ]
+    }
+  ]
+}

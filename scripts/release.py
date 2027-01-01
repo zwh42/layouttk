@@ -164,10 +164,25 @@ def stage_public(tag, directory, name):
         print(f"Verified {filename}")
 
 
+def release_targets(notes):
+    """Keep the legacy full pipeline unless the version's notes select GitHub."""
+    if not notes.exists():
+        return "all"
+    lines = notes.read_text(encoding="utf-8").splitlines()
+    markers = [line for line in lines if re.match(r"\s*<!--\s*release-targets\b", line, re.I)]
+    if not markers:
+        return "all"
+    if markers != [lines[0]] or lines[0] not in ("<!-- release-targets: github -->", "<!-- release-targets: all -->"):
+        sys.exit("Expected one release-targets marker on the first line (github or all)")
+    return lines[0].split()[2]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("tag").add_argument("tag")
+    tag = commands.add_parser("tag")
+    tag.add_argument("tag")
+    tag.add_argument("--targets", action="store_true", help="Print release scope for GitHub Actions")
     commands.add_parser("distributions").add_argument("directory", type=Path)
     commands.add_parser("crate").add_argument("archive", type=Path)
     commands.add_parser("check-pypi").add_argument("directory", type=Path)
@@ -183,6 +198,9 @@ def main():
         expected = "v" + cargo["version"]
         if args.tag != expected:
             sys.exit(f"Expected tag {expected} from Cargo.toml, got {args.tag}")
+        targets = release_targets(Path("docs/release-notes") / f"{expected}.md")
+        if args.targets:
+            print(f"targets={targets}")
     elif args.command == "distributions":
         check_distributions(args.directory, cargo)
     elif args.command == "crate":

@@ -25,7 +25,7 @@ document identifiers are unchanged.
 
 A client holds camera, layer visibility, selection and ruler state. On a pan it sends a DBU window and scale. The worker prunes unrelated cell bounds and regular array ranges before producing outlines. Keep one frame in flight and discard stale replies. A proxy, a simplified path or an omitted label must never become input for saving or comparison. The worker applies revision-checked polygon edits to the in-memory definition and saves new copies only.
 
-## Try layouttk 0.11.0
+## Try layouttk 0.12.0
 
 * Use Cmd/Ctrl+Shift+L to scan a large layout. Open selected numeric layer pairs read-only, then export a local SVG. Full-file verification and edits require the complete layout. The [layer benchmark](benchmark.md) checks the result against KLayout.
 

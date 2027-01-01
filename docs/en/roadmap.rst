@@ -8,6 +8,16 @@ then rerun checks and prepare a tapeout package through the CLI or MCP.
 All interfaces should agree on physical dimensions, instance positions and
 diagnostics for the same file.
 
+Version 0.12.0
+----------------------
+
+* Preview a new OASIS pattern array from English, Chinese or a PNG or JPEG
+  image. Check the layer, grid, bounds and compact reference count before
+  writing a new file. See :doc:`agents` and :doc:`command-line`.
+* Standalone CLI archives include the examples and use system libraries on
+  macOS and Windows or static musl on Linux. The MCPB includes the matching
+  Python wheels.
+
 Version 0.11.0
 ----------------------
 
@@ -129,8 +139,8 @@ one DBU, the selected root and layers, and whether coordinates are local to
 a cell or refer to a placed instance. Grid changes call for an explicit
 choice of exact conversion or rounding.
 
-* **Python.** ``pip install layouttk`` installs the Python 3.11+ library from
-  PyPI for design and editing. NumPy, PyTorch, image and MCP dependencies
+* **Python.** The :doc:`getting-started` guide installs the Python 3.11+
+  library from the GitHub release for design and editing. NumPy, PyTorch, image and MCP dependencies
   are optional.
 * **CLI.** The separately distributed binary runs in terminals, CI and
   offline environments. Preserve existing arguments, exit codes,

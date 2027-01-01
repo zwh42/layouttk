@@ -28,6 +28,8 @@ pub mod conversion;
 pub mod file_workflows;
 mod gds;
 pub mod gds_tools;
+#[cfg(feature = "generation")]
+pub mod generation;
 pub mod geometry;
 #[cfg(doc)]
 pub mod guides;

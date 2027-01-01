@@ -30,7 +30,7 @@ Preview labels may be shortened or suppressed to avoid overlap. Dashed outlines 
 
 Press Ctrl+Shift+L for a stored layer count and read-only selection. Choose one or more numeric pairs before exporting a window with Ctrl+3 or Ctrl+J. A full open is required to edit or verify a file.
 
-## Edit and deliver from layouttk 0.11.0
+## Edit and deliver from layouttk 0.12.0
 
 | Task | Interaction |
 | --- | --- |

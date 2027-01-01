@@ -2,13 +2,13 @@
 
 ## Inspect a file interactively
 
-Download the [0.11.0 desktop app](https://layouttk.readthedocs.io/en/latest/desktop.html) for macOS, Windows or Linux separately. Open a GDSII or OASIS layout directly, choose a cell and toggle layers before measuring. The CLI and Python library work independently of the viewer.
+Download the [0.12.0 desktop app](https://layouttk.readthedocs.io/en/latest/desktop.html) for macOS, Windows or Linux separately. Open a GDSII or OASIS layout directly, choose a cell and toggle layers before measuring. The CLI and Python library work independently of the viewer.
 
 Try the example to [edit a vertex and export a layered SVG](https://github.com/zwh42/layouttk/blob/main/docs/en/layout-exchange.md). For local automation, follow the [MCP and Skill guide](https://layouttk.readthedocs.io/en/latest/agents.html).
 
 ## Start with a layout you already have
 
-To extract a layer from a GDSII or OASIS file, you need the filename, the top cell name and the layer pair. Install the CLI with Cargo or Homebrew, then follow the extraction steps. Once installed, the tool can process files on an internal network. [Extract a layer step by step](https://docs.rs/layouttk/0.11.0/layouttk/guides/command_line/)
+To extract a layer from a GDSII or OASIS file, you need the filename, the top cell name and the layer pair. Download the standalone CLI or install it with Homebrew, then follow the extraction steps. Once installed, the tool can process files on an internal network. [Extract a layer step by step](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/command-line.md)
 
 If your team has set up a coding agent, you can ask it to “Extract layer `7/0` from top cell `TOP` in `chip.oas`. Save it as `metal.gds` and check the layer in the output file.”
 
@@ -17,11 +17,11 @@ If your team has set up a coding agent, you can ask it to “Extract layer `7/0`
 To generate a small test layout, use a standard Python 3.11 or newer installation. Open a terminal in your working folder and run the following commands. The second command prints the installed version.
 
 ```sh
-python -m pip install layouttk
+python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"
 python -c "import layouttk; print(layouttk.__version__)"
 ```
 
-Prebuilt wheels support Linux (x86_64 and ARM64, glibc 2.28+), macOS (Intel and Apple silicon) and Windows x64. The test uses the standard, GIL-enabled build of CPython. For NumPy and PyTorch examples, see the [Python workflows](https://docs.rs/layouttk/0.11.0/layouttk/guides/python_workflows/).
+Prebuilt wheels support Linux (x86_64 and ARM64, glibc 2.28+), macOS (Intel and Apple silicon) and Windows x64. The test uses the standard, GIL-enabled build of CPython. For NumPy and PyTorch examples, see the [Python workflows](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/python-workflows.md).
 
 ## Create your first layout
 
@@ -91,7 +91,7 @@ The KLayout column uses integer database coordinates. gdspy drawing arguments us
 | Exchange memory or arrays | `Layout.to_bytes`, `Layout.from_bytes`, `PolygonBatch` | Pass the file format when producing bytes. Packed polygon data needs vertices and ring boundaries. |
 | See or share a result | `write_viewer` for offline HTML, `write_svg` or `svg_fragment` for a drawing | Choose a cell and control hierarchy depth on large designs. |
 | Work with GDSII records directly | `GdsWriter`, `cell_bytes`, `element_bytes`, `get_gds_units`, `gdsii_hash` | Use record hashes for content checks and per-layer XOR for filled geometry. |
-| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://docs.rs/layouttk/0.11.0/layouttk/) |
+| Use Rust | `read`, `ReadOptions`, `Layout::retain_tree`, `check_write`, `write` | The Rust API and CLI use the same readers and encoders. [Rust API reference](https://github.com/zwh42/layouttk/tree/v0.12.0/src) |
 
 See [public layouts and agent workflows](https://layouttk.readthedocs.io/en/latest/public-layouts.html) for a four-inverter OASIS array and verified workflows on published layout files.
 
@@ -103,4 +103,4 @@ See [public layouts and agent workflows](https://layouttk.readthedocs.io/en/late
 - **A NumPy array or tensor cannot be shared.** Check CPU placement, integer dtype, contiguity and writability. Request `copy=True` when conversion or a device transfer is intended.
 - **A selected array is too large to expand.** Inspect references, layer pairs and compact bounds first. A call to `region` needs the placed contours. A layer filter can reduce the retained shapes before that operation.
 
-Look up signatures and ownership in the [Python API reference](https://docs.rs/layouttk/0.11.0/layouttk/guides/python_api/). Continue with [executable Python recipes](https://docs.rs/layouttk/0.11.0/layouttk/guides/python_workflows/), [polygon drafting and rounding](https://docs.rs/layouttk/0.11.0/layouttk/guides/polygon_drafts/) or [file exchange with gdspy, gdstk and KLayout](https://docs.rs/layouttk/0.11.0/layouttk/guides/interoperability/).
+Look up signatures and ownership in the [Python API reference](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/python-api.md). Continue with [executable Python recipes](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/python-workflows.md), [polygon drafting and rounding](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/polygon-drafts.md) or [file exchange with gdspy, gdstk and KLayout](https://github.com/zwh42/layouttk/blob/v0.12.0/docs/en/interoperability.md).

@@ -14,6 +14,7 @@ def documented_examples():
         "en/python-workflows.md",
         "en/polygon-drafts.md",
         "en/raster-images.md",
+        "zh-CN/raster-images.md",
         "quick-start.zh-CN.md",
     ):
         path = DOCS / filename

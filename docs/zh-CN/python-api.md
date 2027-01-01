@@ -4,6 +4,29 @@
 
 各 API 的输入、输出和可见差异可在 [Python 真实版图示例](python-visual-workflows.rst)中对照。示例可运行，并用 KLayout 独立读回。
 
+## 生成并读回 OASIS
+
+在 layouttk 0.12.0 中调用 `generation.generate(spec, *, image=None, output=None, input_sha256=None, limit=1_000_000, oas_budget_bytes=536870912)`。返回值是根据 OASIS 字节重新解码的独立 `Layout` 和可转为 JSON 的报告。修改返回的版图不会改变报告或文件。
+
+```python
+from layouttk import generation
+
+spec = "在 7/0 层生成 3 列 2 行矩形阵列，尺寸 80×40 nm，周期 200×120 nm"
+layout, preview = generation.generate(spec)
+assert preview["bounds"] == [[0, 0], [480, 160]]
+assert preview["audit"]["layers"][0]["placed_shapes"] == 6
+_, saved = generation.generate(
+    preview["resolved_spec"], output="pads.oas", input_sha256=preview["input_sha256"]
+)
+assert saved["sha256"] == preview["sha256"]
+```
+
+用 `generation.example("pattern-array")` 获取可编辑的双层图案，或用 `generation.example("image-array")` 获取图片阵列。每次调用都从内置 Skill 返回独立的设计字典，无需解压到磁盘。
+
+`spec` 可以是中英文短句或 version 1 设计字典。短句尺寸使用物理单位，默认网格为 1 nm。字典中的坐标和步距向量使用整数 DBU。设计含一个 `image` 元素时，另用 `image` 参数传入 PNG/JPEG 路径或已编码的 `bytes`。读取图片之前，可调用 `generation.validate(spec, has_image=True)` 检查语法和图片绑定。纯几何设计省略 `has_image`。完整的层级、格式可表示性和读回检查在 `generate` 时执行。
+
+省略 `output` 可预演。可选输入摘要覆盖规范化的设计与图片原始字节。只允许新建 `.oas` 或 `.oasis` 文件。`limit` 分别约束非根放置次数和放置后的图形与文字总数，`oas_budget_bytes` 约束读回时保留的数据量。可从 `generation.LIMITS` 读取默认值和输入上限。Rust 端启用 `generation` 特性后，使用 `layouttk::generation::Request` 的 `from_prompt` 或 `from_json`，调用 `generate` 后检查 `report()`，用 `save_new` 将同一份字节写入新文件。
+
 ## 按需读取 SVG 所用图层
 
 `scan_layers(path, *, budget_bytes=536870912)` 返回字典，字段为 `format`、`dbu_nm`、`cells`、`top_cells`、`references` 和 `layers`。各行包含 `number`、`datatype`、`shapes`、`texts`。重复记录按一条计算。其他层同样经过解析校验。最多统计 100,000 个不同层对。
@@ -22,7 +45,7 @@ report = write_svg_clip(index, "selected.svg", cell="EBeam_LukasChrostowski_MZI"
 assert (report["paths"], report["labels"], report["hidden_labels"]) == (32, 8, 4)
 ```
 
-## 0.11.0 窗口导图和改点
+## 0.12.0 窗口导图和改点
 
 [两份版图实例](https://github.com/zwh42/layouttk/blob/main/docs/zh-CN/layout-exchange.md)给出可运行代码和独立核验方法。
 

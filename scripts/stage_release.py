@@ -106,8 +106,8 @@ def assemble(dist, docs):
         run(installed, "skill", work / "embedded.zip", cwd=work)
         if digest(work / "embedded.zip") != digest(ROOT / "docs/downloads" / AGENT[3]):
             raise ValueError("Embedded Skill differs from this release")
-        run(sys.executable, "-I", SCRIPTS / "package_mcp.py", dist)
-        run(sys.executable, "-I", SCRIPTS / "check_mcp.py", dist / AGENT[0], "--wheels", dist)
+        run(sys.executable, "-I", SCRIPTS / "package_mcp.py", dist, "--wheels", dist)
+        run(sys.executable, "-I", SCRIPTS / "check_mcp.py", dist / AGENT[0], "--wheels", dist, "--require-bundled")
         shutil.copyfile(ROOT / "docs/downloads" / AGENT[3], dist / AGENT[3])
         run("git", "archive", "--format=zip", f"--prefix={STEM}/", "-o", dist / SOURCE[2], "HEAD")
         with ZipFile(dist / SOURCE[2]) as archive:

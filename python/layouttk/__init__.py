@@ -39,7 +39,7 @@ from .region import Region
 from .text import add_polygon_text, polygon_text
 from .viewer import review_markers, scan_layers, svg_fragment, to_svg, write_layer_view, write_svg, write_svg_clip, write_viewer
 
-from . import analysis, handoff, patterns, photonics, raster, shapes, templates
+from . import analysis, generation, handoff, patterns, photonics, raster, shapes, templates
 
 __all__ = [
     "analysis",
@@ -82,6 +82,7 @@ __all__ = [
     "gdsii_hash",
     "get_binary_cells",
     "get_gds_units",
+    "generation",
     "handoff",
     "hierarchy",
     "inside",

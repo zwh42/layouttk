@@ -2,7 +2,9 @@
 
 用 `layouttk` 检查 GDSII 文件（`.gds`、`.gdsii`）和 OASIS 文件（`.oas`、`.oasis`），提取图层、转换格式或裁出窗口。可先用 `inventory` 确认顶层单元、图层号和物理网格间距。
 
-按下文用 Cargo 或 Homebrew 安装命令行工具。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.11.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
+下载独立 CLI 或按下文用 Homebrew 安装。公司内网也可以使用已导入的发行包。示例使用 layouttk 0.12.0。 [GitHub Releases](https://github.com/zwh42/layouttk/releases)
+
+独立 CLI 和桌面 Rust 引擎在 Linux 上使用静态 musl，在 Windows 上静态链接 C 运行库，在 macOS 上仅依赖系统库。CLI 可离线从文字或图片生成版图，无需 Python、Node.js、KLayout 或外部图像解码库。图形应用另有各平台的运行要求。
 
 ## 从已有版图提取一层
 
@@ -79,7 +81,7 @@ layouttk query polygon changed.oas --cell WG --element 0
 
 ### 使用 Flow 或 MCP
 
-用 `python -m pip install "layouttk[mcp]==0.11.0"` 安装。`layouttk-flow describe` 列出 `scan`、`svg`、`layers`、`markers`、`polygon` 及 `convert`。
+用 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"` 安装。`layouttk-flow describe` 列出 `scan`、`svg`、`layers`、`markers`、`polygon` 及 `convert`。
 先 plan，固定 `sha256`，确认 `passes` 并检查输出。有图层表时再固定 `lyp_sha256`。Flow 使用两个 DBU 角点组成的 `window`。MCP 导图用 `svg_window`，版图裁片用 `windows`。
 
 在服务输入根目录下用 `layout_layers`、`layout_markers`、`layout_svg`、`layout_polygon` 或 `layout_check` 预览。
@@ -88,9 +90,9 @@ layouttk query polygon changed.oas --cell WG --element 0
 
 ## 其他安装方式
 
-使用 Node.js 18 及以上版本，下载[npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0.tgz) 后运行 `npm install -g ./layouttk-0.11.0.tgz`。包内附带五种原生程序，安装时无需额外下载。
+使用 Node.js 18 及以上版本，下载[npm CLI](https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0.tgz) 后运行 `npm install -g ./layouttk-0.12.0.tgz`。包内附带五种原生程序，安装时无需额外下载。
 
-可用 `cargo install layouttk --locked` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
+可用 `cargo install --git https://github.com/zwh42/layouttk --tag v0.12.0 --locked layouttk` 安装，或在源码目录通过 `cargo run --locked -- <子命令>` 调用。
 
 在 macOS 和 Linux（均支持 ARM64 和 x86_64）上，项目 Homebrew tap 会校验 SHA-256 摘要并安装预编译的 CLI。
 
@@ -104,6 +106,28 @@ brew install zwh42/layouttk/layouttk
 较旧的 x86_64 Linux 系统可选择 `x86_64-unknown-linux-musl.tar.gz`。包内单个可执行文件采用原始 x86-64 指令基线（含 SSE2），静态链接 musl，无需 AVX、AVX2 或系统安装 glibc、musl。解压后可直接运行 `layouttk`。
 
 Linux CLI 发布检查用 QEMU 启动 Debian Wheezy 的 Linux 3.2.0-4-amd64 内核，关闭较新的 CPU 指令特性，运行 GDSII 生成、筛层写出 OASIS、比较、裁片和清单。Python wheel 有独立的平台要求。[QEMU CPU 模型](https://www.qemu.org/docs/master/system/qemu-cpu-models.html)
+
+## 用短句或设计对象生成 OASIS
+
+使用 0.12.0 独立 CLI。可通过 `layouttk describe --json generate` 确认入口并查看 `report.cli.limits`。
+
+```sh
+layouttk generate --prompt '在 7/0 层生成 3 列 2 行矩形阵列，尺寸 80×40 nm，周期 200×120 nm，原点 (-20,10) nm'
+layouttk generate --prompt '在 12/3 层生成 4×3 圆阵列，直径 7 nm，周期 0.01 微米，网格 0.5 nm' -o dots.oas
+layouttk generate --image logo.png --prompt '在 67/20 层生成图片，像素 10 nm，灰度阈值 128，保留暗部' -o logo.oas
+```
+
+使用新文件名，第三条命令需自备 PNG。省略 `-o` 或 `--output` 时，在内存中编码、读回并核对各单元的存储记录。带版本的 JSON 报告包含 `audit`、顶层材料边界 `bounds`（DBU）、`size_bytes`、输出 `sha256` 和覆盖规范化设计及图片原始字节的 `input_sha256`。短句还会返回可重放的 `resolved_spec`。第一例边界应为 `[[-20,10],[460,170]]`。核对后重跑，加上 `--input-sha256 DIGEST -o pads.oas` 并将 DIGEST 换成预演的输入摘要。文件已存在或后缀不符时拒绝写入。出错时退出码非零。
+
+离线短句支持矩形（尺寸或宽和高）、正方形（边长）、圆（半径或直径）和图片。指定层号/数据类型和带单位的尺寸，支持 nm、µm、纳米和微米。网格默认 1 nm，原点默认零。原点表示第一个矩形或图片的左下角，圆则为圆心。`3x2` 即 3 列 2 行，沿 +X 和 +Y 排列。周期表示相邻原点的距离，间隙表示相邻边缘的距离。图片阵列须写周期。单个周期值同时用于两个方向。也可分别写作“横向周期 200 nm，纵向周期 120 nm”或合写为“周期 200×120 nm”。间隙为零表示相邻图形接触。长度精确到整数皮米且须落在网格上，含义不明、冲突或未识别的字段会报错。
+
+自定义单元用 `layouttk generate design.json` 或 `layouttk generate - -o contacts.oas < design.json`。采用下文 version 1 格式或[双层阵列示例](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/assets/pattern-array.json)。子单元中只存一份图案，重复引用的步距向量使用父单元坐标，单次放置省略 `array`。传入 `--image` 时，设计中必须恰好有一个如下形式的元素。重复放置它所在的单元即可得到图片阵列。
+
+```json
+{"kind":"image","layer":[67,20],"origin":[0,0],"pixel_size":10,"channel":"luma","threshold":128,"foreground":"dark"}
+```
+
+短句至多 4,096 字节（UTF-8），JSON 至多 1 MiB。只允许单个顶层、单位倍率、90° 整数倍旋转，最多 256 个单元和 256 个层对。`--limit` 分别限制非根放置次数和放置后的图形与文字总数，默认各 100 万。`--oas-budget-bytes` 控制读回预算，默认 512 MiB。PNG/JPEG 至多 32 MiB，单边最多 65,536 像素，总计至多 16,777,216 像素，合并后最多 262,144 个矩形。详见[选取像素和方向](https://layouttk.readthedocs.io/en/latest/zh-CN/raster-images.html)。其他变换、多根或其他输出格式请使用下文的 `create`。
 
 ## 从 JSON 生成层级版图
 
@@ -201,7 +225,7 @@ layouttk verify mask.gds mask.oas --left-top TOP --right-top TOP --layer 67/20
 
 ### 通过 MCP 读取同一份元数据
 
-用 `python -m pip install "layouttk[mcp]"` 安装可选依赖，或在源码目录运行 `python -m pip install ".[mcp]"`。在 MCP 客户端注册本地 stdio 服务。在 Codex 中运行以下命令。
+用 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk[mcp]==0.12.0"` 安装可选依赖，或在源码目录运行 `python -m pip install ".[mcp]"`。在 MCP 客户端注册本地 stdio 服务。在 Codex 中运行以下命令。
 
 ```sh
 codex mcp add layouttk -- /path/to/venv/bin/layouttk-mcp --root /path/to/layouts

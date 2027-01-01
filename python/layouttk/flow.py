@@ -1,4 +1,4 @@
-"""Versioned JSON jobs shared by Python and the layouttk-flow executable."""
+"""Generate or process layouts with versioned JSON jobs. See describe for operations."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import drc, hierarchy, spatial
+from . import drc, generation, hierarchy, spatial
 from ._native import ClipIndex, Layout, SvgClipIndex, __version__, _inventory_summary_json, _publish_new
 from .analysis import _box
 from .curves import CurveMask
@@ -19,6 +19,7 @@ from .tiles import fingerprint, _stamp
 
 # Required and optional keys per operation. Do not evaluate user expressions.
 _FIELDS = {
+    "generate": ("spec", ""),
     "scan": ("", "budget_bytes"),
     "markers": ("lyrdb", "offset limit lyrdb_sha256"),
     "polygon": ("element", ""),
@@ -41,7 +42,7 @@ _FIELDS = {
     "route": ("start end width layer", "obstacles clearance bend_cost"),
     "curve": ("control layer", "tolerance max_segment"),
 }
-_WRITES = {"layers", "svg", "convert", "clip", "snap", "repair", "optimize", "route", "curve"}
+_WRITES = {"generate", "layers", "svg", "convert", "clip", "snap", "repair", "optimize", "route", "curve"}
 
 
 def maintain(
@@ -176,6 +177,30 @@ def prepare_conversion(layout, to, *, regrid_factor=1, expand_repetitions=None, 
     return layout, report
 
 
+def _is_generation(steps):
+    return (
+        isinstance(steps, list) and len(steps) == 1 and isinstance(steps[0], dict)
+        and steps[0].get("op") == "generate"
+    )
+
+
+def _read_job(text):
+    # Keep the existing JSON behavior for processing jobs. For new designs
+    # never let the JSON decoder silently replace a dimension or output path.
+    duplicate = False
+
+    def record(pairs):
+        nonlocal duplicate
+        fields = dict(pairs)
+        duplicate |= len(fields) != len(pairs)
+        return fields
+
+    job = json.loads(text, object_pairs_hook=record)
+    if duplicate and isinstance(job, dict) and _is_generation(job.get("operations")):
+        raise ValueError("duplicate JSON field in generation job")
+    return job
+
+
 def validate(job):
     if (
         not isinstance(job, dict)
@@ -193,19 +218,20 @@ def validate(job):
         "limit",
     }:
         raise ValueError("unknown job field")
+    steps = job.get("operations")
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 100:
+        raise ValueError("operations must list 1..100 steps")
+    generating = _is_generation(steps)
     for key in ("input", "cell"):
-        if key == "cell" and key not in job:
+        if key not in job and (key == "cell" or generating):
             continue
         if not isinstance(job.get(key), str) or not job[key]:
             raise ValueError(f"missing {key}")
     if "sha256" in job and not isinstance(job["sha256"], str):
         raise ValueError("input fingerprint must be a string")
-    limit = job.get("limit", 100_000)
+    limit = job.get("limit", generation.DEFAULT_LIMIT if generating else 100_000)
     if type(limit) is not int or limit <= 0:
         raise ValueError("positive integer limit required")
-    steps = job.get("operations")
-    if not isinstance(steps, list) or not 1 <= len(steps) <= 100:
-        raise ValueError("operations must list 1..100 steps")
     names = []
     for i, step in enumerate(steps):
         op = step.get("op") if isinstance(step, dict) else None
@@ -215,7 +241,18 @@ def validate(job):
         keys = set(step) - {"op"}
         if keys - set(required + optional) or not set(required) <= keys:
             raise ValueError(f"unexpected or missing fields for {op} at index {i}")
-        if op == "scan":
+        if op == "generate":
+            if len(steps) != 1 or "cell" in job:
+                raise ValueError("generate takes no cell or other steps")
+            if limit >= 2**63:
+                raise ValueError("generation limit must be below 2**63")
+            if "output" in job and (
+                not isinstance(job["output"], str)
+                or Path(job["output"]).suffix.lower() not in (".oas", ".oasis")
+            ):
+                raise ValueError("generate requires a new .oas or .oasis file")
+            generation.validate(step["spec"], has_image="input" in job)
+        elif op == "scan":
             if len(steps) != 1 or "cell" in job:
                 raise ValueError("scan covers the entire input and takes no cell or other steps")
         elif "cell" not in job:
@@ -454,8 +491,23 @@ def clip_snapshot(
 
 def execute(job, *, plan=False, replace=False):
     info = validate(job)
-    path = Path(job["input"])
     first = job["operations"][0]
+    if info["operations"] == ["generate"]:
+        if replace:
+            raise ValueError("generate only creates new files; omit --replace")
+        target = info["output"]
+        if target and Path(target).exists():
+            raise FileExistsError(target)
+        _, report = generation.generate(
+            first["spec"], image=job.get("input"), output=None if plan else target,
+            input_sha256=job.get("sha256"), limit=info["limit"],
+        )
+        info.update(input_sha256=report["input_sha256"], cell=report["audit"]["cell"],
+                    dbu_nm=report["audit"]["dbu_nm"], results=[report], passes=True)
+        if "file" in report:
+            info["artifact"] = {key: report[key] for key in ("file", "sha256", "size_bytes")}
+        return info
+    path = Path(job["input"])
     if info["operations"] == ["scan"]:
         digest, counts = snapshot(path, reader=scan_layers, budget_bytes=first.get("budget_bytes", 512 * 1024**2))
         if "sha256" in job and job["sha256"] != digest:
@@ -635,8 +687,13 @@ def main():
                 k: dict(required=a.split(), optional=b.split())
                 for k, (a, b) in _FIELDS.items()
             }
+            report["generate"].update(
+                spec="Short prompt or v1 design object. One step, no cell. Optional job input binds a PNG/JPEG.",
+                output="New .oas or .oasis only. Pin plan input_sha256 in job sha256.",
+                limits=dict(generation.LIMITS),
+            )
         else:
-            job = json.loads(
+            job = _read_job(
                 sys.stdin.read()
                 if args.job == "-"
                 else Path(args.job).read_text(encoding="utf-8")

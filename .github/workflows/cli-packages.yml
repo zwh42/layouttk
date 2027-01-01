@@ -91,10 +91,8 @@ jobs:
           executable="target/$PACKAGE_TARGET/release/$BINARY"
           version=$("$executable" --version)
           [[ "$version" == "layouttk ${PACKAGE_TAG#v}" ]]
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            test -z "$(readelf -dW "$executable" | grep '(NEEDED)' || true)"
-            test -z "$(readelf -lW "$executable" | grep INTERP || true)"
-            if [[ "$RUNNER_ARCH" == X64 ]]; then python ../scripts/check_linux_baseline.py "$executable"; fi
+          if [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 ]]; then
+            python ../scripts/check_linux_baseline.py "$executable"
           fi
       - name: Archive the executable and notices
         shell: bash

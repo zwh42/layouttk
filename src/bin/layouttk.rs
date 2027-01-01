@@ -20,6 +20,8 @@ mod edit;
 mod font;
 #[path = "layouttk/gds.rs"]
 mod gds;
+#[path = "layouttk/generate.rs"]
+mod generate;
 #[path = "layouttk/geometry.rs"]
 mod geometry;
 #[path = "layouttk/output.rs"]
@@ -87,6 +89,9 @@ enum Command {
         /// Destination file distinct from input. Omit to preview changes.
         output: Option<PathBuf>,
     },
+    /// Preview or create OASIS from a prompt, pattern array or PNG/JPEG specification.
+    #[command(after_help = generate::HELP)]
+    Generate(generate::Args),
     /// Create a layout from a versioned JSON specification. Use - to read stdin.
     #[command(after_help = create::EXAMPLE, after_long_help = create::HELP)]
     Create {
@@ -516,7 +521,7 @@ fn command_index(command: &clap::Command, path: &[&str]) -> serde_json::Value {
         };
         Some(serde_json::json!({"argument": arg.get_id().as_str(), "value": "-", "format": format}))
     });
-    serde_json::json!({
+    let mut index = serde_json::json!({
         "path": path,
         "aliases": command.get_visible_aliases().collect::<Vec<_>>(),
         "name": command.get_name(),
@@ -541,7 +546,11 @@ fn command_index(command: &clap::Command, path: &[&str]) -> serde_json::Value {
         "stdin": stdin,
         "stdout": commands.is_empty().then(|| stdout_contract(path)),
         "commands": commands,
-    })
+    });
+    if path == ["generate"] {
+        index["limits"] = serde_json::json!(layouttk::generation::limits());
+    }
+    index
 }
 
 fn describe(json: bool, path: &[String], out: &mut Output<'_>) -> CliResult<()> {
@@ -663,15 +672,16 @@ fn run(cli: Cli, stdin: &mut dyn BufRead, out: &mut Output<'_>) -> CliResult<()>
         ..Default::default()
     };
     match cli.command {
+        Command::Generate(args) => args.run(options, stdin, out)?,
         Command::Create {
             spec,
             output,
             regrid_factor,
         } => {
             let layout = if spec.as_os_str() == "-" {
-                create::read(&mut *stdin)?
+                layouttk::generation::read_spec(&mut *stdin)?
             } else {
-                create::read(BufReader::new(File::open(spec)?))?
+                layouttk::generation::read_spec(BufReader::new(File::open(spec)?))?
             };
             layouttk::write(layout.with_regrid(regrid_factor)?.as_ref(), &output)?;
             out.file(&output)?;
@@ -1067,7 +1077,8 @@ fn main() -> ExitCode {
     out.json = cli.format.is_some();
     let structured_error = matches!(
         cli.command,
-        Command::Inventory { .. }
+        Command::Generate(_)
+            | Command::Inventory { .. }
             | Command::Verify { .. }
             | Command::Clip { .. }
             | Command::Boolean { .. }

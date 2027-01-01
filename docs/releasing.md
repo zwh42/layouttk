@@ -1,6 +1,12 @@
 # 发布 layouttk
 
-Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。推送与该版本完全匹配的标签，例如 `v0.1.0`，会启动两个注册表的正式发布。Python 发行物包含一个 sdist，以及以下五个常规 CPython 3.11+ 的 `abi3` wheel。
+Cargo 和 Python 的发布版本都取自 `Cargo.toml` 的 `package.version`。推送与该版本完全匹配的标签，例如 `v0.1.0`，会按发布说明中选定的渠道发布。Python 发行物包含一个 sdist，以及以下五个常规 CPython 3.11+ 的 `abi3` wheel。
+
+推送标签前先运行 `python3 scripts/release.py tag v0.12.0 --targets`，把示例版本换成本次版本并核对目标。仅发布 GitHub 全套下载时，在 `docs/release-notes/v<版本>.md` 第一行写 `<!-- release-targets: github -->`。省略标记或写 `<!-- release-targets: all -->` 将同时发布到 crates.io、PyPI 和 MCP Registry。
+
+仅发 GitHub 时仍运行所有平台的构建、测试、打包预演、本地 Rust 文档检查、线上首页和 SHA-256 核对，跳过注册表上传、注册表回查及 docs.rs 线上检查。版本化资料链接到对应 GitHub 标签。MCPB 附五个已验证的 wheel。uv 只从包内目录解析 layouttk，其他依赖仍使用已配置的软件包源。
+
+在构建机上对解压的 CLI 和随附的 Rust 引擎运行 `python3 scripts/check_native_deps.py 可执行文件`。脚本检查 macOS 的每个架构、Windows 的 DLL 导入表，或 Linux 的程序头及动态段。可运行 `python3 scripts/test_native_deps.py` 回归验证。
 
 | 平台 | 架构 | CI 安装测试 |
 | --- | --- | --- |
@@ -61,9 +67,9 @@ git tag -a v0.1.0 -m "layouttk 0.1.0"
 git push origin v0.1.0
 ```
 
-Release 工作流会在标签提交上重新运行完整 CI。独立 CLI 和桌面查看器在三个系统上通过打包检查后发布 Rust crate，检查 docs.rs 上对应版本的英文文档后再向 PyPI 上传。PyPI 直接使用该次 CI 测过的 wheel 和 sdist；crates.io 任务用同一工具链重新打包，逐字节比对 CI 的 `.crate` 后上传。两个发布任务分别在各自的 GitHub 环境中取得 OIDC 权限。[PyPI 发布 Action](https://github.com/pypa/gh-action-pypi-publish)
+Release 工作流会在标签提交上重新运行完整 CI。全渠道发布时，独立 CLI 和桌面查看器在三个系统上通过打包检查后发布 Rust crate，检查 docs.rs 上对应版本的英文文档后再向 PyPI 上传。PyPI 直接使用该次 CI 测过的 wheel 和 sdist；crates.io 任务用同一工具链重新打包，逐字节比对 CI 的 `.crate` 后上传。两个发布任务分别在各自的 GitHub 环境中取得 OIDC 权限。[PyPI 发布 Action](https://github.com/pypa/gh-action-pypi-publish)
 
-包上传并核对摘要后，`audit-homepage` 会比较线上首页与发布标签的 Python 和 CLI 示例。本地可运行 `python3 scripts/check_docs.py --homepage`。若首页示例不一致，检查站点仓库的部署，部署完成后重跑该任务。发布收尾时，核对 Read the Docs 的发布版本、中英文入口，以及线上站点文案和 `llms.txt` 的链接。[Read the Docs](https://layouttk.readthedocs.io/)
+所选渠道的前置检查通过后，`audit-homepage` 会比较线上首页与发布标签的 Python 和 CLI 示例。本地可运行 `python3 scripts/check_docs.py --homepage`。若首页示例不一致，检查站点仓库的部署，部署完成后重跑该任务。发布收尾时，核对 Read the Docs 的发布版本、中英文入口，以及线上站点文案和 `llms.txt` 的链接。[Read the Docs](https://layouttk.readthedocs.io/)
 
 某一端失败时，修复环境或注册表配置，然后在**原运行**选择 **Re-run failed jobs**。这样会使用同一标签提交和已成功构建的文件。crates.io 已有相同版本时，工作流要求已发布归档与本地 SHA-256 相同。PyPI 支持补传缺失文件，随后逐一比对发布件的 SHA-256。任何已撤回的同名文件或校验和冲突都会报错。调查确认需要更换公开内容时，递增版本并创建新标签。[GitHub 重跑语义](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) · [PyPI 文件摘要 API](https://docs.pypi.org/api/json/)
 

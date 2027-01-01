@@ -2,13 +2,13 @@
 
 ## 手上已有版图
 
-用命令行工具从 GDSII 或 OASIS 文件中提取一层，只需知道文件名、顶层单元名和图层号。用 Cargo 或 Homebrew 安装 CLI，然后按命令行指南操作。安装后的提取和检查可在内网完成。[按步骤提取一层](zh-CN/command-line.md)
+用命令行工具从 GDSII 或 OASIS 文件中提取一层，只需知道文件名、顶层单元名和图层号。下载独立 CLI 或通过 Homebrew 安装，然后按命令行指南操作。安装后的提取和检查可在内网完成。[按步骤提取一层](zh-CN/command-line.md)
 
 如果使用已配置好的 Coding Agent，可以直接说「从 `chip.oas` 的顶层 `TOP` 提取 `7/0`，另存为 `metal.gds`，并检查输出文件中的图层。」
 
 ## 用 Python 生成一个测试版图
 
-准备 Python 3.11 或更新版本。在空目录中打开终端，运行 `python -m pip install layouttk`。把下面的代码保存为 `first_mask.py`，然后运行 `python first_mask.py`。
+准备 Python 3.11 或更新版本。在空目录中打开终端，运行 `python -m pip install --find-links https://github.com/zwh42/layouttk/releases/expanded_assets/v0.12.0 "layouttk==0.12.0"`。把下面的代码保存为 `first_mask.py`，然后运行 `python first_mask.py`。
 
 ```python
 from layouttk import Layer, Layout, Region

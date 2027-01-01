@@ -1,8 +1,9 @@
 use clap::{Args, Subcommand};
 use flate2::{Compression, Crc, write::ZlibEncoder};
 use layouttk::file_workflows::Window;
+use layouttk::generation::mask::{MAX_PIXELS, MAX_SIDE, MaskGrid};
 use layouttk::hierarchy::{DEFAULT_EXPANSION_LIMIT, element_outline};
-use layouttk::{Element, Layer, Layout, Point, ReadOptions};
+use layouttk::{Layer, Layout, Point, ReadOptions};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{Signed, ToPrimitive};
@@ -15,8 +16,6 @@ use super::{
     CliResult, Output, geometry::Coord, parse_layer, parse_window, read_json, selection, write_file,
 };
 
-const MAX_SIDE: usize = 65_536;
-const MAX_PIXELS: usize = 16_777_216;
 const MAX_CROSSINGS: usize = 16_777_216;
 
 #[derive(Subcommand)]
@@ -153,42 +152,14 @@ fn add_mask(mut layout: Layout, cell: &str, layer: Layer, mask: Mask) -> CliResu
         .iter_mut()
         .find(|c| c.name == cell)
         .ok_or_else(|| format!("unknown cell {cell:?}"))?;
-    let pitch = i128::from(mask.pixel_size);
-    let x = |column: usize| i64::try_from(i128::from(mask.origin.0.x) + column as i128 * pitch);
-    let y = |row: usize| i64::try_from(i128::from(mask.origin.0.y) + (rows - row) as i128 * pitch);
-    x(cols)?;
-    y(0)?;
-
-    let mut active = BTreeMap::<(usize, usize), usize>::new();
-    for row in 0..=rows {
-        let mut runs = BTreeMap::new();
-        if let Some(pixels) = mask.pixels.get(row) {
-            let mut left = None;
-            let filled = pixels.iter().map(Pixel::filled).chain([false]);
-            for (col, filled) in filled.enumerate() {
-                if filled {
-                    left.get_or_insert(col);
-                } else if let Some(start) = left.take() {
-                    runs.insert((start, col), active.remove(&(start, col)).unwrap_or(row));
-                }
-            }
-        }
-        for ((left, right), top) in active {
-            let lo = Point {
-                x: x(left)?,
-                y: y(row)?,
-            };
-            let hi = Point {
-                x: x(right)?,
-                y: y(top)?,
-            };
-            cell.elements.push(Element::Polygon {
-                layer,
-                points: layouttk::geometry::rectangle(lo, hi)?,
-            });
-        }
-        active = runs;
-    }
+    let grid = MaskGrid {
+        columns: cols,
+        rows,
+        origin: mask.origin.0,
+        pixel_size: mask.pixel_size,
+    };
+    cell.elements
+        .extend(grid.rectangles(layer, MAX_PIXELS, |row, col| mask.pixels[row][col].filled())?);
     Ok(layout)
 }
 

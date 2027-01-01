@@ -26,7 +26,7 @@ The samples include a SKY130 inverter and the [SiEPIC openEBL interferometer](..
 
 Press Ctrl+Shift+L for a stored layer count and read-only selection. Choose one or more numeric pairs before exporting a window with Ctrl+3 or Ctrl+J. A full open is required to edit or verify a file.
 
-## Install and edit with layouttk 0.11.0
+## Install and edit with layouttk 0.12.0
 
 The per-user setup program installs the self-contained application under LocalAppData. Uninstall an existing copy of this version first, or extract the portable ZIP and run `Layouttk.exe`. The installer has no publisher signature. Remove the installer build using the Start menu or Windows Settings. The uninstaller deletes the packaged files. Save layouts in a separate folder. Use Python 3.11+ and NSIS 3 (with `makensis` on PATH) to package the output of the build above.
 

@@ -1,8 +1,8 @@
 """Build the read-only MCPB and a matching MCP Registry server.json.
 
-Run with the release wheel (including its MCP extra) installed. This does
-not publish anything. The bundle uses the uv host runtime to install the
-exact same layouttk version from PyPI, independent of the working directory.
+Run with the release wheel (including its MCP extra) installed. Pass --wheels
+to include tested layouttk binaries and resolve only the MCP SDK and its
+dependencies from the user's package index. This does not publish anything.
 """
 
 import argparse
@@ -39,7 +39,7 @@ async def manifest():
     return data
 
 
-def build(out):
+def build(out, wheels=None):
     if __version__ != VERSION:
         raise SystemExit(f"Install the {VERSION} wheel before packaging the extension")
     data = asyncio.run(manifest())
@@ -52,6 +52,22 @@ dependencies = ["layouttk[mcp]=={VERSION}"]
 [tool.uv]
 package = false
 """
+    embedded = {}
+    if wheels:
+        embedded = {f"wheels/{p.name}": p for p in sorted(wheels.glob(f"layouttk-{VERSION}-cp311-abi3-*.whl"))}
+        if not embedded:
+            raise ValueError(f"No layouttk {VERSION} wheels in {wheels}")
+        project += """
+[tool.uv.sources]
+layouttk = { index = "bundled" }
+
+[[tool.uv.index]]
+name = "bundled"
+url = "wheels"
+format = "flat"
+explicit = true
+"""
+        data["long_description"] += " The layouttk wheels are bundled. The MCP SDK and its dependencies install separately."
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"layouttk-{VERSION}.mcpb"
     with ZipFile(archive, "w") as bundle:
@@ -61,11 +77,15 @@ package = false
             "server.py": (ROOT / "integrations/mcp/server.py").read_bytes(),
             "LICENSE": (ROOT / "LICENSE").read_bytes(),
             "icon.png": (ROOT / "desktop/linux/layouttk.png").read_bytes(),
+            **embedded,
         }.items():
             info = ZipInfo(name)
             info.create_system = 3
             info.external_attr = 0o100644 << 16
-            bundle.writestr(info, content, compress_type=ZIP_DEFLATED)
+            if isinstance(content, Path):
+                bundle.writestr(info, content.read_bytes())
+            else:
+                bundle.writestr(info, content, compress_type=ZIP_DEFLATED)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     server = {
         "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
@@ -89,4 +109,6 @@ package = false
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    build(parser.parse_args().out)
+    parser.add_argument("--wheels", type=Path)
+    args = parser.parse_args()
+    build(args.out, args.wheels)

@@ -95,6 +95,7 @@ def main():
     focus = (
         "test_interop",
         "test_mcp",
+        "test_generation",
         "test_properties_repetitions",
         "test_arrays",
         "test_raster",

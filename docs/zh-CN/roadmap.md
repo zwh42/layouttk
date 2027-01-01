@@ -2,6 +2,11 @@
 
 **layouttk 的目标是让工程师用同一套工具设计、审阅和交付 GDSII / OASIS 版图。** 以一次试流片为例，工程师先用 Python 扫描参数、生成测试图形或光子器件，在独立桌面应用中检查尺寸和层级，再用 CLI 或 MCP 重跑检查并准备交付包。各入口对同一份文件应给出一致的物理尺寸、实例位置和诊断。
 
+## 0.12.0 交付范围
+
+- 从中英文短句、图形描述或 PNG、JPEG 生成 OASIS，在[命令行](command-line.md)和 [Agent](agents.md) 中先核对网格、图层、轮廓范围与阵列引用，再写入新文件。
+- 独立 CLI 内含示例。在 macOS、Windows 上仅需系统库，在 Linux 上静态链接 musl。MCPB 附带同版 Python wheel。
+
 ## 0.11.0 交付范围
 
 - [桌面版](desktop.rst)可直接打开 SiEPIC 干涉仪或 SKY130 反相器。切换简体中文和英文时保留当前单元、图层、选区和未保存的多边形改动。
@@ -50,7 +55,7 @@
 
 Rust 内核和公开 crate 负责文件、层级、几何、网格换算和目标格式校验。存储坐标使用有符号整数数据库单位（DBU）。每个结果都应能说明一个 DBU 的物理长度、选定的根单元和层，以及坐标属于单元定义还是放置后的实例。跨网格时显式选择精确换算或舍入。
 
-- **PyPI 库**供工程师构建和编辑设计。`pip install layouttk` 提供 Python 3.11+ 库。NumPy、PyTorch、图像和 MCP 按需安装。
+- **Python 库**供工程师构建和编辑设计。按[快速入门](getting-started.md)从 GitHub Release 安装 Python 3.11+ 库。NumPy、PyTorch、图像和 MCP 按需安装。
 - **独立 CLI**供终端、CI 和离线服务器使用，单独分发。保留已有参数、退出码、`--format json` 与 JSONL `batch`。仓库 [Skill](https://github.com/zwh42/layouttk/blob/main/.agents/skills/layouttk/SKILL.md) 提供可重放的操作示例。
 - **本地 MCP** 通过 `layouttk[mcp]` 安装。`layout_metadata` 与 `inventory --summary` 共用扫描逻辑，`layout_check` 预检格式转换，`layout_verify` 比较文件。0.7.0 新增只读 `layout_audit`，按根统计阵列并检查缺层和坐标。参见 [KLayout 调研](https://github.com/zwh42/layouttk/blob/main/docs/klayout-research.zh-CN.md)和[设计](https://github.com/zwh42/layouttk/blob/main/docs/klayout-design.zh-CN.md)。0.9.0  [Agent 工作流](engineering.md)也提供输入指纹和受限的新文件导出。
 - **独立桌面 GUI** 通过 GitHub Releases 单独分发。只读界面管理视口、图层样式和选择状态。macOS 另有新建设计与导出入口。Python、CLI 和 MCP 仍可在无显示环境中运行。

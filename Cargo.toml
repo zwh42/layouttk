@@ -1,6 +1,6 @@
 [package]
 name = "layouttk"
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Generate, inspect and verify GDSII and OASIS layouts with integer-grid geometry, indexed viewports and hierarchical clipping"
@@ -23,16 +23,21 @@ required-features = ["cli"]
 [features]
 default = ["cli"]
 maintenance = ["dep:serde_json"]
-cli = ["dep:clap", "maintenance"]
-python = ["dep:pyo3", "maintenance"]
+generation = ["dep:png", "dep:zune-jpeg", "dep:regex-lite", "dep:serde_json", "dep:sha2"]
+cli = ["dep:clap", "maintenance", "generation"]
+python = ["dep:pyo3", "maintenance", "generation"]
 
 [dependencies]
 num-bigint = "0.5"
 num-integer = "0.1"
 num-traits = "0.2"
-sha1 = "0.11"
+sha1 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false, optional = true }
+png = { version = "0.18", optional = true }
+zune-jpeg = { version = "0.5.19", default-features = false, features = ["std", "x86", "neon"], optional = true }
+regex-lite = { version = "0.1.9", optional = true }
 clipper2-rust = "2.0"
-clap = { version = "4.6", features = ["derive"], optional = true }
+clap = { version = "4.6", default-features = false, features = ["derive", "std", "help", "usage", "error-context", "suggestions"], optional = true }
 flate2 = "1.1"
 roxmltree = "0.21"
 pyo3 = { version = "0.30", features = ["abi3-py311"], optional = true }

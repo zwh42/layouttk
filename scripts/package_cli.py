@@ -12,6 +12,27 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+from check_native_deps import check as check_native_deps
+
+
+def check_generation(root, exe):
+    assets = Path("skills/layouttk/assets")
+    if not (root / assets / "pattern-array.json").exists():
+        return  # This script can also package older releases.
+    for name, args in [
+        ("prompt", ["--prompt", "在 7/0 层生成 3 列 2 行矩形阵列，尺寸 80×40 nm，周期 200×120 nm"]),
+        ("pattern", [assets / "pattern-array.json"]),
+        ("image", [assets / "image-array.json", "--image", assets / "mona-lisa/mona-lisa.jpg"]),
+    ]:
+        dest = root / f"{name}.oas"
+        command = [exe, "generate", *args]
+        report = json.loads(subprocess.check_output(command, cwd=root))["report"]
+        if dest.exists() or not report["audit"]["passes"]:
+            raise ValueError(f"Unexpected {name} preview")
+        subprocess.run([*command, "-o", dest], cwd=root, check=True, stdout=subprocess.DEVNULL)
+        if hashlib.sha256(dest.read_bytes()).hexdigest() != report["sha256"]:
+            raise ValueError(f"Packaged {name} output differs from its preview")
+
 
 def normalized_member(member):
     member.uid = member.gid = member.mtime = 0
@@ -39,9 +60,11 @@ def check_archive(path, target, version, binary, smoke):
             raise ValueError("Packaged executable differs from the supplied build")
         if not smoke:
             return
+        check_native_deps(exe)
         result = subprocess.check_output([exe, "--version"], cwd=root, text=True)
         if result.strip() != f"layouttk {version}":
             raise ValueError(f"CLI reports a different version: {result}")
+        check_generation(root, exe)
         if not (root / "docs/en/layout-exchange.md").is_file():
             return
         samples = Path("docs/downloads")
@@ -120,6 +143,19 @@ def main():
                 folder = Path("docs/downloads") / example
                 if (args.source / folder).is_dir():
                     shutil.copytree(args.source / folder, bundle / folder)
+            generation = ""
+            if (bundle / "skills/layouttk/assets/pattern-array.json").exists():
+                generation = (
+                    "\n## OASIS\n\n"
+                    "Preview a pattern or write an image array with the standalone CLI. "
+                    "See skills/layouttk/references/generation.en.md.\n\n"
+                    "使用独立 CLI 预览图形或写入图片阵列，详见 skills/layouttk/references/generation.zh-CN.md。\n\n"
+                    "```sh\n"
+                    './layouttk generate --prompt "在 7/0 层生成 3 列 2 行矩形阵列，尺寸 80×40 nm，周期 200×120 nm"\n'
+                    "./layouttk generate skills/layouttk/assets/image-array.json "
+                    "--image skills/layouttk/assets/mona-lisa/mona-lisa.jpg -o portrait.oas\n"
+                    "```\n"
+                )
             (bundle / "START.md").write_text(
                 "# layouttk CLI\n\n"
                 "Run `./layouttk --version` here (PowerShell `.\\layouttk.exe --version`). "
@@ -130,7 +166,7 @@ def main():
                 "在解压目录中运行 `./layouttk --version`，PowerShell 使用 `.\\layouttk.exe --version`。"
                 "使用本目录的程序执行 docs/zh-CN/layout-exchange.md 中的 CLI 命令。"
                 "包内含两份版图、图层表、改点请求、核验报告和许可。桌面应用和 Python 包单独安装。"
-                "内网 Agent 练习见 skills/layouttk/references/workflows.zh-CN.md。\n",
+                "内网 Agent 练习见 skills/layouttk/references/workflows.zh-CN.md。\n" + generation,
                 encoding="utf-8", newline="\n",
             )
 

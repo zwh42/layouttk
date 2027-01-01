@@ -113,7 +113,7 @@ ALTERNATIVES_FAQS_EN = [
     ),
     (
         "How does layouttk differ from KLayout?",
-        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.11.0 provides a bilingual desktop editor, multilayer SVG clips and offline HTML review. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
+        "Use layouttk for scripted generation, layer extraction, clipping and conversion preflight. Version 0.12.0 provides a bilingual desktop editor, multilayer SVG clips and offline HTML review. KLayout provides interactive editing, independent read-back and DRC/LVS engines.",
     ),
     (
         "How do I convert OASIS to GDSII without silent data loss?",
@@ -140,7 +140,7 @@ ALTERNATIVES_FAQS_ZH = [
     ),
     (
         "layouttk 和 KLayout 有什么区别？可以一起用吗？",
-        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.11.0 提供双语桌面编辑器，支持框选导出多层 SVG 和离线 HTML 审图。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
+        "可以用 layouttk 编写脚本生成版图、抽层、裁片和预检转换。0.12.0 提供双语桌面编辑器，支持框选导出多层 SVG 和离线 HTML 审图。KLayout 支持交互编辑、独立读回和 DRC/LVS 检查。",
     ),
     (
         "如何把 OASIS 无损转换为 GDSII，避免静默丢数据？",
