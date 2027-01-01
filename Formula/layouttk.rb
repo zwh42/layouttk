@@ -1,32 +1,32 @@
 class Layouttk < Formula
   desc "GDSII and OASIS toolkit for offline layout processing"
   homepage "https://layouttk.readthedocs.io/"
-  version "0.11.0"
+  version "0.12.0"
   license "MIT"
 
   on_macos do
     depends_on macos: :big_sur
 
     on_arm do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0-aarch64-apple-darwin.tar.gz"
-      sha256 "f2d41c277136965aa7b422dd5b783ef56e3b7cc1aaa6dae59535d3d6a0cf4b4d"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-aarch64-apple-darwin.tar.gz"
+      sha256 "426195f3815791935f5cf116f2b3924970adc46986d1923bd8f0caec8df7d27f"
     end
 
     on_intel do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0-x86_64-apple-darwin.tar.gz"
-      sha256 "4e2243c7ffd959ebc90894f2408e15057bb5bf6732b2feeca5acafc276d13e25"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-x86_64-apple-darwin.tar.gz"
+      sha256 "38c445a5cb254e6e9d088fc5ead9264e00b5006f115557be8e9dddeeb7f137c3"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "1d7b552b8f1cf9c3f827523c76e470a99e1020ba1dc87a00cc404099c19df00c"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "e51828da5ba7d6592d489793c17e1d10295ab565fa52a44ede4f1a94b9bc3ba8"
     end
 
     on_intel do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.11.0/layouttk-0.11.0-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "34827fd72d4c1ad39e986349924a6bf240f6f24526ffe53e684e21f6cf11f8dc"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "d5704d1110da4af64c85b3f256d34910ecf9107924ae92bc9b87d194873ca264"
     end
   end
 
@@ -43,6 +43,12 @@ class Layouttk < Formula
     assert_match "JSONL", shell_output("#{bin}/layouttk batch --help")
     assert_match "--summary", shell_output("#{bin}/layouttk inventory --help")
     assert_path_exists share/"layouttk/skills/layouttk/SKILL.md"
+    prompt = "3x2 rectangles on layer 7/0, size 80x40 nm, pitch 200x120 nm"
+    assert_match(/"placed_shapes":\s*6\b/, shell_output("#{bin}/layouttk generate --prompt '#{prompt}'"))
+    assets = share/"layouttk/skills/layouttk/assets"
+    system bin/"layouttk", "generate", assets/"image-array.json",
+           "--image", assets/"mona-lisa/mona-lisa.jpg", "-o", "portrait.oas"
+    assert_path_exists testpath/"portrait.oas"
     system bin/"layouttk", "skill", "agent.zip"
     assert_path_exists testpath/"agent.zip"
     sample = share/"layouttk/tests/fixtures/public_layouts/openebl-mzi.oas"
