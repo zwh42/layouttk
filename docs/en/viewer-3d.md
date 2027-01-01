@@ -22,13 +22,13 @@ The 3D window runs without a WebView, a browser or a temporary HTML file. Rust c
 
 In the main 2D window choose **Tools → Export 3D HTML…** on macOS, **More → Export 3D HTML…** on Windows and GTK 4, or **File → Export 3D HTML…** on GTK 3. Choose a new filename. This exports the original visible geometry of the current 2D viewport. Camera, clipping, visibility and height changes made inside a 3D window are local to that window. You can export even if native graphics are unavailable.
 
-[Open the interactive ASAP7 example](https://layouttk.readthedocs.io/en/latest/asap7-3d.html) or open `docs/en/_extra/asap7-3d.html` directly from a checkout. Click a shape to identify its layer. Press **X**, choose **Y**, then click the coordinate and enter `540`. The orange outline marks the cut. Click a colored span below to select its layer in the model.
+[Open the interactive ASAP7 example](https://layouttk.readthedocs.io/en/latest/asap7-3d.html) or open `docs/en/_extra/asap7-3d.html` directly from the standalone CLI archive or a checkout. Click a shape to identify its layer. Press **X**, choose **Y**, then click the coordinate and enter `540`. The orange outline marks the cut. Click a colored span below to select its layer in the model.
 
 ![ASAP7 flip-flop with a Y cut at 540 DBU and the section plotted along X](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/viewer-3d-section.png)
 
 The example uses nine pairs from the [ASAP7 standard-cell library](https://github.com/zwh42/layouttk/blob/main/tests/fixtures/public_layouts/README.md). The layer heights are illustrative. GDSII and OASIS give XY boundaries. Layer numbers alone do not specify a fabrication process, dielectric thickness or connectivity.
 
-Use the [standalone CLI](https://github.com/zwh42/layouttk/releases/tag/v0.13.0) from 0.13.0 or later and run these examples from the repository root. Each output needs a new filename.
+Use the [standalone CLI](https://github.com/zwh42/layouttk/releases/tag/v0.13.0) from 0.13.0 or later and run these examples from the extracted CLI directory or the repository root. Each output needs a new filename.
 
 ```sh
 layouttk view 3d tests/fixtures/public_layouts/sky130-inv.gds inverter.html --format json

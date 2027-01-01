@@ -22,13 +22,13 @@
 
 在二维主窗口选择**导出 3D HTML…**。macOS 位于**工具**菜单，Windows 和 GTK 4 位于**更多**，GTK 3 位于**文件**。使用新的文件名。导出内容取自当前二维窗口的可见几何。独立 3D 窗口内的视角、剖切、显隐和层高修改只在该窗口生效。缺少原生图形驱动时仍可导出。
 
-[打开 ASAP7 交互示例](https://layouttk.readthedocs.io/en/latest/asap7-3d.html)，也可以直接双击仓库中的 `docs/en/_extra/asap7-3d.html`。点击图形即可定位图层。按 **X** 打开剖切，选择 **Y**，点击坐标并输入 `540`。橙色轮廓标出剖切面。点击下方截面中的任一色条，可选中对应的图层。
+[打开 ASAP7 交互示例](https://layouttk.readthedocs.io/en/latest/asap7-3d.html)，也可以直接双击独立 CLI 解压目录或仓库中的 `docs/en/_extra/asap7-3d.html`。点击图形即可定位图层。按 **X** 打开剖切，选择 **Y**，点击坐标并输入 `540`。橙色轮廓标出剖切面。点击下方截面中的任一色条，可选中对应的图层。
 
 ![在 Y 等于 540 DBU 处剖切 ASAP7 触发器，下方沿 X 轴显示截面](../images/viewer-3d-section-zh.png)
 
 示例选取了 [ASAP7 标准单元库](https://github.com/zwh42/layouttk/blob/main/tests/fixtures/public_layouts/README.md)中的九组层号和类型。**层高仅作示意。** GDSII 和 OASIS 提供 XY 平面边界。仅凭层号无法确定制造工艺、介质厚度或电气连通性。
 
-请使用 0.13.0 或更高版本的[独立 CLI](https://github.com/zwh42/layouttk/releases/tag/v0.13.0)，在仓库根目录运行示例。每个输出文件都需要使用新文件名。
+请使用 0.13.0 或更高版本的[独立 CLI](https://github.com/zwh42/layouttk/releases/tag/v0.13.0)，在 CLI 解压目录或仓库根目录运行示例。每个输出文件都需要使用新文件名。
 
 ```sh
 layouttk view 3d tests/fixtures/public_layouts/sky130-inv.gds inverter.html --format json

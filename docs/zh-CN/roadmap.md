@@ -4,6 +4,11 @@
 
 ## 0.13.0 交付范围
 
+- 在 macOS、Windows 和 Linux 的原生 3D 窗口查看当前视窗，点选图层、编辑层高并沿 X 或 Y 剖切。
+- 在桌面、CLI 或 Python 中生成可离线分享的 HTML。[三维审图](viewer-3d.md)提供层高单位、规模限制、自动化步骤与可操作的 ASAP7 示例。
+
+## 0.12.0 交付范围
+
 - 从中英文短句、图形描述或 PNG、JPEG 生成 OASIS，在[命令行](command-line.md)和 [Agent](agents.md) 中先核对网格、图层、轮廓范围与阵列引用，再写入新文件。
 - 独立 CLI 内含示例。在 macOS、Windows 上仅需系统库，在 Linux 上静态链接 musl。MCPB 附带同版 Python wheel。
 

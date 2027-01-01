@@ -11,6 +11,15 @@ diagnostics for the same file.
 Version 0.13.0
 ----------------------
 
+* Open the current viewport in native 3D on macOS, Windows and Linux.
+  Pick layers, edit their heights and cut X or Y sections.
+* Share a self-contained HTML model from the desktop, CLI or Python.
+  See :doc:`viewer-3d` for stack units, limits, automation and an
+  interactive ASAP7 example.
+
+Version 0.12.0
+----------------------
+
 * Preview a new OASIS pattern array from English, Chinese or a PNG or JPEG
   image. Check the layer, grid, bounds and compact reference count before
   writing a new file. See :doc:`agents` and :doc:`command-line`.

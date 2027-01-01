@@ -28,7 +28,7 @@
 
 ## 跟着样例练习
 
-用独立 CLI 练习抽层交付、硅光裁片和交付差异核验。还可框选导出 SVG、定位标记、编辑单个放置和按层打开大文件。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+用独立 CLI 练习抽层交付、硅光裁片和交付差异核验。还可框选导出 SVG、定位标记、编辑单个放置、按层打开大文件和查看 3D 剖面。解压实例包后，打开 `layouttk/references/workflows.zh-CN.md`。每项都有可提交给内网 Agent 的任务说明、可复制的命令和可核对的结果。 [下载离线实例包](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
 
 ## 先扫描再选层读取
 

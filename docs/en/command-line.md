@@ -28,7 +28,7 @@ Run `layouttk --help` for other commands or `layouttk extract --help` for option
 
 ## Practice with a sample layout
 
-Use the standalone CLI for six exercises including SVG export, marker navigation, polygon editing and selected-layer reads. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
+Use the standalone CLI for seven exercises including SVG export, marker navigation, polygon editing, selected-layer reads and a 3D cross section. Extract a layer for delivery, clip a photonics window, or locate a difference between two candidate deliveries. Unpack the examples and open `layouttk/references/workflows.en.md`. Each exercise includes a sample request for a coding agent, commands to copy, and the results to check. [Download the offline examples](https://raw.githubusercontent.com/zwh42/layouttk/main/docs/downloads/layouttk-agent-examples.zip)
 
 ## Scan and open only the needed layers
 

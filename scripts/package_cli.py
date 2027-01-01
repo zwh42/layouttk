@@ -71,6 +71,18 @@ def check_archive(path, target, version, binary, smoke):
         inputs = Path("tests/fixtures/public_layouts")
         mzi = inputs / "openebl-mzi.oas"
         inv = inputs / "sky130-inv.gds"
+        if (root / "docs/en/viewer-3d.md").is_file():
+            for name in ("docs/zh-CN/viewer-3d.md", "docs/en/_extra/asap7-3d.html"):
+                if not (root / name).is_file():
+                    raise ValueError(f"Missing 3D example or guide: {name}")
+            preview = json.loads(subprocess.check_output(
+                [exe, "view", "3d", inv, "inverter.html", "--format", "json"], cwd=root,
+            ))["report"]["view3d"]
+            html = (root / "inverter.html").read_bytes()
+            if (len(preview["layers"]) != 17 or preview["shapes"] != 46
+                    or preview["triangles"] != 544 or preview["size_bytes"] != len(html)
+                    or b'id="model"' not in html):
+                raise ValueError("Unexpected packaged 3D inverter view")
         report = json.loads((root / samples / "splitter/review.json").read_bytes())
         window = ",".join(map(str, report["window"]))
         subprocess.run([exe, "view", "svg", mzi, "test.svg", "--cell", report["cell"],
@@ -143,6 +155,36 @@ def main():
                 folder = Path("docs/downloads") / example
                 if (args.source / folder).is_dir():
                     shutil.copytree(args.source / folder, bundle / folder)
+            viewer = ""
+            if (args.source / "docs/en/viewer-3d.md").is_file():
+                # The manual packaging workflow also accepts tags before 3D review.
+                demo = Path("docs/en/_extra/asap7-3d.html")
+                (bundle / demo.parent).mkdir()
+                shutil.copy2(args.source / demo, bundle / demo)
+                (bundle / "docs/images").mkdir()
+                for lang, suffix in (("en", ""), ("zh-CN", "-zh")):
+                    guide = Path("docs") / lang / "viewer-3d.md"
+                    content = (args.source / guide).read_text(encoding="utf-8")
+                    content = content.replace(
+                        "https://raw.githubusercontent.com/zwh42/layouttk/main/docs/images/",
+                        "../images/",
+                    ).replace("https://layouttk.readthedocs.io/en/latest/asap7-3d.html",
+                              "../en/_extra/asap7-3d.html")
+                    (bundle / guide).write_text(content, encoding="utf-8", newline="\n")
+                    for stem in ("viewer-3d", "viewer-3d-section"):
+                        image = Path(f"docs/images/{stem}{suffix}.png")
+                        shutil.copy2(args.source / image, bundle / image)
+                viewer = (
+                    "\n## 3D\n\n"
+                    "[Open the ASAP7 example](docs/en/_extra/asap7-3d.html) or run the "
+                    "command below and open `inverter.html`. Press **X** for a cross section. "
+                    "[3D guide](docs/en/viewer-3d.md)\n\n"
+                    "[打开 ASAP7 示例](docs/en/_extra/asap7-3d.html)，或运行下方命令后打开 "
+                    "`inverter.html`。按 **X** 剖切。[三维审图](docs/zh-CN/viewer-3d.md)\n\n"
+                    "```sh\n"
+                    "./layouttk view 3d tests/fixtures/public_layouts/sky130-inv.gds inverter.html\n"
+                    "```\n"
+                )
             generation = ""
             if (bundle / "skills/layouttk/assets/pattern-array.json").exists():
                 generation = (
@@ -166,7 +208,7 @@ def main():
                 "在解压目录中运行 `./layouttk --version`，PowerShell 使用 `.\\layouttk.exe --version`。"
                 "使用本目录的程序执行 docs/zh-CN/layout-exchange.md 中的 CLI 命令。"
                 "包内含两份版图、图层表、改点请求、核验报告和许可。桌面应用和 Python 包单独安装。"
-                "内网 Agent 练习见 skills/layouttk/references/workflows.zh-CN.md。\n" + generation,
+                "内网 Agent 练习见 skills/layouttk/references/workflows.zh-CN.md。\n" + viewer + generation,
                 encoding="utf-8", newline="\n",
             )
 
