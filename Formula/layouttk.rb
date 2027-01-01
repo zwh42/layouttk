@@ -1,32 +1,32 @@
 class Layouttk < Formula
   desc "GDSII and OASIS toolkit for offline layout processing"
   homepage "https://layouttk.readthedocs.io/"
-  version "0.12.0"
+  version "0.13.0"
   license "MIT"
 
   on_macos do
     depends_on macos: :big_sur
 
     on_arm do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-aarch64-apple-darwin.tar.gz"
-      sha256 "426195f3815791935f5cf116f2b3924970adc46986d1923bd8f0caec8df7d27f"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-aarch64-apple-darwin.tar.gz"
+      sha256 "a52d1e36ec62045166c47ecc2822f5648b280d617fae17b4f92de40bf4a5bf00"
     end
 
     on_intel do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-x86_64-apple-darwin.tar.gz"
-      sha256 "38c445a5cb254e6e9d088fc5ead9264e00b5006f115557be8e9dddeeb7f137c3"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-x86_64-apple-darwin.tar.gz"
+      sha256 "346512808515b7a733bd0dde9a51ea952d7a5a4d927851b3864f24a78b6e21a0"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "e51828da5ba7d6592d489793c17e1d10295ab565fa52a44ede4f1a94b9bc3ba8"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "bc4836b85c62e150bbdcf651dd0aaff0f0bf4ff81f8e58d4c86980f3f75211cb"
     end
 
     on_intel do
-      url "https://github.com/zwh42/layouttk/releases/download/v0.12.0/layouttk-0.12.0-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "d5704d1110da4af64c85b3f256d34910ecf9107924ae92bc9b87d194873ca264"
+      url "https://github.com/zwh42/layouttk/releases/download/v0.13.0/layouttk-0.13.0-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "e81543b48489d64f6fdbc5b65ec8cba4eb3396981c0a4155b14dd74544fd9a39"
     end
   end
 
@@ -56,5 +56,8 @@ class Layouttk < Formula
     system bin/"layouttk", "view", "svg", sample, "splitter.svg", "--cell", "EBeam_LukasChrostowski_MZI",
            "--window=53000,121000,108000,151000", "--layer", "1/0", "--layer", "1/10", "--layer", "1/99", "--read-layers"
     assert_equal (share/"layouttk/docs/downloads/splitter/splitter.svg").read, (testpath/"splitter.svg").read
+    system bin/"layouttk", "view", "3d", sample, "interferometer.html", "--layer", "1/0", "--read-layers"
+    assert_match 'id="model"', (testpath/"interferometer.html").read
+    assert_path_exists share/"layouttk/docs/en/_extra/asap7-3d.html"
   end
 end
